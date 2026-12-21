@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>HaHa.com — World's Funniest Jokes</title>
+<style>
+/* ── Variables ───────────────────────────────────────────── */
+:root{
+  --bg:#08080f;--surface:#111120;--card:#15152a;
+  --accent:#ff3c6e;--a2:#ffb347;--a3:#7b61ff;
+  --green:#00e676;--yellow:#ffe000;--red:#ff5252;
+  --text:#f0f0f8;--muted:#55557a;--border:rgba(255,255,255,.07);
+  --r:clamp(14px,3vw,22px);--pad:clamp(14px,4vw,28px);
+  --gap:clamp(10px,2vw,16px);
+  --tab-h:60px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;height:100dvh;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:'Segoe UI',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+
+/* ── Animated blobs ──────────────────────────────────────── */
+.blobs{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.blob{position:absolute;border-radius:50%;filter:blur(80px);opacity:.07;
+  animation:bf var(--d,16s) ease-in-out infinite alternate}
+.b1{width:min(600px,120vw);height:min(600px,120vw);background:var(--accent);top:-20%;left:-15%;--d:18s}
+.b2{width:min(500px,100vw);height:min(500px,100vw);background:var(--a3);bottom:-15%;right:-10%;--d:13s}
+.b3{width:min(350px,80vw);height:min(350px,80vw);background:var(--a2);top:30%;left:28%;--d:22s}
+@keyframes bf{0%{transform:translate(0,0) scale(1)}100%{transform:translate(45px,35px) scale(1.1)}}
+
+/* ── Shell ───────────────────────────────────────────────── */
+.shell{position:relative;z-index:1;display:flex;flex-direction:column;
+  height:100%;height:100dvh;max-width:640px;margin:0 auto}
+
+/* ── Header ─────────────────────────────────────────────── */
+header{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;
+  padding:clamp(10px,2.5vh,16px) var(--pad) clamp(6px,1.5vh,10px);gap:12px}
+.brand{display:flex;align-items:center;gap:8px}
+.brand-logo{font-size:clamp(1.5rem,6vw,2rem);line-height:1;animation:logoWiggle 4s ease-in-out infinite}
+@keyframes logoWiggle{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.brand-name{font-size:clamp(1.1rem,4.5vw,1.4rem);font-weight:900;letter-spacing:-.5px;
+  background:linear-gradient(135deg,#fff 0%,var(--a2) 50%,var(--accent) 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.brand-tld{opacity:.5;font-weight:400}
+.hstats{display:flex;gap:6px}
+.hpill{background:var(--surface);border:1px solid var(--border);padding:4px 10px;
+  border-radius:50px;font-size:clamp(10px,2.5vw,12px);color:var(--muted);white-space:nowrap}
+.hpill strong{color:var(--text);transition:all .3s}
+.hpill.bump strong{animation:numPop .35s cubic-bezier(.34,1.56,.64,1)}
+@keyframes numPop{0%{transform:scale(1)}50%{transform:scale(1.5)}100%{transform:scale(1)}}
+
+/* ── Progress ────────────────────────────────────────────── */
+.prog-wrap{flex-shrink:0;padding:0 var(--pad) clamp(8px,2vh,12px)}
+.prog-track{height:3px;background:var(--border);border-radius:3px;overflow:hidden}
+.prog-fill{height:100%;border-radius:3px;width:2%;
+  background:linear-gradient(90deg,var(--a3),var(--accent),var(--a2),var(--a3));
+  background-size:300% 100%;animation:gs 3s linear infinite;
+  transition:width .6s cubic-bezier(.4,0,.2,1)}
+@keyframes gs{0%{background-position:0%}100%{background-position:-300%}}
+.prog-meta{display:flex;justify-content:space-between;align-items:center;
+  margin-top:5px;font-size:clamp(10px,2.5vw,12px);color:var(--muted)}
+.prog-badge{background:linear-gradient(135deg,rgba(123,97,255,.2),rgba(255,60,110,.15));
+  border:1px solid rgba(123,97,255,.25);padding:2px 10px;border-radius:50px;
+  font-size:clamp(9px,2vw,11px);font-weight:700;color:var(--a3);
+  letter-spacing:.5px;text-transform:uppercase}
+
+/* ── Views ───────────────────────────────────────────────── */
+.views{flex:1;min-height:0;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;display:flex;flex-direction:column;
+  opacity:0;pointer-events:none;transition:opacity .25s}
+.view.active{opacity:1;pointer-events:all}
+
+/* ── PLAY view ───────────────────────────────────────────── */
+#vPlay{padding:0 var(--pad)}
+.stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center}
+
+/* hint arrows */
+.sh{position:absolute;top:50%;transform:translateY(-50%);font-size:1.4rem;
+  opacity:0;transition:opacity .15s;pointer-events:none;z-index:10}
+.sh.l{left:4px}.sh.r{right:4px}
+
+/* card */
+.card{position:absolute;width:100%;max-height:100%;
+  background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:var(--pad);display:flex;flex-direction:column;gap:var(--gap);
+  overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.08) transparent;
+  cursor:grab;user-select:none}
+.card:active{cursor:grabbing}
+.card::-webkit-scrollbar{width:3px}
+.card::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:2px}
+.card::before{content:'';display:block;height:3px;flex-shrink:0;
+  margin:calc(-1*var(--pad)) calc(-1*var(--pad)) 0;
+  border-radius:var(--r) var(--r) 0 0;
+  background:linear-gradient(90deg,var(--a3),var(--accent),var(--a2),var(--a3));
+  background-size:300% 100%;animation:gs 4s linear infinite}
+
+/* card states */
+.card.enter{transform:translateX(70px) scale(.96);opacity:0;transition:none}
+.card.visible{transform:translateX(0) scale(1);opacity:1;
+  transition:transform .45s cubic-bezier(.34,1.15,.64,1),opacity .35s}
+.card.out-l{transform:translateX(-110%) rotate(-4deg) scale(.9);opacity:0;
+  transition:transform .38s cubic-bezier(.4,0,.2,1),opacity .3s;pointer-events:none}
+.card.out-r{transform:translateX(110%) rotate(4deg) scale(.9);opacity:0;
+  transition:transform .38s cubic-bezier(.4,0,.2,1),opacity .3s;pointer-events:none}
+.card.dragging{transition:none!important}
+
+/* card content */
+.card-tags{display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0}
+.tag{padding:3px 10px;border-radius:50px;font-size:clamp(9px,2.2vw,11px);
+  font-weight:700;text-transform:uppercase;letter-spacing:.7px}
+.tc{background:rgba(123,97,255,.18);color:#b39ddb;border:1px solid rgba(123,97,255,.3)}
+.th{background:rgba(255,60,110,.18);color:#ff8fa8;border:1px solid rgba(255,60,110,.3)}
+.ts{background:rgba(0,230,118,.14);color:var(--green);border:1px solid rgba(0,230,118,.3)}
+.ta{background:rgba(255,179,71,.14);color:var(--a2);border:1px solid rgba(255,179,71,.3)}
+
+.card-title{font-size:clamp(.95rem,3.8vw,1.2rem);font-weight:800;line-height:1.3;
+  color:#fff;flex-shrink:0}
+.card-story{color:#b8b8cc;line-height:1.85;font-size:clamp(.85rem,3vw,.96rem)}
+.card-story p{margin-bottom:clamp(8px,2vh,13px)}
+.card-story p:last-child{margin-bottom:0}
+.punchline{background:linear-gradient(135deg,rgba(255,224,0,.07),rgba(255,179,71,.05));
+  border-left:3px solid var(--a2);border-radius:0 10px 10px 0;
+  padding:clamp(10px,2.5vw,15px) clamp(12px,3vw,17px);
+  color:var(--a2);font-weight:700;font-size:clamp(.85rem,3vw,.98rem);
+  font-style:italic;line-height:1.55;flex-shrink:0;position:relative;overflow:hidden}
+.punchline::after{content:'';position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(255,179,71,.07),transparent);
+  transform:translateX(-100%);animation:shim 3.5s ease-in-out infinite}
+@keyframes shim{0%{transform:translateX(-100%)}60%,100%{transform:translateX(100%)}}
+
+/* rating bar */
+.rate-bar{flex-shrink:0;display:flex;flex-direction:column;
+  gap:clamp(6px,1.5vh,9px);padding:clamp(8px,2vh,12px) var(--pad)}
+.rate-row{display:flex;gap:clamp(6px,2vw,9px)}
+.rbtn{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;
+  padding:clamp(10px,2.5vh,14px) 6px;border-radius:clamp(10px,2.5vw,16px);
+  border:1px solid var(--border);background:rgba(255,255,255,.025);
+  color:var(--muted);cursor:pointer;font-size:clamp(10px,2.5vw,13px);
+  font-weight:700;transition:transform .15s,background .15s,border-color .15s,color .15s;
+  position:relative;overflow:hidden}
+.rbtn em{font-size:clamp(1.3rem,5vw,1.75rem);line-height:1;font-style:normal;
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.rbtn::after{content:'';position:absolute;inset:0;border-radius:inherit;
+  background:radial-gradient(circle,rgba(255,255,255,.18) 0%,transparent 70%);
+  opacity:0;transform:scale(0);transition:opacity .3s,transform .3s}
+.rbtn:active::after{opacity:1;transform:scale(1)}
+.rbtn:active{transform:scale(.93)!important}
+.rbtn:active em{transform:scale(1.35)}
+.rn:hover,.rn.p{background:rgba(255,82,82,.15)!important;border-color:var(--red)!important;color:var(--red)!important}
+.rf:hover,.rf.p{background:rgba(255,224,0,.13)!important;border-color:var(--yellow)!important;color:var(--yellow)!important}
+.rr:hover,.rr.p{background:rgba(0,230,118,.13)!important;border-color:var(--green)!important;color:var(--green)!important}
+.skip-row{display:flex;justify-content:center;align-items:center;gap:14px}
+.skip-btn{background:transparent;border:1px solid var(--border);color:var(--muted);
+  padding:7px 22px;border-radius:50px;cursor:pointer;
+  font-size:clamp(11px,2.5vw,13px);transition:all .15s}
+.skip-btn:hover{border-color:rgba(255,255,255,.18);color:var(--text)}
+.skip-btn:active{transform:scale(.95)}
+.swipe-hint{font-size:clamp(10px,2.5vw,12px);color:var(--muted);opacity:.5}
+
+/* loading / done inside play */
+.play-msg{flex:1;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:14px;text-align:center;color:var(--muted);
+  padding:40px var(--pad);font-size:clamp(.875rem,3vw,1rem)}
+.spinner{width:34px;height:34px;border:3px solid var(--border);
+  border-top-color:var(--accent);border-radius:50%;animation:spin .75s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.done-btn{background:linear-gradient(135deg,var(--a3),var(--accent));border:none;
+  color:#fff;padding:clamp(11px,3vw,15px) clamp(22px,6vw,32px);
+  border-radius:50px;font-size:clamp(13px,3.5vw,15px);font-weight:700;
+  cursor:pointer;transition:transform .15s,box-shadow .15s;
+  box-shadow:0 4px 24px rgba(255,60,110,.3)}
+.done-btn:hover{transform:translateY(-2px);box-shadow:0 8px 32px rgba(255,60,110,.4)}
+
+/* ── MY LAUGHS view ──────────────────────────────────────── */
+#vLaughs{padding:0 var(--pad);overflow-y:auto;gap:14px;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+#vLaughs.active{display:flex;flex-direction:column;padding-bottom:calc(var(--tab-h) + 16px)}
+.laughs-header{flex-shrink:0;padding:12px 0 4px;
+  font-size:clamp(1rem,4vw,1.2rem);font-weight:800}
+.laughs-header span{background:linear-gradient(135deg,var(--a2),var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.laughs-filter{flex-shrink:0;display:flex;gap:8px;padding-bottom:4px;flex-wrap:wrap}
+.filter-btn{padding:5px 14px;border-radius:50px;border:1px solid var(--border);
+  background:var(--surface);color:var(--muted);cursor:pointer;
+  font-size:clamp(11px,2.5vw,13px);font-weight:600;transition:all .15s}
+.filter-btn.on{background:linear-gradient(135deg,var(--a3),var(--accent));
+  border-color:transparent;color:#fff}
+.laughs-empty{flex:1;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:12px;color:var(--muted);text-align:center}
+.laughs-empty .big{font-size:3.5rem}
+
+/* list card */
+.lcard{background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:var(--pad);display:flex;flex-direction:column;gap:12px;
+  flex-shrink:0;transition:border-color .2s}
+.lcard:hover{border-color:rgba(255,255,255,.13)}
+.lcard.really{border-left:3px solid var(--green)}
+.lcard.funny{border-left:3px solid var(--yellow)}
+.lcard-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.lcard-title{font-size:clamp(.9rem,3.5vw,1.05rem);font-weight:800;color:#fff;line-height:1.3}
+.rating-badge{padding:3px 11px;border-radius:50px;font-size:11px;font-weight:700;
+  white-space:nowrap;flex-shrink:0}
+.rb-really{background:rgba(0,230,118,.15);color:var(--green);border:1px solid rgba(0,230,118,.3)}
+.rb-funny{background:rgba(255,224,0,.13);color:var(--yellow);border:1px solid rgba(255,224,0,.3)}
+.lcard-story{color:#b0b0c8;line-height:1.75;font-size:clamp(.82rem,2.8vw,.92rem);
+  max-height:120px;overflow:hidden;position:relative;transition:max-height .4s}
+.lcard-story.expanded{max-height:1000px}
+.lcard-story::after{content:'';position:absolute;bottom:0;left:0;right:0;height:40px;
+  background:linear-gradient(transparent,var(--card));pointer-events:none;transition:opacity .3s}
+.lcard-story.expanded::after{opacity:0}
+.lcard-punch{color:var(--a2);font-weight:700;font-style:italic;
+  font-size:clamp(.82rem,2.8vw,.92rem);line-height:1.5;border-left:2px solid var(--a2);
+  padding-left:12px}
+.lcard-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.expand-btn{background:transparent;border:1px solid var(--border);color:var(--muted);
+  padding:5px 14px;border-radius:50px;cursor:pointer;font-size:11px;transition:all .15s}
+.expand-btn:hover{border-color:rgba(255,255,255,.18);color:var(--text)}
+.lcard-date{font-size:11px;color:var(--muted)}
+
+/* ── TOP view ────────────────────────────────────────────── */
+#vTop{padding:0 var(--pad);overflow-y:auto;gap:14px;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+#vTop.active{display:flex;flex-direction:column;padding-bottom:calc(var(--tab-h) + 16px)}
+.top-header{flex-shrink:0;padding:12px 0 4px;
+  font-size:clamp(1rem,4vw,1.2rem);font-weight:800}
+.top-header span{background:linear-gradient(135deg,var(--a2),var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.top-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:var(--pad);display:flex;gap:16px;flex-shrink:0;transition:border-color .2s;
+  align-items:flex-start}
+.top-card:hover{border-color:rgba(255,255,255,.13)}
+.top-rank{font-size:clamp(1.5rem,5vw,2.2rem);font-weight:900;line-height:1;
+  min-width:36px;text-align:center;
+  background:linear-gradient(135deg,var(--a2),var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.top-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.top-title{font-size:clamp(.9rem,3.5vw,1.05rem);font-weight:800;color:#fff;line-height:1.3}
+.top-preview{color:#b0b0c8;font-size:clamp(.82rem,2.8vw,.9rem);line-height:1.6;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.top-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.score-bar-wrap{display:flex;align-items:center;gap:8px}
+.score-bar{width:70px;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.score-fill{height:100%;border-radius:3px;
+  background:linear-gradient(90deg,var(--green),var(--a2));transition:width .8s ease}
+.score-pct{font-size:11px;color:var(--muted)}
+.vote-counts{font-size:11px;color:var(--muted)}
+
+/* ── SEARCH view ─────────────────────────────────────────── */
+#vSearch{padding:0 var(--pad);overflow-y:auto;gap:14px;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+#vSearch.active{display:flex;flex-direction:column;padding-bottom:calc(var(--tab-h) + 16px)}
+.search-header{flex-shrink:0;padding:12px 0 4px;
+  font-size:clamp(1rem,4vw,1.2rem);font-weight:800}
+.search-header span{background:linear-gradient(135deg,var(--a3),var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.search-input-wrap{flex-shrink:0;position:relative}
+.search-input{width:100%;background:var(--surface);border:1px solid var(--border);
+  border-radius:50px;padding:12px 44px 12px 18px;
+  color:var(--text);font-size:clamp(13px,3.5vw,15px);
+  outline:none;transition:border-color .2s,box-shadow .2s}
+.search-input:focus{border-color:var(--a3);box-shadow:0 0 0 3px rgba(123,97,255,.15)}
+.search-input::placeholder{color:var(--muted)}
+.search-clear{position:absolute;right:14px;top:50%;transform:translateY(-50%);
+  background:none;border:none;color:var(--muted);cursor:pointer;
+  font-size:1.1rem;padding:4px;display:none}
+.search-clear.show{display:block}
+.search-status{font-size:clamp(11px,2.5vw,13px);color:var(--muted);
+  flex-shrink:0;padding:2px 4px}
+.search-empty{flex:1;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:12px;color:var(--muted);text-align:center;padding:40px 0}
+.search-empty .big{font-size:3.5rem}
+.scard{background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:var(--pad);display:flex;flex-direction:column;gap:10px;flex-shrink:0;
+  transition:border-color .2s}
+.scard:hover{border-color:rgba(255,255,255,.13)}
+.scard-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.scard-title{font-size:clamp(.9rem,3.5vw,1.05rem);font-weight:800;color:#fff;line-height:1.3}
+.scard-tags{display:flex;gap:5px;flex-wrap:wrap;flex-shrink:0}
+.scard-story{color:#b0b0c8;line-height:1.75;font-size:clamp(.82rem,2.8vw,.92rem)}
+.scard-punch{color:var(--a2);font-weight:700;font-style:italic;
+  font-size:clamp(.82rem,2.8vw,.92rem);line-height:1.5;border-left:2px solid var(--a2);
+  padding-left:12px}
+.scard-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.srate-btns{display:flex;gap:6px}
+.srbtn{background:rgba(255,255,255,.04);border:1px solid var(--border);
+  color:var(--muted);padding:5px 11px;border-radius:50px;cursor:pointer;
+  font-size:clamp(10px,2.5vw,12px);font-weight:700;transition:all .15s}
+.srbtn:hover{border-color:rgba(255,255,255,.18);color:var(--text)}
+.srbtn.sn{background:rgba(255,82,82,.12);border-color:var(--red);color:var(--red)}
+.srbtn.sf{background:rgba(255,224,0,.12);border-color:var(--yellow);color:var(--yellow)}
+.srbtn.sr{background:rgba(0,230,118,.12);border-color:var(--green);color:var(--green)}
+mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2px}
+
+/* ── Tab bar ─────────────────────────────────────────────── */
+.tabbar{flex-shrink:0;height:var(--tab-h);display:flex;
+  background:rgba(17,17,32,.95);backdrop-filter:blur(16px);
+  border-top:1px solid var(--border);
+  padding-bottom:env(safe-area-inset-bottom,0px)}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:3px;cursor:pointer;border:none;background:transparent;
+  color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;
+  letter-spacing:.5px;transition:color .2s;padding:8px 0}
+.tab em{font-size:1.4rem;line-height:1;font-style:normal;transition:transform .2s}
+.tab.active{color:var(--accent)}
+.tab.active em{transform:scale(1.15)}
+.tab:active em{animation:tabPop .3s cubic-bezier(.34,1.56,.64,1)}
+@keyframes tabPop{0%{transform:scale(1)}50%{transform:scale(1.3)}100%{transform:scale(1.15)}}
+.tab-badge{position:relative;display:inline-block}
+.tab-dot{position:absolute;top:-2px;right:-2px;width:7px;height:7px;
+  background:var(--accent);border-radius:50%;display:none}
+.tab-dot.on{display:block}
+
+/* ── Toast / pop ─────────────────────────────────────────── */
+.toast{position:fixed;bottom:calc(var(--tab-h) + 16px);left:50%;
+  transform:translateX(-50%) translateY(60px);
+  background:rgba(20,20,38,.95);border:1px solid var(--border);
+  backdrop-filter:blur(12px);padding:10px 20px;border-radius:50px;
+  font-size:clamp(12px,3vw,14px);font-weight:600;z-index:800;
+  pointer-events:none;white-space:nowrap;
+  transition:transform .35s cubic-bezier(.34,1.4,.64,1);
+  box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.toast.on{transform:translateX(-50%) translateY(0)}
+
+#ePop{position:fixed;inset:0;z-index:900;pointer-events:none;
+  display:none;align-items:center;justify-content:center}
+#eInner{font-size:clamp(4rem,12vw,6.5rem);opacity:0;
+  animation:ePop .55s cubic-bezier(.34,1.56,.64,1) forwards;
+  filter:drop-shadow(0 0 24px rgba(255,180,0,.5))}
+@keyframes ePop{0%{opacity:0;transform:scale(.2) rotate(-15deg)}60%{opacity:1;transform:scale(1.15) rotate(5deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
+#eInner.out{animation:eOut .35s ease forwards}
+@keyframes eOut{to{opacity:0;transform:scale(1.4)}}
+
+/* ── Responsive tweaks ───────────────────────────────────── */
+@media(max-height:600px){
+  header{padding:5px var(--pad) 4px}
+  .prog-wrap{padding-bottom:5px}
+  .rate-bar{gap:5px;padding:5px var(--pad)}
+  .rbtn{padding:8px 5px}
+  .swipe-hint{display:none}
+}
+@media(min-width:700px){
+  body::before{content:'';position:fixed;inset:0;
+    background:linear-gradient(to right,rgba(8,8,15,.96) 0%,transparent 22%),
+               linear-gradient(to left,rgba(8,8,15,.96) 0%,transparent 22%);
+    pointer-events:none;z-index:0}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .card-title,.card-tags{display:none}
+}
+</style>
+</head>
+<body>
+<div class="blobs"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
+<div class="shell">
+  <!-- Header -->
+  <header>
+    <div class="brand">
+      <span class="brand-logo">😂</span>
+      <span class="brand-name">HaHa<span class="brand-tld">.com</span></span>
+    </div>
+    <div class="hstats">
+      <div class="hpill" id="hpDB">DB <strong id="dbCount">…</strong></div>
+      <div class="hpill" id="hpSeen">Seen <strong id="seenCount">0</strong></div>
+      <div class="hpill" id="hpLoved">❤ <strong id="lovedCount">0</strong></div>
+    </div>
+  </header>
+
+  <!-- Progress -->
+  <div class="prog-wrap">
+    <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+    <div class="prog-meta">
+      <span id="progLabel" style="font-size:clamp(10px,2.5vw,12px)">Loading…</span>
+      <span class="prog-badge" id="progBadge">🔥 Hot Queue</span>
+    </div>
+  </div>
+
+  <!-- Views -->
+  <div class="views">
+
+    <!-- ① PLAY -->
+    <div class="view active" id="vPlay">
+      <div class="stage" id="stage">
+        <div class="sh l" id="shL">👈</div>
+        <div class="sh r" id="shR">👉</div>
+        <div class="play-msg" id="playMsg">
+          <div class="spinner"></div>
+          <p>Loading jokes…</p>
+        </div>
+      </div>
+      <div class="rate-bar" id="rateBar" style="display:none">
+        <div class="rate-row">
+          <button class="rbtn rn" id="btnNot"    onclick="rate('not')">    <em>😑</em>Not Funny</button>
+          <button class="rbtn rf" id="btnFunny"  onclick="rate('funny')">  <em>😄</em>Funny</button>
+          <button class="rbtn rr" id="btnReally" onclick="rate('really')"> <em>🤣</em>Really Funny</button>
+        </div>
+        <div class="skip-row">
+          <button class="skip-btn" onclick="skip()">Skip →</button>
+          <span class="swipe-hint">← swipe to skip</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ② MY LAUGHS -->
+    <div class="view" id="vLaughs">
+      <div class="laughs-header">My Laughs <span id="laughsCount"></span></div>
+      <div class="laughs-filter">
+        <button class="filter-btn on" data-f="all"    onclick="setFilter(this,'all')">All</button>
+        <button class="filter-btn"   data-f="really"  onclick="setFilter(this,'really')">🤣 Really Funny</button>
+        <button class="filter-btn"   data-f="funny"   onclick="setFilter(this,'funny')">😄 Funny</button>
+      </div>
+      <div id="laughsList"></div>
+    </div>
+
+    <!-- ③ TOP RATED -->
+    <div class="view" id="vTop">
+      <div class="top-header">Community Top <span>Rated</span></div>
+      <div id="topList"></div>
+    </div>
+
+    <!-- ④ SEARCH -->
+    <div class="view" id="vSearch">
+      <div class="search-header">Search <span>Jokes</span></div>
+      <div class="search-input-wrap">
+        <input class="search-input" id="searchInput" type="search"
+          placeholder="Search jokes, keywords, categories…"
+          oninput="onSearchInput()" autocomplete="off" spellcheck="false"/>
+        <button class="search-clear" id="searchClear" onclick="clearSearch()">✕</button>
+      </div>
+      <div class="search-status" id="searchStatus"></div>
+      <div id="searchResults"></div>
+    </div>
+
+  </div><!-- /views -->
+
+  <!-- Tab bar -->
+  <nav class="tabbar">
+    <button class="tab active" id="tabPlay"   onclick="showView('Play')">
+      <em>😂</em>Play
+    </button>
+    <button class="tab" id="tabLaughs" onclick="showView('Laughs')">
+      <div class="tab-badge"><em>❤️</em><span class="tab-dot" id="laughsDot"></span></div>
+      My Laughs
+    </button>
+    <button class="tab" id="tabTop"    onclick="showView('Top')">
+      <em>🏆</em>Top Rated
+    </button>
+    <button class="tab" id="tabSearch" onclick="showView('Search')">
+      <em>🔍</em>Search
+    </button>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="ePop" style="display:none"><div id="eInner"></div></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// SESSION
+// ═══════════════════════════════════════════════════════════
+const SID_KEY = 'haha_sid';
+let SID = localStorage.getItem(SID_KEY);
+if (!SID) {
+  SID = typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  localStorage.setItem(SID_KEY, SID);
+}
+
+// ═══════════════════════════════════════════════════════════
+// API helpers
+// ═══════════════════════════════════════════════════════════
+const H = { 'X-Session-ID': SID };
+async function GET(url)       { const r = await fetch(url,{headers:H}); return r.json(); }
+async function POST(url, body){ const r = await fetch(url,{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json(); }
+
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let currentJoke = null;
+let laughsFilter = 'all';
+let laughsData = [];
+
+// ═══════════════════════════════════════════════════════════
+// PLAY VIEW
+// ═══════════════════════════════════════════════════════════
+async function loadNextJoke() {
+  showPlayMsg('<div class="spinner"></div><p>Finding your next joke…</p>');
+  try {
+    const joke = await GET('/api/jokes/next');
+    if (joke.done) {
+      showPlayMsg(`<div style="font-size:3rem">🏆</div>
+        <p style="font-size:1.1rem;font-weight:800;color:#fff">You've seen everything!</p>
+        <p>More jokes are being fetched in the background.</p>
+        <button class="done-btn" onclick="loadNextJoke()">Check Again</button>`);
+      return;
+    }
+    renderCard(joke);
+  } catch(e) {
+    showPlayMsg('<p>Connection error — is the server running?</p><button class="done-btn" onclick="loadNextJoke()">Retry</button>');
+  }
+}
+
+function showPlayMsg(html) {
+  currentJoke = null;
+  document.getElementById('rateBar').style.display = 'none';
+  document.getElementById('playMsg').style.display = 'flex';
+  document.getElementById('playMsg').innerHTML = html;
+  const old = document.querySelector('.card');
+  if (old) old.remove();
+}
+
+function storyHtml(story) {
+  return story.split(/\n{2,}/)
+    .map(p => p.trim()).filter(Boolean)
+    .map(p => `<p>${p.replace(/\n/g,'<br>')}</p>`)
+    .join('');
+}
+
+function buildCard(joke) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  const hotTag    = joke.is_hot   ? '<span class="tag th">🔥 Trending</span>' : '';
+  const sourceTag = joke.source === 'builtin'
+    ? '<span class="tag ts">Classic</span>'
+    : '<span class="tag ta">Fresh</span>';
+  el.innerHTML = `
+    <div class="card-tags">
+      <span class="tag tc">${joke.category}</span>
+      ${hotTag}${sourceTag}
+    </div>
+    <div class="card-title">${joke.title || joke.category}</div>
+    <div class="card-story">${storyHtml(joke.story)}</div>
+    <div class="punchline">${joke.punchline}</div>`;
+  return el;
+}
+
+function renderCard(joke) {
+  currentJoke = joke;
+  document.getElementById('playMsg').style.display = 'none';
+  document.getElementById('rateBar').style.display = 'flex';
+
+  const stage = document.getElementById('stage');
+  const card  = buildCard(joke);
+  card.classList.add('enter');
+  stage.appendChild(card);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    card.classList.remove('enter');
+    card.classList.add('visible');
+  }));
+  attachSwipe(card);
+  refreshStats();
+}
+
+function dismissCard(dir, cb) {
+  const card = document.querySelector('.card');
+  if (!card) { cb && cb(); return; }
+  card.classList.remove('visible','dragging');
+  card.classList.add(dir === 'left' ? 'out-l' : 'out-r');
+  setTimeout(() => { card.remove(); cb && cb(); }, 400);
+}
+
+// ── Swipe ─────────────────────────────────────────────────
+function attachSwipe(card) {
+  let sx=0, sy=0, dx=0, dragging=false;
+  const hL = document.getElementById('shL');
+  const hR = document.getElementById('shR');
+
+  function start(e){
+    const t = e.touches ? e.touches[0] : e;
+    sx=t.clientX; sy=t.clientY; dx=0; dragging=false;
+  }
+  function move(e){
+    if (!sx) return;
+    const t = e.touches ? e.touches[0] : e;
+    dx = t.clientX - sx;
+    const dy = t.clientY - sy;
+    if (!dragging && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { sx=0; return; }
+    if (Math.abs(dx) > 8) {
+      dragging = true;
+      e.preventDefault();
+      card.classList.add('dragging');
+      const rot = dx * 0.045, sc = 1 - Math.min(Math.abs(dx)/800, 0.09);
+      card.style.transform = `translateX(${dx}px) rotate(${rot}deg) scale(${sc})`;
+      card.style.opacity   = 1 - Math.min(Math.abs(dx)/280, 0.55);
+      hL.style.opacity = dx < -20 ? Math.min(Math.abs(dx)/90, .75) : 0;
+      hR.style.opacity = dx >  20 ? Math.min(dx/90, .75) : 0;
+    }
+  }
+  function end(){
+    hL.style.opacity = hR.style.opacity = 0;
+    if (!dragging) { sx=0; return; }
+    card.classList.remove('dragging');
+    card.style.transform = card.style.opacity = '';
+    if (Math.abs(dx) > 75) skip();
+    else card.classList.add('visible');
+    sx=0; dragging=false;
+  }
+  card.addEventListener('touchstart', start, {passive:true});
+  card.addEventListener('touchmove',  move,  {passive:false});
+  card.addEventListener('touchend',   end);
+  card.addEventListener('mousedown',  start);
+  card.addEventListener('mousemove',  move);
+  card.addEventListener('mouseup',    end);
+  card.addEventListener('mouseleave', end);
+}
+
+// ── Rate / Skip ───────────────────────────────────────────
+async function rate(r) {
+  if (!currentJoke) return;
+  const joke = currentJoke;
+  currentJoke = null;
+
+  // Button flash
+  const cls = {not:'.rn', funny:'.rf', really:'.rr'}[r];
+  const btn = document.querySelector(cls);
+  if (btn) { btn.classList.add('p'); setTimeout(()=>btn.classList.remove('p'), 280); }
+
+  // Emoji + toast
+  const pops   = {really:['🤣','😂','💀','💯','🔥'], funny:['😄','😁','👍','✨'], not:['😑','🥱','😐']};
+  const toasts = {
+    really:['DEAD 💀 That was gold!','Too funny!! 🤣','Absolutely losing it 😂','Top tier 🔥'],
+    funny: ['Ha! Good one 😄','Solid 👍','Got a laugh! 😁','Not bad at all ✨'],
+    not:   ['Tough crowd 😑','Fair enough 🥱','Moving on… 😐','Not for everyone 🤷']
+  };
+  popEmoji(rand(pops[r]));
+  showToast(rand(toasts[r]));
+
+  POST(`/api/jokes/${joke.id}/rate`, { rating: r }).catch(()=>{});
+  dismissCard('left', () => { loadNextJoke(); refreshStats(); refreshLaughs(); });
+}
+
+async function skip() {
+  if (!currentJoke) return;
+  const id = currentJoke.id;
+  currentJoke = null;
+  POST(`/api/jokes/${id}/rate`, { rating: 'skip' }).catch(()=>{});
+  dismissCard('right', loadNextJoke);
+}
+
+// ═══════════════════════════════════════════════════════════
+// MY LAUGHS VIEW
+// ═══════════════════════════════════════════════════════════
+function setFilter(btn, f) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  laughsFilter = f;
+  renderLaughs();
+}
+
+async function refreshLaughs() {
+  try { laughsData = await GET('/api/jokes/rated'); renderLaughs(); }
+  catch(e) {}
+}
+
+function renderLaughs() {
+  const data = laughsFilter === 'all'
+    ? laughsData
+    : laughsData.filter(j => j.rating === laughsFilter);
+
+  const list = document.getElementById('laughsList');
+  const dot  = document.getElementById('laughsDot');
+  document.getElementById('laughsCount').textContent =
+    laughsData.length ? `(${laughsData.length})` : '';
+  dot.classList.toggle('on', laughsData.length > 0);
+
+  if (data.length === 0) {
+    list.innerHTML = `<div class="laughs-empty">
+      <div class="big">😶</div>
+      <p>${laughsFilter === 'all' ? 'Rate some jokes and they\'ll appear here!' : 'No jokes with that rating yet.'}</p>
+    </div>`;
+    return;
+  }
+
+  list.innerHTML = data.map(j => {
+    const badge = j.rating === 'really'
+      ? '<span class="rating-badge rb-really">🤣 Really Funny</span>'
+      : '<span class="rating-badge rb-funny">😄 Funny</span>';
+    const dateStr = new Date(j.rated_at).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+    const preview = j.story.split('\n\n')[0].replace(/\n/g,' ');
+    return `
+    <div class="lcard ${j.rating}">
+      <div class="lcard-top">
+        <div class="lcard-title">${j.title || j.category}</div>
+        ${badge}
+      </div>
+      <div class="lcard-story" id="ls${j.id}">${preview}</div>
+      <div class="lcard-punch">${j.punchline}</div>
+      <div class="lcard-foot">
+        <button class="expand-btn" onclick="expandStory(${j.id},${JSON.stringify(storyHtml(j.story)).replace(/'/g,"\\'")})" id="eb${j.id}">
+          Read full story ↓
+        </button>
+        <span class="lcard-date">${dateStr}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function expandStory(id, html) {
+  const el = document.getElementById('ls'+id);
+  const btn = document.getElementById('eb'+id);
+  if (el.classList.contains('expanded')) {
+    el.classList.remove('expanded');
+    el.innerHTML = el.dataset.preview;
+    btn.textContent = 'Read full story ↓';
+  } else {
+    el.dataset.preview = el.innerHTML;
+    el.innerHTML = html;
+    el.classList.add('expanded');
+    btn.textContent = 'Collapse ↑';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// TOP RATED VIEW
+// ═══════════════════════════════════════════════════════════
+async function refreshTop() {
+  try {
+    const jokes = await GET('/api/jokes/top?limit=50');
+    renderTop(jokes);
+  } catch(e) {}
+}
+
+function renderTop(jokes) {
+  document.getElementById('topList').innerHTML = jokes.length === 0
+    ? '<div class="laughs-empty"><div class="big">📊</div><p>Not enough ratings yet — go play!</p></div>'
+    : jokes.map((j, i) => {
+        const pct   = Math.round(j.score || 0);
+        const total = (j.not_count||0) + (j.funny_count||0) + (j.really_count||0);
+        return `
+        <div class="top-card">
+          <div class="top-rank">${i+1}</div>
+          <div class="top-body">
+            <div class="top-title">${j.title || j.category}</div>
+            <div class="top-preview">${j.story.split('\n\n')[0].replace(/\n/g,' ')}</div>
+            <div class="top-meta">
+              <div class="score-bar-wrap">
+                <div class="score-bar"><div class="score-fill" style="width:${pct}%"></div></div>
+                <span class="score-pct">${pct}% love it</span>
+              </div>
+              <span class="vote-counts">🤣${j.really_count||0} 😄${j.funny_count||0} 😑${j.not_count||0}</span>
+              <span class="tag tc" style="font-size:10px">${j.category}</span>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+// STATS / HEADER
+// ═══════════════════════════════════════════════════════════
+async function refreshStats() {
+  try {
+    const [stats, cnt] = await Promise.all([GET('/api/stats'), GET('/api/count')]);
+    setBump('seenCount', (stats.rated||0)-(stats.skipped||0));
+    setBump('lovedCount', (stats.funny||0) + (stats.really||0));
+    setBump('dbCount', cnt.total || 0);
+
+    const seen    = (stats.rated||0)-(stats.skipped||0);
+    const total   = cnt.total || 50;
+    const pct     = Math.min(99, Math.round(seen / Math.max(total,1) * 100));
+    document.getElementById('progFill').style.width  = (pct||2)+'%';
+    document.getElementById('progLabel').textContent =
+      seen === 0 ? 'First joke!' : `${seen} rated · ${stats.remaining||0} to go`;
+    const loved = (stats.really||0);
+    document.getElementById('progBadge').textContent =
+      loved === 0 ? '🔥 Hot Queue' : loved < 5 ? `❤️ ${loved} loved` : `🏆 ${loved} loved`;
+  } catch(e) {}
+}
+
+function setBump(id, val) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (el.textContent !== String(val)) {
+    el.textContent = val;
+    el.parentElement.classList.remove('bump');
+    void el.parentElement.offsetWidth;
+    el.parentElement.classList.add('bump');
+    setTimeout(() => el.parentElement.classList.remove('bump'), 400);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════════
+let activeView = 'Play';
+function showView(name) {
+  if (activeView === name) return;
+  activeView = name;
+  ['Play','Laughs','Top','Search'].forEach(v => {
+    document.getElementById('v'+v).classList.toggle('active', v === name);
+    document.getElementById('tab'+v).classList.toggle('active', v === name);
+  });
+  if (name === 'Laughs') refreshLaughs();
+  if (name === 'Top')    refreshTop();
+  if (name === 'Search') {
+    setTimeout(() => document.getElementById('searchInput').focus(), 150);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// FX
+// ═══════════════════════════════════════════════════════════
+let toastT;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('on'), 2000);
+}
+function popEmoji(e) {
+  const pop = document.getElementById('ePop');
+  const inn = document.getElementById('eInner');
+  inn.textContent = e; inn.className = '';
+  pop.style.display = 'flex';
+  setTimeout(() => {
+    inn.classList.add('out');
+    setTimeout(() => { pop.style.display = 'none'; }, 360);
+  }, 630);
+}
+function rand(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
+
+// ═══════════════════════════════════════════════════════════
+// KEYBOARD
+// ═══════════════════════════════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (activeView !== 'Play' || !currentJoke) return;
+  if (e.key==='1') rate('not');
+  else if (e.key==='2') rate('funny');
+  else if (e.key==='3') rate('really');
+  else if (e.key===' '||e.key==='ArrowRight') { e.preventDefault(); skip(); }
+});
+
+// ═══════════════════════════════════════════════════════════
+// SEARCH VIEW
+// ═══════════════════════════════════════════════════════════
+let searchTimer = null;
+let searchCache = {};
+
+function onSearchInput() {
+  const q = document.getElementById('searchInput').value;
+  document.getElementById('searchClear').classList.toggle('show', q.length > 0);
+  clearTimeout(searchTimer);
+  if (q.trim().length < 2) {
+    document.getElementById('searchStatus').textContent = q.length === 0 ? '' : 'Type at least 2 characters…';
+    document.getElementById('searchResults').innerHTML = '';
+    return;
+  }
+  document.getElementById('searchStatus').textContent = 'Searching…';
+  searchTimer = setTimeout(() => doSearch(q.trim()), 300);
+}
+
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('searchClear').classList.remove('show');
+  document.getElementById('searchStatus').textContent = '';
+  document.getElementById('searchResults').innerHTML = '';
+  document.getElementById('searchInput').focus();
+}
+
+async function doSearch(q) {
+  try {
+    const jokes = await GET(`/api/jokes/search?q=${encodeURIComponent(q)}`);
+    searchCache = {};
+    jokes.forEach(j => { searchCache[j.id] = j; });
+    renderSearchResults(jokes, q);
+  } catch(e) {
+    document.getElementById('searchStatus').textContent = 'Search failed — check connection.';
+  }
+}
+
+function highlight(text, q) {
+  if (!q) return text;
+  const esc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(${esc})`, 'gi'), '<mark>$1</mark>');
+}
+
+function renderSearchResults(jokes, q) {
+  const status = document.getElementById('searchStatus');
+  const list   = document.getElementById('searchResults');
+
+  if (jokes.length === 0) {
+    status.textContent = '';
+    list.innerHTML = `<div class="search-empty">
+      <div class="big">🔎</div>
+      <p>No jokes found for "<strong>${q}</strong>"</p>
+      <p style="font-size:.85rem">Try different keywords or categories</p>
+    </div>`;
+    return;
+  }
+
+  status.textContent = `${jokes.length} result${jokes.length !== 1 ? 's' : ''} for "${q}"`;
+
+  list.innerHTML = jokes.map(j => {
+    const ur = j.user_rating;
+    const ratingBadge = ur === 'really'
+      ? '<span class="rating-badge rb-really">🤣 Really Funny</span>'
+      : ur === 'funny'
+        ? '<span class="rating-badge rb-funny">😄 Funny</span>'
+        : ur === 'not'
+          ? '<span class="rating-badge" style="background:rgba(255,82,82,.12);color:var(--red);border:1px solid rgba(255,82,82,.3)">😑 Not Funny</span>'
+          : '';
+    const hn = cls => `srbtn ${ur === cls ? ({not:'sn',funny:'sf',really:'sr'}[cls]) : ''}`;
+    return `
+    <div class="scard" id="sc${j.id}">
+      <div class="scard-top">
+        <div class="scard-title">${highlight(j.title || j.category, q)}</div>
+        <div class="scard-tags">
+          <span class="tag tc">${j.category}</span>
+          ${j.is_hot ? '<span class="tag th">🔥</span>' : ''}
+        </div>
+      </div>
+      <div class="scard-story">${highlight(j.story.replace(/\n/g,' '), q)}</div>
+      <div class="scard-punch">${highlight(j.punchline, q)}</div>
+      <div class="scard-foot">
+        <div class="srate-btns">
+          <button class="${hn('not')}"    onclick="searchRate(${j.id},'not')">😑 Not</button>
+          <button class="${hn('funny')}"  onclick="searchRate(${j.id},'funny')">😄 Funny</button>
+          <button class="${hn('really')}" onclick="searchRate(${j.id},'really')">🤣 Really</button>
+        </div>
+        ${ratingBadge}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function searchRate(jokeId, rating) {
+  await POST(`/api/jokes/${jokeId}/rate`, { rating });
+  if (searchCache[jokeId]) searchCache[jokeId].user_rating = rating;
+  // Update button styles in-place
+  const card = document.getElementById('sc'+jokeId);
+  if (!card) return;
+  const ratingMap = {not:'sn', funny:'sf', really:'sr'};
+  card.querySelectorAll('.srbtn').forEach(btn => {
+    btn.className = 'srbtn';
+    const r = btn.textContent.includes('Not') ? 'not' : btn.textContent.includes('Really') ? 'really' : 'funny';
+    if (r === rating) btn.classList.add(ratingMap[rating]);
+  });
+  const labels = {not:'😑 Not Funny', funny:'😄 Funny', really:'🤣 Really Funny'};
+  const colors = {not:'rgba(255,82,82,.12);color:var(--red);border:1px solid rgba(255,82,82,.3)',
+    funny:'rgba(255,224,0,.12);color:var(--yellow);border:1px solid rgba(255,224,0,.3)',
+    really:'rgba(0,230,118,.12);color:var(--green);border:1px solid rgba(0,230,118,.3)'};
+  const foot = card.querySelector('.scard-foot');
+  let badge = foot.querySelector('.rating-badge');
+  if (!badge) { badge = document.createElement('span'); badge.className = 'rating-badge'; foot.appendChild(badge); }
+  badge.style.cssText = `background:${colors[rating]}`;
+  badge.textContent = labels[rating];
+  refreshStats();
+  refreshLaughs();
+}
+
+// ═══════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════
+refreshStats();
+loadNextJoke();
+// Refresh DB count every 30 s (scraper runs in background)
+setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
+</script>
+</body>
+</html>

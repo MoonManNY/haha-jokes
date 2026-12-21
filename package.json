@@ -1,0 +1,15 @@
+{
+  "name": "haha-jokes",
+  "version": "1.0.0",
+  "description": "HaHa.com — The World's Funniest Jokes",
+  "main": "server.js",
+  "engines": { "node": ">=18.0.0" },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "pg": "^8.11.3",
+    "express": "^4.18.2",
+    "uuid": "^9.0.0"
+  }
+}

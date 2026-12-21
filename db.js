@@ -1,0 +1,274 @@
+const { Pool } = require('pg');
+const crypto   = require('crypto');
+const classics = require('./classics');
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
+});
+
+// ── Init ──────────────────────────────────────────────────────
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS jokes (
+      id            SERIAL PRIMARY KEY,
+      external_id   TEXT,
+      source        TEXT      DEFAULT 'builtin',
+      category      TEXT      DEFAULT 'Misc',
+      title         TEXT      DEFAULT '',
+      story         TEXT      NOT NULL,
+      punchline     TEXT      NOT NULL,
+      content_hash  TEXT      UNIQUE,
+      short_hash    TEXT,
+      is_hot        INTEGER   DEFAULT 0,
+      not_count     INTEGER   DEFAULT 0,
+      funny_count   INTEGER   DEFAULT 0,
+      really_count  INTEGER   DEFAULT 0,
+      times_shown   INTEGER   DEFAULT 0,
+      created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_ratings (
+      id         SERIAL PRIMARY KEY,
+      session_id TEXT    NOT NULL,
+      joke_id    INTEGER NOT NULL REFERENCES jokes(id),
+      rating     TEXT    NOT NULL CHECK(rating IN ('not','funny','really','skip')),
+      rated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(session_id, joke_id)
+    )
+  `);
+
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_session ON user_ratings(session_id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_joke    ON user_ratings(joke_id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_j_hash     ON jokes(content_hash)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_j_short    ON jokes(short_hash)`);
+
+  // Seed classic jokes once
+  const { rows: [{ n }] } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
+  if (parseInt(n) === 0) {
+    console.log('[DB] Seeding classic jokes…');
+    let seeded = 0;
+    for (const j of classics) {
+      const id = await insertJoke({ ...j, source: 'builtin' });
+      if (id) seeded++;
+    }
+    console.log(`[DB] Seeded ${seeded} classic jokes.`);
+  }
+}
+
+// ── Deduplication helpers ─────────────────────────────────────
+function normalize(text) {
+  return text.toLowerCase().replace(/\s+/g, ' ').replace(/[^a-z0-9 ]/g, '').trim();
+}
+function contentHash(story, punchline) {
+  return crypto.createHash('sha256')
+    .update(normalize(story + '|||' + punchline).substring(0, 500))
+    .digest('hex');
+}
+function shortHash(story) {
+  return crypto.createHash('md5')
+    .update(normalize(story).substring(0, 120))
+    .digest('hex');
+}
+
+// ── Insert (with dedup) ───────────────────────────────────────
+async function insertJoke(joke) {
+  const ch = contentHash(joke.story, joke.punchline);
+  const sh = shortHash(joke.story);
+
+  // Block near-identical setups
+  const { rows: similar } = await pool.query(
+    'SELECT id FROM jokes WHERE short_hash = $1', [sh]
+  );
+  if (similar.length > 0) return null;
+
+  try {
+    const { rows } = await pool.query(`
+      INSERT INTO jokes (external_id, source, category, title, story, punchline,
+                         content_hash, short_hash, is_hot)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      RETURNING id
+    `, [
+      joke.external_id || null,
+      joke.source      || 'api',
+      joke.category    || 'Misc',
+      joke.title       || '',
+      joke.story,
+      joke.punchline,
+      ch, sh,
+      joke.is_hot ? 1 : 0
+    ]);
+    return rows[0].id;
+  } catch (e) {
+    if (e.code === '23505') return null; // unique violation
+    throw e;
+  }
+}
+
+// ── Get next joke (with simple recommendation) ────────────────
+async function getNextJoke(sessionId, category) {
+  // Find categories this user rated positively
+  const { rows: liked } = await pool.query(`
+    SELECT j.category, COUNT(*) AS n
+    FROM user_ratings ur
+    JOIN jokes j ON ur.joke_id = j.id
+    WHERE ur.session_id = $1 AND ur.rating IN ('funny','really')
+    GROUP BY j.category
+    ORDER BY n DESC LIMIT 3
+  `, [sessionId]);
+
+  const likedCats = liked.map(r => r.category);
+
+  // 65% chance to try a preferred category first (when no explicit filter)
+  if (!category && likedCats.length > 0 && Math.random() < 0.65) {
+    const cat = likedCats[Math.floor(Math.random() * likedCats.length)];
+    const { rows } = await pool.query(`
+      SELECT * FROM jokes
+      WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
+      AND category = $2
+      ORDER BY is_hot DESC, RANDOM() LIMIT 1
+    `, [sessionId, cat]);
+    if (rows[0]) return rows[0];
+  }
+
+  if (category) {
+    const { rows } = await pool.query(`
+      SELECT * FROM jokes
+      WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
+      AND category = $2
+      ORDER BY is_hot DESC, RANDOM() LIMIT 1
+    `, [sessionId, category]);
+    return rows[0] || null;
+  }
+
+  const { rows } = await pool.query(`
+    SELECT * FROM jokes
+    WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
+    ORDER BY is_hot DESC, RANDOM() LIMIT 1
+  `, [sessionId]);
+  return rows[0] || null;
+}
+
+// ── Rate a joke ───────────────────────────────────────────────
+async function rateJoke(sessionId, jokeId, rating) {
+  await pool.query(`
+    INSERT INTO user_ratings (session_id, joke_id, rating)
+    VALUES ($1,$2,$3)
+    ON CONFLICT(session_id, joke_id)
+    DO UPDATE SET rating = EXCLUDED.rating, rated_at = CURRENT_TIMESTAMP
+  `, [sessionId, jokeId, rating]);
+
+  if (rating !== 'skip') {
+    const col = { not: 'not_count', funny: 'funny_count', really: 'really_count' }[rating];
+    await pool.query(
+      `UPDATE jokes SET ${col} = ${col}+1, times_shown = times_shown+1 WHERE id=$1`,
+      [jokeId]
+    );
+  } else {
+    await pool.query(
+      `UPDATE jokes SET times_shown = times_shown+1 WHERE id=$1`,
+      [jokeId]
+    );
+  }
+}
+
+// ── My Laughs (rated funny/really) ───────────────────────────
+async function getRatedJokes(sessionId) {
+  const { rows } = await pool.query(`
+    SELECT j.*, ur.rating, ur.rated_at
+    FROM jokes j
+    JOIN user_ratings ur ON j.id = ur.joke_id
+    WHERE ur.session_id = $1 AND ur.rating IN ('funny','really')
+    ORDER BY ur.rated_at DESC
+  `, [sessionId]);
+  return rows;
+}
+
+// ── Top rated (community) ─────────────────────────────────────
+async function getTopJokes(limit) {
+  const { rows } = await pool.query(`
+    SELECT *,
+      ROUND((really_count*2.0 + funny_count) /
+            GREATEST(not_count + funny_count + really_count, 1) * 100) AS score
+    FROM jokes
+    WHERE funny_count + really_count > 0
+    ORDER BY score DESC, (really_count + funny_count) DESC
+    LIMIT $1
+  `, [limit || 50]);
+  return rows;
+}
+
+// ── Stats ─────────────────────────────────────────────────────
+async function getStats(sessionId) {
+  const { rows: [t] } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
+  const total = parseInt(t.n);
+
+  const { rows: [rem] } = await pool.query(`
+    SELECT COUNT(*) AS n FROM jokes
+    WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id=$1)
+  `, [sessionId]);
+  const remaining = parseInt(rem.n);
+
+  const { rows: [ur] } = await pool.query(`
+    SELECT
+      COUNT(*)                                             AS rated,
+      SUM(CASE WHEN rating='funny'  THEN 1 ELSE 0 END)   AS funny,
+      SUM(CASE WHEN rating='really' THEN 1 ELSE 0 END)   AS really,
+      SUM(CASE WHEN rating='not'    THEN 1 ELSE 0 END)   AS not_funny,
+      SUM(CASE WHEN rating='skip'   THEN 1 ELSE 0 END)   AS skipped
+    FROM user_ratings WHERE session_id=$1
+  `, [sessionId]);
+
+  return {
+    total, remaining,
+    rated:     parseInt(ur.rated)     || 0,
+    funny:     parseInt(ur.funny)     || 0,
+    really:    parseInt(ur.really)    || 0,
+    not_funny: parseInt(ur.not_funny) || 0,
+    skipped:   parseInt(ur.skipped)   || 0
+  };
+}
+
+// ── Categories ────────────────────────────────────────────────
+async function getCategories() {
+  const { rows } = await pool.query(
+    'SELECT DISTINCT category FROM jokes ORDER BY category'
+  );
+  return rows.map(r => r.category);
+}
+
+// ── Total count ───────────────────────────────────────────────
+async function getTotalCount() {
+  const { rows } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
+  return parseInt(rows[0].n);
+}
+
+// ── Full-text search ──────────────────────────────────────────
+async function searchJokes(query, sessionId) {
+  const q = `%${query}%`;
+  const { rows } = await pool.query(`
+    SELECT j.*,
+      ur.rating AS user_rating,
+      ROUND((j.really_count*2.0 + j.funny_count) /
+            GREATEST(j.not_count + j.funny_count + j.really_count, 1) * 100) AS score
+    FROM jokes j
+    LEFT JOIN user_ratings ur ON ur.joke_id = j.id AND ur.session_id = $1
+    WHERE j.title     ILIKE $2
+       OR j.story     ILIKE $2
+       OR j.punchline ILIKE $2
+       OR j.category  ILIKE $2
+    ORDER BY j.is_hot DESC, (j.funny_count + j.really_count) DESC
+    LIMIT 40
+  `, [sessionId, q]);
+  return rows;
+}
+
+module.exports = {
+  initDb, insertJoke,
+  getNextJoke, rateJoke,
+  getRatedJokes, getTopJokes,
+  getStats, getCategories, getTotalCount,
+  searchJokes
+};
