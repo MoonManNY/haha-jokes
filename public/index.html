@@ -292,6 +292,56 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 .srbtn.sr{background:rgba(0,230,118,.12);border-color:var(--green);color:var(--green)}
 mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2px}
 
+/* ── Category filter ─────────────────────────────────────── */
+.cat-scroll{flex-shrink:0;display:flex;gap:7px;overflow-x:auto;
+  padding:6px var(--pad) 2px;scrollbar-width:none}
+.cat-scroll::-webkit-scrollbar{display:none}
+.cat-pill{flex-shrink:0;padding:5px 13px;border-radius:50px;
+  border:1px solid var(--border);background:var(--surface);color:var(--muted);
+  cursor:pointer;font-size:clamp(11px,2.5vw,13px);font-weight:600;
+  white-space:nowrap;transition:all .15s}
+.cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));
+  border-color:transparent;color:#fff}
+.cat-pill:active{transform:scale(.95)}
+
+/* ── Share + JOTD ────────────────────────────────────────── */
+.tj{background:rgba(255,215,0,.18);color:gold;border:1px solid rgba(255,215,0,.35)}
+.card.jotd{box-shadow:0 0 0 2px rgba(255,215,0,.2),0 8px 32px rgba(0,0,0,.4)}
+.share-btn{align-self:flex-start;background:transparent;border:1px solid var(--border);
+  color:var(--muted);padding:5px 12px;border-radius:50px;cursor:pointer;
+  font-size:clamp(10px,2.5vw,12px);font-weight:600;transition:all .15s;margin-top:2px}
+.share-btn:hover{border-color:rgba(255,255,255,.2);color:var(--text)}
+
+/* ── Submit view ─────────────────────────────────────────── */
+#vSubmit{padding:0 var(--pad);overflow-y:auto;gap:16px;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+#vSubmit.active{display:flex;flex-direction:column;padding-bottom:calc(var(--tab-h)+16px)}
+.submit-header{flex-shrink:0;padding:12px 0 4px;
+  font-size:clamp(1rem,4vw,1.2rem);font-weight:800}
+.submit-header span{background:linear-gradient(135deg,var(--green),var(--a2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.form-group{display:flex;flex-direction:column;gap:7px;flex-shrink:0}
+.form-label{font-size:clamp(11px,2.5vw,13px);font-weight:700;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.5px}
+.form-textarea{width:100%;background:var(--surface);border:1px solid var(--border);
+  border-radius:clamp(10px,2.5vw,14px);padding:12px 15px;color:var(--text);
+  font-size:clamp(13px,3vw,15px);resize:vertical;min-height:88px;
+  font-family:inherit;outline:none;transition:border-color .2s;line-height:1.6}
+.form-textarea:focus{border-color:var(--a3)}
+.form-textarea::placeholder{color:var(--muted)}
+.form-select{width:100%;background:var(--surface);border:1px solid var(--border);
+  border-radius:50px;padding:11px 16px;color:var(--text);
+  font-size:clamp(13px,3vw,15px);outline:none;cursor:pointer;transition:border-color .2s}
+.form-select:focus{border-color:var(--a3)}
+.submit-cta{background:linear-gradient(135deg,var(--green),var(--a2));border:none;
+  color:#111;padding:clamp(12px,3vw,15px) clamp(24px,6vw,32px);border-radius:50px;
+  font-size:clamp(13px,3.5vw,15px);font-weight:800;cursor:pointer;align-self:flex-start;
+  transition:transform .15s,box-shadow .15s;box-shadow:0 4px 20px rgba(0,230,118,.25)}
+.submit-cta:hover{transform:translateY(-2px)}
+.submit-cta:active{transform:scale(.95)}
+.submit-msg{font-size:clamp(12px,3vw,14px);min-height:40px;padding:4px 0}
+.submit-msg.ok{color:var(--green)}.submit-msg.err{color:var(--red)}
+
 /* ── Tab bar ─────────────────────────────────────────────── */
 .tabbar{flex-shrink:0;height:var(--tab-h);display:flex;
   background:rgba(17,17,32,.95);backdrop-filter:blur(16px);
@@ -371,6 +421,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div class="hpill" id="hpDB">DB <strong id="dbCount">…</strong></div>
       <div class="hpill" id="hpSeen">Seen <strong id="seenCount">0</strong></div>
       <div class="hpill" id="hpLoved">❤ <strong id="lovedCount">0</strong></div>
+      <div class="hpill" id="streakPill" style="display:none">🔥 <strong id="streakCount">0</strong></div>
       <button class="nsfw-btn" id="nsfwBtn" onclick="toggleNsfw()">🔞 Off</button>
     </div>
   </header>
@@ -389,6 +440,9 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 
     <!-- ① PLAY -->
     <div class="view active" id="vPlay">
+      <div class="cat-scroll" id="catFilter">
+        <button class="cat-pill active" onclick="setCategory(this,'')">All</button>
+      </div>
       <div class="stage" id="stage">
         <div class="sh l" id="shL">👈</div>
         <div class="sh r" id="shR">👉</div>
@@ -440,6 +494,33 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div id="searchResults"></div>
     </div>
 
+    <!-- ⑤ SUBMIT -->
+    <div class="view" id="vSubmit">
+      <div class="submit-header">Submit a <span>Joke</span></div>
+      <div class="form-group">
+        <div class="form-label">Setup / Story</div>
+        <textarea class="form-textarea" id="submitStory" placeholder="Tell the story… (at least 20 characters)"></textarea>
+      </div>
+      <div class="form-group">
+        <div class="form-label">Punchline</div>
+        <textarea class="form-textarea" id="submitPunch" placeholder="The funny part…" style="min-height:66px"></textarea>
+      </div>
+      <div class="form-group">
+        <div class="form-label">Category</div>
+        <select class="form-select" id="submitCat">
+          <option value="Misc">Misc</option>
+          <option value="Dad Jokes">Dad Jokes</option>
+          <option value="Programming">Programming</option>
+          <option value="Pun">Pun</option>
+          <option value="Dark">Dark</option>
+          <option value="Reddit">Reddit</option>
+          <option value="Chuck Norris">Chuck Norris</option>
+        </select>
+      </div>
+      <button class="submit-cta" onclick="submitJoke()">Submit Joke 🚀</button>
+      <div class="submit-msg" id="submitMsg"></div>
+    </div>
+
   </div><!-- /views -->
 
   <!-- Tab bar -->
@@ -452,10 +533,13 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       My Laughs
     </button>
     <button class="tab" id="tabTop"    onclick="showView('Top')">
-      <em>🏆</em>Top Rated
+      <em>🏆</em>Top
     </button>
     <button class="tab" id="tabSearch" onclick="showView('Search')">
       <em>🔍</em>Search
+    </button>
+    <button class="tab" id="tabSubmit" onclick="showView('Submit')">
+      <em>➕</em>Submit
     </button>
   </nav>
 </div>
@@ -489,6 +573,8 @@ async function POST(url, body){ const r = await fetch(url,{method:'POST',headers
 let currentJoke = null;
 let laughsFilter = 'all';
 let laughsData = [];
+let currentCategory = null;
+let jotdShownToday = localStorage.getItem('haha_jotd') === new Date().toDateString();
 let nsfwMode = localStorage.getItem('haha_nsfw') === '1';
 
 function toggleNsfw() {
@@ -512,7 +598,17 @@ document.addEventListener('DOMContentLoaded', () => {
 async function loadNextJoke() {
   showPlayMsg('<div class="spinner"></div><p>Finding your next joke…</p>');
   try {
-    const joke = await GET('/api/jokes/next' + (nsfwMode ? '?nsfw=1' : ''));
+    // Show Joke of the Day first, once per day
+    if (!jotdShownToday) {
+      jotdShownToday = true;
+      localStorage.setItem('haha_jotd', new Date().toDateString());
+      const daily = await GET('/api/jokes/daily').catch(() => null);
+      if (daily && !daily.error) { renderCard(daily, true); return; }
+    }
+    const params = new URLSearchParams();
+    if (nsfwMode) params.set('nsfw', '1');
+    if (currentCategory) params.set('category', currentCategory);
+    const joke = await GET('/api/jokes/next?' + params);
     if (joke.done) {
       showPlayMsg(`<div style="font-size:3rem">🏆</div>
         <p style="font-size:1.1rem;font-weight:800;color:#fff">You've seen everything!</p>
@@ -542,31 +638,32 @@ function storyHtml(story) {
     .join('');
 }
 
-function buildCard(joke) {
+function buildCard(joke, isDaily = false) {
   const el = document.createElement('div');
-  el.className = 'card';
-  const hotTag    = joke.is_hot   ? '<span class="tag th">🔥 Trending</span>' : '';
+  el.className = 'card' + (isDaily ? ' jotd' : '');
+  const hotTag   = joke.is_hot  ? '<span class="tag th">🔥 Trending</span>' : '';
+  const jotdTag  = isDaily      ? '<span class="tag tj">⭐ Joke of the Day</span>' : '';
   const sourceTag = joke.source === 'builtin'
     ? '<span class="tag ts">Classic</span>'
     : '<span class="tag ta">Fresh</span>';
   el.innerHTML = `
     <div class="card-tags">
       <span class="tag tc">${joke.category}</span>
-      ${hotTag}${sourceTag}
+      ${jotdTag}${hotTag}${sourceTag}
     </div>
     <div class="card-title">${joke.title || joke.category}</div>
     <div class="card-story">${storyHtml(joke.story)}</div>
-    <div class="punchline">${joke.punchline}</div>`;
+    <div class="punchline">${joke.punchline}</div>
+    <button class="share-btn" onclick="shareJoke(${joke.id},event)">🔗 Share</button>`;
   return el;
 }
 
-function renderCard(joke) {
+function renderCard(joke, isDaily = false) {
   currentJoke = joke;
   document.getElementById('playMsg').style.display = 'none';
   document.getElementById('rateBar').style.display = 'flex';
-
   const stage = document.getElementById('stage');
-  const card  = buildCard(joke);
+  const card  = buildCard(joke, isDaily);
   card.classList.add('enter');
   stage.appendChild(card);
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -576,6 +673,7 @@ function renderCard(joke) {
   attachSwipe(card);
   refreshStats();
 }
+
 
 function dismissCard(dir, cb) {
   const card = document.querySelector('.card');
@@ -652,6 +750,7 @@ async function rate(r) {
   showToast(rand(toasts[r]));
 
   POST(`/api/jokes/${joke.id}/rate`, { rating: r }).catch(()=>{});
+  checkStreak();
   dismissCard('left', () => { loadNextJoke(); refreshStats(); refreshLaughs(); });
 }
 
@@ -812,15 +911,13 @@ let activeView = 'Play';
 function showView(name) {
   if (activeView === name) return;
   activeView = name;
-  ['Play','Laughs','Top','Search'].forEach(v => {
+  ['Play','Laughs','Top','Search','Submit'].forEach(v => {
     document.getElementById('v'+v).classList.toggle('active', v === name);
     document.getElementById('tab'+v).classList.toggle('active', v === name);
   });
   if (name === 'Laughs') refreshLaughs();
   if (name === 'Top')    refreshTop();
-  if (name === 'Search') {
-    setTimeout(() => document.getElementById('searchInput').focus(), 150);
-  }
+  if (name === 'Search') setTimeout(() => document.getElementById('searchInput').focus(), 150);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -976,11 +1073,128 @@ async function searchRate(jokeId, rating) {
 }
 
 // ═══════════════════════════════════════════════════════════
+// CATEGORIES
+// ═══════════════════════════════════════════════════════════
+const CAT_EMOJI = {Programming:'💻',Pun:'🎭','Dad Jokes':'👨',
+  'Chuck Norris':'💪',Reddit:'🤖',Spooky:'👻',Christmas:'🎄',
+  Dark:'🌑',General:'🎪',Misc:'😄',default:'😂'};
+
+async function loadCategories() {
+  try {
+    const cats = await GET('/api/categories');
+    const filter = document.getElementById('catFilter');
+    cats.forEach(cat => {
+      const btn = document.createElement('button');
+      btn.className = 'cat-pill';
+      btn.textContent = (CAT_EMOJI[cat] || CAT_EMOJI.default) + ' ' + cat;
+      btn.onclick = () => setCategory(btn, cat);
+      filter.appendChild(btn);
+    });
+  } catch(e) {}
+}
+
+function setCategory(btn, cat) {
+  document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentCategory = cat || null;
+  loadNextJoke();
+}
+
+// ═══════════════════════════════════════════════════════════
+// SHARE
+// ═══════════════════════════════════════════════════════════
+async function shareJoke(id, e) {
+  e.stopPropagation();
+  const url = `${location.origin}?joke=${id}`;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: 'Check out this joke on HaHa.com!', url });
+    } else {
+      await navigator.clipboard.writeText(url);
+      showToast('Link copied! 🔗');
+    }
+  } catch(e) {
+    await navigator.clipboard.writeText(url).catch(()=>{});
+    showToast('Link copied! 🔗');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// STREAK
+// ═══════════════════════════════════════════════════════════
+function checkStreak() {
+  const today = new Date().toDateString();
+  const last  = localStorage.getItem('haha_streak_date');
+  let streak  = parseInt(localStorage.getItem('haha_streak') || '0');
+  if (last === today) return;
+  const yesterday = new Date(Date.now() - 86400000).toDateString();
+  streak = last === yesterday ? streak + 1 : 1;
+  localStorage.setItem('haha_streak_date', today);
+  localStorage.setItem('haha_streak', streak);
+  const pill = document.getElementById('streakPill');
+  const cnt  = document.getElementById('streakCount');
+  if (pill && cnt) {
+    cnt.textContent = streak;
+    pill.style.display = streak > 1 ? '' : 'none';
+    if (streak > 1) showToast(`🔥 ${streak} day streak!`);
+  }
+}
+
+function initStreak() {
+  const streak = parseInt(localStorage.getItem('haha_streak') || '0');
+  const last   = localStorage.getItem('haha_streak_date');
+  const today  = new Date().toDateString();
+  const yesterday = new Date(Date.now() - 86400000).toDateString();
+  const active = streak > 1 && (last === today || last === yesterday);
+  const pill = document.getElementById('streakPill');
+  const cnt  = document.getElementById('streakCount');
+  if (pill && cnt && active) { cnt.textContent = streak; pill.style.display = ''; }
+}
+
+// ═══════════════════════════════════════════════════════════
+// SUBMIT JOKE
+// ═══════════════════════════════════════════════════════════
+async function submitJoke() {
+  const story   = document.getElementById('submitStory').value.trim();
+  const punch   = document.getElementById('submitPunch').value.trim();
+  const cat     = document.getElementById('submitCat').value;
+  const msg     = document.getElementById('submitMsg');
+  msg.className = 'submit-msg';
+  if (story.length < 20) { msg.className='submit-msg err'; msg.textContent='Story must be at least 20 characters.'; return; }
+  if (punch.length < 5)  { msg.className='submit-msg err'; msg.textContent='Punchline is too short.'; return; }
+  msg.textContent = 'Submitting…';
+  try {
+    const r = await POST('/api/jokes/submit', { story, punchline: punch, category: cat });
+    if (r.ok) {
+      msg.className = 'submit-msg ok';
+      msg.textContent = '🎉 Submitted! Your joke is now in the rotation.';
+      document.getElementById('submitStory').value = '';
+      document.getElementById('submitPunch').value = '';
+    } else {
+      msg.className = 'submit-msg err';
+      msg.textContent = r.error || 'Something went wrong.';
+    }
+  } catch(e) {
+    msg.className = 'submit-msg err';
+    msg.textContent = 'Connection error — try again.';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
 // BOOT
 // ═══════════════════════════════════════════════════════════
+// Check for shared joke in URL
+const sharedId = new URLSearchParams(location.search).get('joke');
+if (sharedId) {
+  GET(`/api/jokes/${sharedId}`)
+    .then(j => { if (j && !j.error) renderCard(j); else loadNextJoke(); })
+    .catch(loadNextJoke);
+} else {
+  loadNextJoke();
+}
 refreshStats();
-loadNextJoke();
-// Refresh DB count every 30 s (scraper runs in background)
+loadCategories();
+initStreak();
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 </script>
 </body>

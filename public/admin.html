@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>HaHa.com — Admin</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#08080f;color:#f0f0f8;font-family:'Segoe UI',system-ui,sans-serif;
+  padding:24px;max-width:860px;margin:0 auto}
+h1{font-size:1.6rem;font-weight:900;margin-bottom:4px}
+h1 span{background:linear-gradient(135deg,#ff3c6e,#ffb347);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.sub{color:#55557a;font-size:.9rem;margin-bottom:28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:28px}
+.stat{background:#111120;border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:18px}
+.stat-val{font-size:2rem;font-weight:900;line-height:1;
+  background:linear-gradient(135deg,#7b61ff,#ff3c6e);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.stat-lbl{font-size:.8rem;color:#55557a;margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
+h2{font-size:1rem;font-weight:800;margin:0 0 12px;color:#b0b0cc;text-transform:uppercase;letter-spacing:.5px}
+.section{background:#111120;border:1px solid rgba(255,255,255,.07);border-radius:14px;
+  padding:18px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+td,th{padding:7px 10px;text-align:left;border-bottom:1px solid rgba(255,255,255,.05)}
+th{color:#55557a;font-weight:700;text-transform:uppercase;font-size:.75rem;letter-spacing:.4px}
+tr:last-child td{border-bottom:none}
+.bar-wrap{display:flex;align-items:center;gap:8px}
+.bar{height:5px;background:rgba(255,255,255,.08);border-radius:3px;flex:1;overflow:hidden}
+.bar-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#7b61ff,#ff3c6e)}
+.btn{background:linear-gradient(135deg,#7b61ff,#ff3c6e);border:none;color:#fff;
+  padding:11px 24px;border-radius:50px;font-size:.9rem;font-weight:700;cursor:pointer;
+  transition:transform .15s,box-shadow .15s;box-shadow:0 4px 20px rgba(255,60,110,.25)}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:scale(.96)}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:28px}
+.msg{font-size:.85rem;color:#7b61ff;padding:8px 0}
+a{color:#7b61ff;text-decoration:none}
+a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<h1>HaHa<span>.com</span> Admin</h1>
+<p class="sub">Live stats — refreshes on load · <a href="/">← Back to site</a></p>
+
+<div class="btn-row">
+  <button class="btn" onclick="scrape()">🔄 Trigger Scrape Now</button>
+  <button class="btn" style="background:linear-gradient(135deg,#00e676,#ffb347)" onclick="load()">↻ Refresh Stats</button>
+</div>
+<div class="msg" id="scrapeMsg"></div>
+
+<div class="grid">
+  <div class="stat"><div class="stat-val" id="sJokes">…</div><div class="stat-lbl">Total Jokes</div></div>
+  <div class="stat"><div class="stat-val" id="sRatings">…</div><div class="stat-lbl">Total Ratings</div></div>
+  <div class="stat"><div class="stat-val" id="sSessions">…</div><div class="stat-lbl">Sessions</div></div>
+</div>
+
+<div class="section">
+  <h2>Jokes by Source</h2>
+  <table><thead><tr><th>Source</th><th>Count</th><th>Share</th></tr></thead>
+  <tbody id="tSources"></tbody></table>
+</div>
+
+<div class="section">
+  <h2>Jokes by Category</h2>
+  <table><thead><tr><th>Category</th><th>Count</th><th>Share</th></tr></thead>
+  <tbody id="tCats"></tbody></table>
+</div>
+
+<script>
+async function load() {
+  const r = await fetch('/api/admin/stats');
+  const d = await r.json();
+  document.getElementById('sJokes').textContent    = d.totalJokes.toLocaleString();
+  document.getElementById('sRatings').textContent  = d.totalRatings.toLocaleString();
+  document.getElementById('sSessions').textContent = d.totalSessions.toLocaleString();
+
+  const maxS = Math.max(...d.sources.map(s => parseInt(s.n)));
+  document.getElementById('tSources').innerHTML = d.sources.map(s => `
+    <tr><td>${s.source}</td><td>${parseInt(s.n).toLocaleString()}</td>
+    <td><div class="bar-wrap"><div class="bar"><div class="bar-fill" style="width:${Math.round(parseInt(s.n)/maxS*100)}%"></div></div>
+    <span style="font-size:.8rem;color:#55557a;min-width:36px">${Math.round(parseInt(s.n)/d.totalJokes*100)}%</span></div></td></tr>
+  `).join('');
+
+  const maxC = Math.max(...d.categories.map(c => parseInt(c.n)));
+  document.getElementById('tCats').innerHTML = d.categories.map(c => `
+    <tr><td>${c.category}</td><td>${parseInt(c.n).toLocaleString()}</td>
+    <td><div class="bar-wrap"><div class="bar"><div class="bar-fill" style="width:${Math.round(parseInt(c.n)/maxC*100)}%"></div></div>
+    <span style="font-size:.8rem;color:#55557a;min-width:36px">${Math.round(parseInt(c.n)/d.totalJokes*100)}%</span></div></td></tr>
+  `).join('');
+}
+
+async function scrape() {
+  const msg = document.getElementById('scrapeMsg');
+  msg.textContent = 'Scraping… (runs in background, check back in ~30s)';
+  await fetch('/api/admin/scrape', { method: 'POST' });
+  setTimeout(() => { load(); msg.textContent = 'Done — stats refreshed.'; }, 15000);
+}
+
+load();
+</script>
+</body>
+</html>
