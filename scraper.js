@@ -6,7 +6,7 @@ let totalAdded = 0;
 // ── Sources ───────────────────────────────────────────────────
 const SOURCES = [
   {
-    name: 'JokeAPI',
+    name: 'JokeAPI-Clean',
     async fetch() {
       const cats = ['Programming','Misc','Pun','Spooky','Christmas'];
       const cat  = cats[Math.floor(Math.random() * cats.length)];
@@ -24,8 +24,34 @@ const SOURCES = [
           category: j.category || 'Misc',
           title:    words(j.setup, 9),
           story:    j.setup,
-          punchline:j.delivery,
-          is_hot:   false
+          punchline: j.delivery,
+          is_hot:   false,
+          is_nsfw:  false
+        }));
+    }
+  },
+  {
+    name: 'JokeAPI-NSFW',
+    async fetch() {
+      const cats = ['Programming','Misc','Pun','Dark'];
+      const cat  = cats[Math.floor(Math.random() * cats.length)];
+      const res  = await fetch(
+        `https://v2.jokeapi.dev/joke/${cat}?type=twopart&amount=10&lang=en`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      const data  = await res.json();
+      const jokes = data.jokes || (data.type ? [data] : []);
+      return jokes
+        .filter(j => j.setup && j.delivery && j.setup.length > 40)
+        .map(j => ({
+          external_id: `jokeapi_x_${j.id}`,
+          source:   'jokeapi.dev',
+          category: j.category || 'Misc',
+          title:    words(j.setup, 9),
+          story:    j.setup,
+          punchline: j.delivery,
+          is_hot:   false,
+          is_nsfw:  !!(j.flags && (j.flags.nsfw || j.flags.explicit || j.flags.racist || j.flags.sexist))
         }));
     }
   },
@@ -43,8 +69,9 @@ const SOURCES = [
           category: capitalise(j.type || 'general'),
           title:    words(j.setup, 9),
           story:    j.setup,
-          punchline:j.punchline,
-          is_hot:   false
+          punchline: j.punchline,
+          is_hot:   false,
+          is_nsfw:  false
         }));
     }
   },
@@ -72,7 +99,8 @@ const SOURCES = [
             title:    words(story, 9),
             story,
             punchline,
-            is_hot: false
+            is_hot:   false,
+            is_nsfw:  false
           };
         })
         .filter(Boolean);
@@ -100,8 +128,49 @@ const SOURCES = [
         title:    words(story, 9),
         story,
         punchline,
-        is_hot: false
+        is_hot:   false,
+        is_nsfw:  false
       }];
+    }
+  },
+  {
+    name: 'Reddit r/Jokes',
+    async fetch() {
+      const sorts = ['top', 'hot', 'top'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/jokes/${sort}.json?limit=25&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext &&
+          p.selftext !== '[deleted]' &&
+          p.selftext !== '[removed]' &&
+          p.selftext.length > 20 &&
+          p.title.length > 15
+        )
+        .map(p => {
+          // Reddit jokes: title = setup, selftext = punchline
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 8) return null;
+          return {
+            external_id: `reddit_${p.id}`,
+            source:   'reddit.com/r/jokes',
+            category: 'Reddit',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 10000,
+            is_nsfw:  p.over_18 ? true : false
+          };
+        })
+        .filter(Boolean);
     }
   }
 ];
@@ -139,11 +208,27 @@ async function scrapeOnce() {
   console.log(`[Scraper] Done. DB now has ${after} jokes (+${after - before} this run, +${totalAdded} total)`);
 }
 
+// ── Aggressive first-boot burst ───────────────────────────────
+async function burstScrapeIfNeeded() {
+  const count = await getTotalCount();
+  if (count < 200) {
+    console.log(`[Scraper] Only ${count} jokes — running burst scrape to build up DB…`);
+    for (let i = 0; i < 8; i++) {
+      await scrapeOnce();
+      const now = await getTotalCount();
+      console.log(`[Scraper] Burst ${i + 1}/8 complete — DB at ${now} jokes`);
+      if (now >= 300) break; // good enough, stop early
+    }
+  }
+}
+
 // ── Start continuous scraping ─────────────────────────────────
 function startScraper(intervalMs = 10 * 60 * 1000) {
-  scrapeOnce();                              // run immediately
-  setInterval(scrapeOnce, intervalMs);       // then every N minutes
-  console.log(`[Scraper] Started — will re-scan every ${intervalMs / 60000} minutes`);
+  burstScrapeIfNeeded().then(() => {
+    setInterval(scrapeOnce, intervalMs);
+    console.log(`[Scraper] Burst complete — continuing every ${intervalMs / 60000} minutes`);
+  });
+  console.log(`[Scraper] Started`);
 }
 
 module.exports = { startScraper, scrapeOnce };

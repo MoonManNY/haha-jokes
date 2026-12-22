@@ -26,7 +26,8 @@ app.use((req, _res, next) => {
 // Next joke to show
 app.get('/api/jokes/next', async (req, res) => {
   try {
-    const joke = await getNextJoke(req.sid, req.query.category || null);
+    const showNsfw = req.query.nsfw === '1';
+    const joke = await getNextJoke(req.sid, req.query.category || null, showNsfw);
     if (!joke) return res.json({ done: true });
     res.json(joke);
   } catch (e) { res.status(500).json({ error: e.message }); }

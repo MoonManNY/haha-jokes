@@ -21,6 +21,7 @@ async function initDb() {
       content_hash  TEXT      UNIQUE,
       short_hash    TEXT,
       is_hot        INTEGER   DEFAULT 0,
+      is_nsfw       INTEGER   DEFAULT 0,
       not_count     INTEGER   DEFAULT 0,
       funny_count   INTEGER   DEFAULT 0,
       really_count  INTEGER   DEFAULT 0,
@@ -44,6 +45,9 @@ async function initDb() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_joke    ON user_ratings(joke_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_j_hash     ON jokes(content_hash)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_j_short    ON jokes(short_hash)`);
+
+  // Migrations for existing databases
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_nsfw INTEGER DEFAULT 0`);
 
   // Seed classic jokes once
   const { rows: [{ n }] } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
@@ -87,8 +91,8 @@ async function insertJoke(joke) {
   try {
     const { rows } = await pool.query(`
       INSERT INTO jokes (external_id, source, category, title, story, punchline,
-                         content_hash, short_hash, is_hot)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+                         content_hash, short_hash, is_hot, is_nsfw)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
       RETURNING id
     `, [
       joke.external_id || null,
@@ -98,7 +102,8 @@ async function insertJoke(joke) {
       joke.story,
       joke.punchline,
       ch, sh,
-      joke.is_hot ? 1 : 0
+      joke.is_hot  ? 1 : 0,
+      joke.is_nsfw ? 1 : 0
     ]);
     return rows[0].id;
   } catch (e) {
@@ -108,8 +113,9 @@ async function insertJoke(joke) {
 }
 
 // ── Get next joke (with simple recommendation) ────────────────
-async function getNextJoke(sessionId, category) {
-  // Find categories this user rated positively
+async function getNextJoke(sessionId, category, showNsfw = false) {
+  const nsfwClause = showNsfw ? '' : 'AND is_nsfw = 0';
+
   const { rows: liked } = await pool.query(`
     SELECT j.category, COUNT(*) AS n
     FROM user_ratings ur
@@ -121,12 +127,12 @@ async function getNextJoke(sessionId, category) {
 
   const likedCats = liked.map(r => r.category);
 
-  // 65% chance to try a preferred category first (when no explicit filter)
   if (!category && likedCats.length > 0 && Math.random() < 0.65) {
     const cat = likedCats[Math.floor(Math.random() * likedCats.length)];
     const { rows } = await pool.query(`
       SELECT * FROM jokes
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
+      ${nsfwClause}
       AND category = $2
       ORDER BY is_hot DESC, RANDOM() LIMIT 1
     `, [sessionId, cat]);
@@ -137,6 +143,7 @@ async function getNextJoke(sessionId, category) {
     const { rows } = await pool.query(`
       SELECT * FROM jokes
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
+      ${nsfwClause}
       AND category = $2
       ORDER BY is_hot DESC, RANDOM() LIMIT 1
     `, [sessionId, category]);
@@ -146,6 +153,7 @@ async function getNextJoke(sessionId, category) {
   const { rows } = await pool.query(`
     SELECT * FROM jokes
     WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
+    ${nsfwClause}
     ORDER BY is_hot DESC, RANDOM() LIMIT 1
   `, [sessionId]);
   return rows[0] || null;
