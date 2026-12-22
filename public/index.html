@@ -4,6 +4,18 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>HaHa.com — World's Funniest Jokes</title>
+<meta name="description" content="Discover, rate and share the world's funniest story jokes. New jokes added daily."/>
+<meta name="theme-color" content="#ff3c6e"/>
+<meta property="og:title" content="HaHa.com — World's Funniest Jokes"/>
+<meta property="og:description" content="Rate hilarious story jokes, discover daily humor, and share your favorites."/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="HaHa.com"/>
+<meta name="twitter:card" content="summary"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="HaHa.com"/>
+<link rel="manifest" href="/manifest.json"/>
+<link rel="apple-touch-icon" href="/icon.svg"/>
 <style>
 /* ── Variables ───────────────────────────────────────────── */
 :root{
@@ -410,6 +422,106 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 @media(max-height:500px) and (orientation:landscape){
   .card-title,.card-tags{display:none}
 }
+
+/* ── Collections row ─────────────────────────────────────── */
+.coll-wrap{flex-shrink:0;padding:4px var(--pad) 0}
+.coll-row{display:flex;gap:7px;overflow-x:auto;padding:4px 0 6px;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none}
+.coll-row::-webkit-scrollbar{display:none}
+.coll-pill{flex-shrink:0;padding:5px 13px;border-radius:50px;
+  border:1px solid rgba(123,97,255,.3);background:rgba(123,97,255,.08);
+  color:#b39ddb;cursor:pointer;font-size:clamp(11px,2.5vw,13px);font-weight:600;
+  white-space:nowrap;transition:all .15s}
+.coll-pill.active{background:linear-gradient(135deg,rgba(123,97,255,.35),rgba(255,60,110,.25));
+  border-color:#7b61ff;color:#fff}
+.coll-pill:active{transform:scale(.95)}
+
+/* ── Related jokes ───────────────────────────────────────── */
+.related-wrap{flex-shrink:0;display:none;flex-direction:column;gap:6px;
+  padding:4px var(--pad) 0}
+.related-label{font-size:clamp(10px,2.2vw,11px);color:var(--muted);
+  text-transform:uppercase;letter-spacing:.6px;font-weight:700}
+.related-list{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;
+  scrollbar-width:none;padding-bottom:2px}
+.related-list::-webkit-scrollbar{display:none}
+.rel-chip{flex-shrink:0;background:var(--surface);border:1px solid var(--border);
+  color:var(--muted);padding:5px 12px;border-radius:50px;cursor:pointer;
+  font-size:clamp(10px,2.5vw,12px);transition:all .15s;white-space:nowrap;text-align:left}
+.rel-chip:hover{border-color:rgba(255,255,255,.18);color:var(--text)}
+.rel-chip:active{transform:scale(.95)}
+
+/* ── Report button ───────────────────────────────────────── */
+.report-btn{background:transparent;border:none;color:var(--muted);
+  padding:4px 8px;cursor:pointer;font-size:clamp(10px,2.5vw,12px);
+  opacity:.45;transition:opacity .15s;border-radius:6px}
+.report-btn:hover{opacity:1;color:var(--red)}
+.card-foot{display:flex;justify-content:space-between;align-items:center}
+
+/* ── Trending / Top toggle ───────────────────────────────── */
+.top-toggle{flex-shrink:0;display:flex;gap:7px;padding:4px 0 8px}
+.ttgl{padding:6px 16px;border-radius:50px;border:1px solid var(--border);
+  background:var(--surface);color:var(--muted);cursor:pointer;
+  font-size:clamp(11px,2.5vw,13px);font-weight:700;transition:all .15s}
+.ttgl.active{background:linear-gradient(135deg,var(--a3),var(--accent));
+  border-color:transparent;color:#fff}
+
+/* ── Overlay modals ──────────────────────────────────────── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:900;
+  display:flex;align-items:flex-end;justify-content:center;
+  padding:0;opacity:0;pointer-events:none;transition:opacity .25s}
+.modal-overlay.open{opacity:1;pointer-events:all}
+.modal-box{background:#15152a;border:1px solid rgba(255,255,255,.1);
+  border-radius:var(--r) var(--r) 0 0;width:100%;max-width:520px;
+  padding:clamp(20px,5vw,28px);display:flex;flex-direction:column;gap:14px;
+  transform:translateY(100%);transition:transform .3s cubic-bezier(.34,1.1,.64,1)}
+.modal-overlay.open .modal-box{transform:translateY(0)}
+.modal-title{font-size:clamp(1rem,4vw,1.2rem);font-weight:900;color:#fff}
+.modal-sub{font-size:clamp(.82rem,3vw,.9rem);color:var(--muted);line-height:1.5}
+.modal-input{width:100%;background:var(--surface);border:1px solid var(--border);
+  border-radius:50px;padding:11px 18px;color:var(--text);font-size:clamp(13px,3vw,15px);
+  outline:none;transition:border-color .2s;font-family:inherit}
+.modal-input:focus{border-color:var(--a3)}
+.modal-btn{background:linear-gradient(135deg,var(--a3),var(--accent));border:none;
+  color:#fff;padding:clamp(11px,3vw,13px) clamp(20px,5vw,28px);border-radius:50px;
+  font-size:clamp(13px,3.5vw,15px);font-weight:800;cursor:pointer;transition:transform .15s}
+.modal-btn:hover{transform:translateY(-1px)}.modal-btn:active{transform:scale(.96)}
+.modal-cancel{background:transparent;border:1px solid var(--border);color:var(--muted);
+  padding:9px 20px;border-radius:50px;cursor:pointer;font-size:clamp(12px,3vw,14px);
+  transition:all .15s;align-self:center}
+.modal-cancel:hover{border-color:rgba(255,255,255,.2);color:var(--text)}
+.modal-msg{font-size:clamp(12px,3vw,13px);min-height:18px}
+.modal-msg.ok{color:var(--green)}.modal-msg.err{color:var(--red)}
+.modal-link{background:transparent;border:none;color:var(--a3);cursor:pointer;
+  font-size:clamp(12px,3vw,13px);text-decoration:underline;padding:0}
+.report-reasons{display:flex;flex-direction:column;gap:8px}
+.reason-btn{background:var(--surface);border:1px solid var(--border);color:var(--text);
+  padding:11px 16px;border-radius:clamp(10px,2.5vw,13px);cursor:pointer;
+  font-size:clamp(13px,3vw,15px);text-align:left;transition:all .15s;font-family:inherit}
+.reason-btn:hover{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
+.reason-btn:active{transform:scale(.98)}
+.modal-restore{font-size:clamp(11px,2.5vw,13px);color:var(--muted);text-align:center}
+
+/* ── Subscribe in submit view ────────────────────────────── */
+.sub-section{background:rgba(123,97,255,.06);border:1px solid rgba(123,97,255,.18);
+  border-radius:clamp(12px,3vw,16px);padding:clamp(14px,4vw,20px);
+  display:flex;flex-direction:column;gap:10px;flex-shrink:0}
+.sub-head{font-size:clamp(.9rem,3.5vw,1.05rem);font-weight:800;color:#fff}
+.sub-desc{font-size:clamp(.82rem,3vw,.9rem);color:var(--muted);line-height:1.5}
+.sub-row{display:flex;gap:8px}
+.sub-input{flex:1;background:var(--surface);border:1px solid var(--border);
+  border-radius:50px;padding:10px 16px;color:var(--text);font-size:clamp(13px,3vw,15px);
+  outline:none;transition:border-color .2s;font-family:inherit;min-width:0}
+.sub-input:focus{border-color:var(--a3)}
+.sub-btn{flex-shrink:0;background:linear-gradient(135deg,var(--a3),var(--accent));
+  border:none;color:#fff;padding:10px 18px;border-radius:50px;font-weight:800;
+  cursor:pointer;font-size:clamp(12px,3vw,14px);transition:transform .15s}
+.sub-btn:active{transform:scale(.95)}
+.sub-msg{font-size:clamp(11px,2.5vw,13px);min-height:16px}
+.sub-msg.ok{color:var(--green)}.sub-msg.err{color:var(--red)}
+
+/* ── Keyboard hint ───────────────────────────────────────── */
+@media(hover:hover){.kb-hint{font-size:11px;color:var(--muted);opacity:.4}}
+@media(hover:none){.kb-hint{display:none}}
 </style>
 </head>
 <body>
@@ -445,8 +557,20 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 
     <!-- ① PLAY -->
     <div class="view active" id="vPlay">
+      <div class="coll-wrap">
+        <div class="coll-row" id="collRow">
+          <button class="coll-pill" onclick="setCollection(this,['Bar'])">🍺 Bar</button>
+          <button class="coll-pill" onclick="setCollection(this,['Dad Jokes','Pun'])">👨 Dad Jokes</button>
+          <button class="coll-pill" onclick="setCollection(this,['Classic'])">✨ Classics</button>
+          <button class="coll-pill" onclick="setCollection(this,['Programming'])">💻 Coding</button>
+          <button class="coll-pill" onclick="setCollection(this,['Dark'])">🌑 Dark</button>
+          <button class="coll-pill" onclick="setCollection(this,['Animals'])">🐾 Animals</button>
+          <button class="coll-pill" onclick="setCollection(this,['Marriage','Relationships'])">💑 Dating</button>
+          <button class="coll-pill" onclick="setCollection(this,['Medical','Lawyers'])">👔 Work</button>
+        </div>
+      </div>
       <div class="cat-scroll" id="catFilter">
-        <button class="cat-pill active" onclick="setCategory(this,'')">All</button>
+        <button class="cat-pill active" id="catAll" onclick="setCategory(this,'')">All</button>
       </div>
       <div class="stage" id="stage">
         <div class="sh l" id="shL">👈</div>
@@ -465,7 +589,12 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
         <div class="skip-row">
           <button class="skip-btn" onclick="skip()">Skip →</button>
           <span class="swipe-hint">← swipe to skip</span>
+          <span class="kb-hint">F / R / N · S=skip</span>
         </div>
+      </div>
+      <div class="related-wrap" id="relatedWrap">
+        <div class="related-label">More like this</div>
+        <div class="related-list" id="relatedList"></div>
       </div>
     </div>
 
@@ -482,7 +611,11 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 
     <!-- ③ TOP RATED -->
     <div class="view" id="vTop">
-      <div class="top-header">Community Top <span>Rated</span></div>
+      <div class="top-header">Community <span>Rankings</span></div>
+      <div class="top-toggle">
+        <button class="ttgl active" id="tgAll"      onclick="switchTopTab('all')">🏆 All Time</button>
+        <button class="ttgl"        id="tgTrending" onclick="switchTopTab('trending')">🔥 Trending 48h</button>
+      </div>
       <div id="topList"></div>
     </div>
 
@@ -523,6 +656,25 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       </div>
       <button class="submit-cta" onclick="submitJoke()">Submit Joke 🚀</button>
       <div class="submit-msg" id="submitMsg"></div>
+      <div class="sub-section">
+        <div class="sub-head">📧 Weekly Digest</div>
+        <div class="sub-desc">Get the top 5 funniest jokes every week in your inbox.</div>
+        <div class="sub-row">
+          <input class="sub-input" id="subEmail" type="email" placeholder="your@email.com"/>
+          <button class="sub-btn" onclick="subscribeDigest()">Subscribe</button>
+        </div>
+        <div class="sub-msg" id="subMsg"></div>
+      </div>
+      <div class="sub-section" style="border-color:rgba(0,230,118,.18);background:rgba(0,230,118,.04)">
+        <div class="sub-head">💾 Save Your Progress</div>
+        <div class="sub-desc">Link your email to keep your history and streak across devices.</div>
+        <div class="sub-row">
+          <input class="sub-input" id="saveEmail" type="email" placeholder="your@email.com"/>
+          <button class="sub-btn" style="background:linear-gradient(135deg,var(--green),var(--a2));color:#111" onclick="saveProgress()">Save</button>
+        </div>
+        <div class="sub-msg" id="saveMsg"></div>
+        <div class="modal-restore">Already saved? <button class="modal-link" onclick="restoreProgress()">Restore from email →</button></div>
+      </div>
     </div>
 
   </div><!-- /views -->
@@ -551,6 +703,21 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 <div class="toast" id="toast"></div>
 <div id="ePop" style="display:none"><div id="eInner"></div></div>
 
+<!-- Report modal -->
+<div class="modal-overlay" id="reportModal" onclick="if(event.target===this)closeOverlay('reportModal')">
+  <div class="modal-box">
+    <div class="modal-title">🚩 Report This Joke</div>
+    <div class="modal-sub">Why are you reporting it?</div>
+    <div class="report-reasons">
+      <button class="reason-btn" onclick="submitReport('Offensive or hateful')">😤 Offensive / Hateful</button>
+      <button class="reason-btn" onclick="submitReport('Duplicate joke')">🔁 Duplicate</button>
+      <button class="reason-btn" onclick="submitReport('Broken or incomplete')">🔧 Broken / Incomplete</button>
+      <button class="reason-btn" onclick="submitReport('Spam or low quality')">🗑️ Spam / Low Quality</button>
+    </div>
+    <button class="modal-cancel" onclick="closeOverlay('reportModal')">Cancel</button>
+  </div>
+</div>
+
 <script>
 // ═══════════════════════════════════════════════════════════
 // SESSION
@@ -578,6 +745,9 @@ let currentJoke = null;
 let laughsFilter = 'all';
 let laughsData = [];
 let currentCategory = null;
+let currentCollection = null;
+let topTab = 'all';
+let reportingJokeId = null;
 let jotdShownToday = localStorage.getItem('haha_jotd') === new Date().toDateString();
 let nsfwMode = localStorage.getItem('haha_nsfw') === '1';
 
@@ -611,7 +781,8 @@ async function loadNextJoke() {
     }
     const params = new URLSearchParams();
     if (nsfwMode) params.set('nsfw', '1');
-    if (currentCategory) params.set('category', currentCategory);
+    if (currentCollection) params.set('categories', currentCollection.join(','));
+    else if (currentCategory) params.set('category', currentCategory);
     const joke = await GET('/api/jokes/next?' + params);
     if (joke.done) {
       showPlayMsg(`<div style="font-size:3rem">🏆</div>
@@ -658,7 +829,10 @@ function buildCard(joke, isDaily = false) {
     <div class="card-title">${joke.title || joke.category}</div>
     <div class="card-story">${storyHtml(joke.story)}</div>
     <div class="punchline">${joke.punchline}</div>
-    <button class="share-btn" onclick="shareJoke(${joke.id},event)">🔗 Share</button>`;
+    <div class="card-foot">
+      <button class="share-btn" onclick="shareJoke(${joke.id},event)">🔗 Share</button>
+      <button class="report-btn" onclick="openReport(${joke.id},event)" title="Report this joke">🚩</button>
+    </div>`;
   return el;
 }
 
@@ -676,6 +850,7 @@ function renderCard(joke, isDaily = false) {
   }));
   attachSwipe(card);
   refreshStats();
+  loadRelated(joke);
 }
 
 
@@ -842,12 +1017,6 @@ function expandStory(id, html) {
 // ═══════════════════════════════════════════════════════════
 // TOP RATED VIEW
 // ═══════════════════════════════════════════════════════════
-async function refreshTop() {
-  try {
-    const jokes = await GET('/api/jokes/top?limit=50');
-    renderTop(jokes);
-  } catch(e) {}
-}
 
 function renderTop(jokes) {
   document.getElementById('topList').innerHTML = jokes.length === 0
@@ -951,11 +1120,12 @@ function rand(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
 // KEYBOARD
 // ═══════════════════════════════════════════════════════════
 document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (activeView !== 'Play' || !currentJoke) return;
-  if (e.key==='1') rate('not');
-  else if (e.key==='2') rate('funny');
-  else if (e.key==='3') rate('really');
-  else if (e.key===' '||e.key==='ArrowRight') { e.preventDefault(); skip(); }
+  if      (e.key==='1'||e.key==='n'||e.key==='N'||e.key==='ArrowLeft')  { e.preventDefault(); rate('not'); }
+  else if (e.key==='2'||e.key==='f'||e.key==='F')                       { e.preventDefault(); rate('funny'); }
+  else if (e.key==='3'||e.key==='r'||e.key==='R')                       { e.preventDefault(); rate('really'); }
+  else if (e.key==='s'||e.key==='S'||e.key===' '||e.key==='ArrowRight') { e.preventDefault(); skip(); }
 });
 
 // ═══════════════════════════════════════════════════════════
@@ -1118,6 +1288,8 @@ function setCategory(btn, cat) {
   document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   currentCategory = cat || null;
+  currentCollection = null;
+  document.querySelectorAll('.coll-pill').forEach(b => b.classList.remove('active'));
   loadNextJoke();
 }
 
@@ -1202,6 +1374,155 @@ async function submitJoke() {
 }
 
 // ═══════════════════════════════════════════════════════════
+// COLLECTIONS
+// ═══════════════════════════════════════════════════════════
+function setCollection(btn, cats) {
+  const wasActive = btn.classList.contains('active');
+  document.querySelectorAll('.coll-pill').forEach(b => b.classList.remove('active'));
+  if (wasActive) {
+    currentCollection = null;
+  } else {
+    btn.classList.add('active');
+    currentCollection = cats;
+    currentCategory = null;
+    document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('active'));
+    document.getElementById('catAll')?.classList.add('active');
+  }
+  loadNextJoke();
+}
+
+// ═══════════════════════════════════════════════════════════
+// RELATED JOKES
+// ═══════════════════════════════════════════════════════════
+async function loadRelated(joke) {
+  const wrap = document.getElementById('relatedWrap');
+  const list = document.getElementById('relatedList');
+  wrap.style.display = 'none';
+  try {
+    const related = await GET(`/api/jokes/${joke.id}/related`);
+    if (!related || related.length === 0) return;
+    list.innerHTML = related.map(j =>
+      `<button class="rel-chip" onclick="loadSpecificJoke(${j.id})">${j.title || j.category}</button>`
+    ).join('');
+    wrap.style.display = 'flex';
+  } catch(e) {}
+}
+
+async function loadSpecificJoke(id) {
+  try {
+    const joke = await GET(`/api/jokes/${id}`);
+    if (joke && !joke.error) dismissCard('right', () => renderCard(joke));
+  } catch(e) {}
+}
+
+// ═══════════════════════════════════════════════════════════
+// TRENDING / TOP TOGGLE
+// ═══════════════════════════════════════════════════════════
+function switchTopTab(tab) {
+  topTab = tab;
+  document.getElementById('tgAll').classList.toggle('active', tab === 'all');
+  document.getElementById('tgTrending').classList.toggle('active', tab === 'trending');
+  refreshTop();
+}
+
+async function refreshTop() {
+  try {
+    if (topTab === 'trending') {
+      const jokes = await GET('/api/jokes/trending');
+      if (jokes.length === 0) {
+        renderTop(await GET('/api/jokes/top?limit=50'));
+        showToast('Not enough recent data — showing all-time top');
+      } else {
+        renderTop(jokes);
+      }
+    } else {
+      renderTop(await GET('/api/jokes/top?limit=50'));
+    }
+  } catch(e) {}
+}
+
+// ═══════════════════════════════════════════════════════════
+// REPORT
+// ═══════════════════════════════════════════════════════════
+function openReport(jokeId, e) {
+  e.stopPropagation();
+  reportingJokeId = jokeId;
+  document.getElementById('reportModal').classList.add('open');
+}
+
+function closeOverlay(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+async function submitReport(reason) {
+  if (!reportingJokeId) return;
+  closeOverlay('reportModal');
+  try {
+    await POST(`/api/jokes/${reportingJokeId}/report`, { reason });
+    showToast('Thanks for the report 🚩');
+  } catch(e) {}
+  reportingJokeId = null;
+}
+
+// ═══════════════════════════════════════════════════════════
+// EMAIL SUBSCRIBE + SAVE PROGRESS
+// ═══════════════════════════════════════════════════════════
+async function subscribeDigest() {
+  const email = document.getElementById('subEmail').value.trim();
+  const msg   = document.getElementById('subMsg');
+  msg.className = 'sub-msg';
+  if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter a valid email.'; return; }
+  msg.textContent = 'Subscribing…';
+  try {
+    const r = await POST('/api/subscribe', { email });
+    if (r.ok) {
+      msg.className = 'sub-msg ok';
+      msg.textContent = 'Subscribed! You\'ll get the weekly top jokes.';
+      document.getElementById('subEmail').value = '';
+    } else {
+      msg.className = 'sub-msg err'; msg.textContent = r.error || 'Something went wrong.';
+    }
+  } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
+}
+
+async function saveProgress() {
+  const email = document.getElementById('saveEmail').value.trim();
+  const msg   = document.getElementById('saveMsg');
+  msg.className = 'sub-msg';
+  if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter a valid email.'; return; }
+  msg.textContent = 'Saving…';
+  try {
+    const r = await POST('/api/subscribe', { email });
+    if (r.ok) {
+      msg.className = 'sub-msg ok';
+      msg.textContent = 'Progress saved! Use this email to restore on any device.';
+      document.getElementById('saveEmail').value = '';
+    } else {
+      msg.className = 'sub-msg err'; msg.textContent = r.error || 'Something went wrong.';
+    }
+  } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
+}
+
+async function restoreProgress() {
+  const email = document.getElementById('saveEmail').value.trim();
+  const msg   = document.getElementById('saveMsg');
+  msg.className = 'sub-msg';
+  if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter your saved email first.'; return; }
+  msg.textContent = 'Looking up…';
+  try {
+    const r = await POST('/api/auth/restore', { email });
+    if (r.found && r.session_id) {
+      localStorage.setItem('haha_sid', r.session_id);
+      msg.className = 'sub-msg ok';
+      msg.textContent = 'Progress restored! Reloading…';
+      setTimeout(() => location.reload(), 1200);
+    } else {
+      msg.className = 'sub-msg err'; msg.textContent = 'No saved progress found for that email.';
+    }
+  } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
+}
+
+// ═══════════════════════════════════════════════════════════
 // BOOT
 // ═══════════════════════════════════════════════════════════
 // Check for shared joke in URL
@@ -1218,6 +1539,9 @@ loadCategories();
 initStreak();
 initDragScroll(document.getElementById('catFilter'));
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>

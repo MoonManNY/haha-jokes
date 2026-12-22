@@ -103,6 +103,24 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .spinner{width:28px;height:28px;border:3px solid rgba(255,255,255,.08);border-top-color:#7b61ff;
   border-radius:50%;animation:spin .7s linear infinite;margin:40px auto}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* reports */
+.report-card{background:#111120;border:1px solid rgba(255,82,82,.15);border-radius:12px;
+  padding:14px 16px;margin-bottom:10px}
+.report-card.resolved{opacity:.45;border-color:rgba(255,255,255,.07)}
+.rc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px}
+.rc-title{font-size:.9rem;font-weight:800;color:#fff}
+.rc-reason{font-size:.78rem;color:#ff5252;background:rgba(255,82,82,.1);
+  border:1px solid rgba(255,82,82,.2);border-radius:50px;padding:2px 9px;white-space:nowrap}
+.rc-preview{font-size:.8rem;color:#888;line-height:1.5;margin-bottom:8px}
+.rc-meta{font-size:.73rem;color:#55557a;margin-bottom:8px}
+
+/* subscribers */
+.sub-row{display:flex;justify-content:space-between;align-items:center;
+  background:#111120;border:1px solid rgba(255,255,255,.07);border-radius:10px;
+  padding:10px 14px;margin-bottom:7px;font-size:.85rem;gap:10px}
+.sub-email{color:#b39ddb;font-weight:600}
+.sub-date{color:#55557a;font-size:.75rem}
 </style>
 </head>
 <body>
@@ -117,6 +135,8 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <div class="stat"><div class="stat-v" id="sArchived">…</div><div class="stat-l">Archived</div></div>
     <div class="stat"><div class="stat-v" id="sRatings">…</div><div class="stat-l">Ratings</div></div>
     <div class="stat"><div class="stat-v" id="sSessions">…</div><div class="stat-l">Sessions</div></div>
+    <div class="stat"><div class="stat-v" id="sSubs">…</div><div class="stat-l">Subscribers</div></div>
+    <div class="stat"><div class="stat-v" id="sReports">…</div><div class="stat-l">Open Reports</div></div>
   </div>
 
   <div class="btn-row">
@@ -145,6 +165,27 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="jokeList"><div class="spinner"></div></div>
 
   <div class="pager" id="pager"></div>
+
+  <!-- Reports -->
+  <div class="section-h">
+    <h2>Reports</h2>
+    <span class="count-badge" id="reportCount">…</span>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-sm btn-archive" onclick="loadReports(true)">Show Resolved Too</button>
+  </div>
+  <div id="reportList"><div class="spinner"></div></div>
+
+  <!-- Subscribers -->
+  <div class="section-h" style="margin-top:32px">
+    <h2>Email Subscribers</h2>
+    <span class="count-badge" id="subCount">…</span>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-green" onclick="sendDigest()">📧 Send Weekly Digest</button>
+    <span class="msg" id="digestMsg"></span>
+  </div>
+  <div id="subList"><div class="spinner"></div></div>
 </div>
 
 <!-- Edit Modal -->
@@ -352,9 +393,80 @@ function esc(s) {
   return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
+// ── Reports ──────────────────────────────────────────────────
+let showResolved = false;
+
+async function loadReports(showAll) {
+  if (showAll !== undefined) showResolved = showAll;
+  document.getElementById('reportList').innerHTML = '<div class="spinner"></div>';
+  const reports = await api('GET', '/api/admin/reports');
+  const filtered = showResolved ? reports : reports.filter(r => !r.resolved_at);
+  document.getElementById('reportCount').textContent = `${filtered.length} open`;
+  document.getElementById('sReports').textContent = reports.filter(r => !r.resolved_at).length;
+  if (!filtered.length) {
+    document.getElementById('reportList').innerHTML = '<div class="empty">No reports</div>';
+    return;
+  }
+  document.getElementById('reportList').innerHTML = filtered.map(r => `
+    <div class="report-card${r.resolved_at ? ' resolved' : ''}" id="rc${r.id}">
+      <div class="rc-top">
+        <div class="rc-title">Joke #${r.joke_id} — ${esc(r.title || r.category || '')}</div>
+        <span class="rc-reason">${esc(r.reason || 'No reason given')}</span>
+      </div>
+      <div class="rc-preview">${esc((r.story || '').substring(0, 120))}${(r.story || '').length > 120 ? '…' : ''}</div>
+      <div class="rc-meta">Reported ${new Date(r.reported_at).toLocaleString()} · Session ${(r.session_id||'').substring(0,8)}…
+        ${r.resolved_at ? ' · <span style="color:#00e676">Resolved</span>' : ''}</div>
+      ${!r.resolved_at ? `<div>
+        <button class="btn btn-sm btn-restore" onclick="resolveReport(${r.id})">✅ Resolve</button>
+        <button class="btn btn-sm btn-edit" onclick="openEdit(${r.joke_id})">✏️ Edit Joke</button>
+        <button class="btn btn-sm btn-delete" onclick="confirmDelete(${r.joke_id})">🗑️ Delete Joke</button>
+      </div>` : ''}
+    </div>
+  `).join('');
+}
+
+async function resolveReport(id) {
+  await api('POST', `/api/admin/reports/${id}/resolve`);
+  document.getElementById('rc'+id)?.remove();
+  loadReports();
+}
+
+// ── Subscribers ───────────────────────────────────────────────
+async function loadSubscribers() {
+  document.getElementById('subList').innerHTML = '<div class="spinner"></div>';
+  const subs = await api('GET', '/api/admin/subscribers');
+  document.getElementById('subCount').textContent = `${subs.length} subscribers`;
+  document.getElementById('sSubs').textContent = subs.length;
+  if (!subs.length) {
+    document.getElementById('subList').innerHTML = '<div class="empty">No subscribers yet</div>';
+    return;
+  }
+  document.getElementById('subList').innerHTML = subs.map(s => `
+    <div class="sub-row">
+      <span class="sub-email">${esc(s.email)}</span>
+      <span class="sub-date">${new Date(s.subscribed_at).toLocaleDateString()}</span>
+    </div>
+  `).join('');
+}
+
+async function sendDigest() {
+  const msg = document.getElementById('digestMsg');
+  msg.textContent = 'Sending…';
+  try {
+    const r = await api('POST', '/api/admin/digest');
+    if (r.message) {
+      msg.textContent = r.message;
+    } else {
+      msg.textContent = `Sent to ${r.sent} / ${r.total} subscribers`;
+    }
+  } catch(e) { msg.textContent = 'Error sending digest'; }
+}
+
 // ── Boot ─────────────────────────────────────────────────────
 loadStats();
 loadJokes();
+loadReports();
+loadSubscribers();
 </script>
 </body>
 </html>
