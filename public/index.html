@@ -311,9 +311,16 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   background:var(--accent);border-radius:50%;display:none}
 .tab-dot.on{display:block}
 
+/* ── NSFW toggle ─────────────────────────────────────────────── */
+.nsfw-btn{background:var(--surface);border:1px solid var(--border);
+  color:var(--muted);padding:4px 10px;border-radius:50px;cursor:pointer;
+  font-size:clamp(10px,2.5vw,12px);font-weight:700;transition:all .2s;
+  white-space:nowrap}
+.nsfw-btn.on{background:rgba(255,60,110,.15);border-color:var(--accent);color:var(--accent)}
+
 /* ── Toast / pop ─────────────────────────────────────────── */
-.toast{position:fixed;bottom:calc(var(--tab-h) + 16px);left:50%;
-  transform:translateX(-50%) translateY(60px);
+.toast{position:fixed;top:clamp(64px,13vh,88px);left:50%;
+  transform:translateX(-50%) translateY(-80px);
   background:rgba(20,20,38,.95);border:1px solid var(--border);
   backdrop-filter:blur(12px);padding:10px 20px;border-radius:50px;
   font-size:clamp(12px,3vw,14px);font-weight:600;z-index:800;
@@ -364,6 +371,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div class="hpill" id="hpDB">DB <strong id="dbCount">…</strong></div>
       <div class="hpill" id="hpSeen">Seen <strong id="seenCount">0</strong></div>
       <div class="hpill" id="hpLoved">❤ <strong id="lovedCount">0</strong></div>
+      <button class="nsfw-btn" id="nsfwBtn" onclick="toggleNsfw()">🔞 Off</button>
     </div>
   </header>
 
@@ -481,6 +489,22 @@ async function POST(url, body){ const r = await fetch(url,{method:'POST',headers
 let currentJoke = null;
 let laughsFilter = 'all';
 let laughsData = [];
+let nsfwMode = localStorage.getItem('haha_nsfw') === '1';
+
+function toggleNsfw() {
+  nsfwMode = !nsfwMode;
+  localStorage.setItem('haha_nsfw', nsfwMode ? '1' : '0');
+  const btn = document.getElementById('nsfwBtn');
+  btn.textContent = nsfwMode ? '🔞 On' : '🔞 Off';
+  btn.classList.toggle('on', nsfwMode);
+  if (activeView === 'Play') loadNextJoke();
+}
+
+// Apply saved state on boot
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('nsfwBtn');
+  if (btn) { btn.textContent = nsfwMode ? '🔞 On' : '🔞 Off'; btn.classList.toggle('on', nsfwMode); }
+});
 
 // ═══════════════════════════════════════════════════════════
 // PLAY VIEW
@@ -488,7 +512,7 @@ let laughsData = [];
 async function loadNextJoke() {
   showPlayMsg('<div class="spinner"></div><p>Finding your next joke…</p>');
   try {
-    const joke = await GET('/api/jokes/next');
+    const joke = await GET('/api/jokes/next' + (nsfwMode ? '?nsfw=1' : ''));
     if (joke.done) {
       showPlayMsg(`<div style="font-size:3rem">🏆</div>
         <p style="font-size:1.1rem;font-weight:800;color:#fff">You've seen everything!</p>
