@@ -273,10 +273,46 @@ async function searchJokes(query, sessionId) {
   return rows;
 }
 
+// ── Get joke by ID (for sharing) ──────────────────────────────
+async function getJokeById(id) {
+  const { rows } = await pool.query('SELECT * FROM jokes WHERE id = $1', [id]);
+  return rows[0] || null;
+}
+
+// ── Joke of the Day (deterministic per calendar day) ──────────
+async function getDailyJoke() {
+  const { rows } = await pool.query(`
+    SELECT * FROM jokes
+    WHERE is_nsfw = 0
+    ORDER BY md5(CURRENT_DATE::text || id::text)
+    LIMIT 1
+  `);
+  return rows[0] || null;
+}
+
+// ── Admin stats ───────────────────────────────────────────────
+async function getAdminStats() {
+  const { rows: [j] } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
+  const { rows: [r] } = await pool.query('SELECT COUNT(*) AS n FROM user_ratings');
+  const { rows: [s] } = await pool.query('SELECT COUNT(DISTINCT session_id) AS n FROM user_ratings');
+  const { rows: sources } = await pool.query(
+    'SELECT source, COUNT(*) AS n FROM jokes GROUP BY source ORDER BY n DESC'
+  );
+  const { rows: cats } = await pool.query(
+    'SELECT category, COUNT(*) AS n FROM jokes GROUP BY category ORDER BY n DESC LIMIT 15'
+  );
+  return {
+    totalJokes:    parseInt(j.n),
+    totalRatings:  parseInt(r.n),
+    totalSessions: parseInt(s.n),
+    sources, categories: cats
+  };
+}
+
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
   getRatedJokes, getTopJokes,
   getStats, getCategories, getTotalCount,
-  searchJokes
+  searchJokes, getJokeById, getDailyJoke, getAdminStats
 };

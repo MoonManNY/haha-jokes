@@ -2,10 +2,10 @@ const express = require('express');
 const path    = require('path');
 const { v4: uuid } = require('uuid');
 const {
-  initDb, getNextJoke, rateJoke,
+  initDb, insertJoke, getNextJoke, rateJoke,
   getRatedJokes, getTopJokes,
   getStats, getCategories, getTotalCount,
-  searchJokes
+  searchJokes, getJokeById, getDailyJoke, getAdminStats
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
 
@@ -81,6 +81,45 @@ app.get('/api/jokes/search', async (req, res) => {
     if (q.length < 2) return res.json([]);
     res.json(await searchJokes(q, req.sid));
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Joke of the Day
+app.get('/api/jokes/daily', async (_req, res) => {
+  try { res.json(await getDailyJoke()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Submit a joke
+app.post('/api/jokes/submit', async (req, res) => {
+  try {
+    const { story, punchline, category } = req.body;
+    if (!story || story.trim().length < 20) return res.status(400).json({ error: 'Story must be at least 20 characters' });
+    if (!punchline || punchline.trim().length < 5) return res.status(400).json({ error: 'Punchline too short' });
+    const title = story.trim().split(' ').slice(0, 9).join(' ');
+    const id = await insertJoke({
+      external_id: `submit_${req.sid}_${Date.now()}`,
+      source: 'community', category: category || 'Misc',
+      title, story: story.trim(), punchline: punchline.trim(),
+      is_hot: false, is_nsfw: false
+    });
+    if (!id) return res.status(409).json({ error: 'A similar joke already exists!' });
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Get joke by ID (for sharing)
+app.get('/api/jokes/:id(\\d+)', async (req, res) => {
+  try {
+    const joke = await getJokeById(Number(req.params.id));
+    if (!joke) return res.status(404).json({ error: 'Not found' });
+    res.json(joke);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin stats
+app.get('/api/admin/stats', async (_req, res) => {
+  try { res.json(await getAdminStats()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Admin: trigger a manual scrape
