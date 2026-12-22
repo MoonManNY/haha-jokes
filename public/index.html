@@ -296,8 +296,11 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .cat-scroll{flex-shrink:0;display:flex;gap:7px;overflow-x:auto;
   padding:6px var(--pad) 8px;
   margin-left:calc(-1*var(--pad));margin-right:calc(-1*var(--pad));
-  -webkit-overflow-scrolling:touch;scrollbar-width:none}
-.cat-scroll::-webkit-scrollbar{display:none}
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+  scrollbar-color:rgba(255,255,255,.12) transparent;cursor:grab}
+.cat-scroll:active{cursor:grabbing}
+.cat-scroll::-webkit-scrollbar{height:3px}
+.cat-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:2px}
 .cat-pill{flex-shrink:0;padding:5px 13px;border-radius:50px;
   border:1px solid var(--border);background:var(--surface);color:var(--muted);
   cursor:pointer;font-size:clamp(11px,2.5vw,13px);font-weight:600;
@@ -1074,6 +1077,23 @@ async function searchRate(jokeId, rating) {
 }
 
 // ═══════════════════════════════════════════════════════════
+// DRAG-TO-SCROLL (mouse drag on category bar)
+// ═══════════════════════════════════════════════════════════
+function initDragScroll(el) {
+  let down = false, startX, scrollLeft;
+  el.addEventListener('mousedown', e => {
+    down = true; startX = e.pageX - el.offsetLeft; scrollLeft = el.scrollLeft;
+  });
+  el.addEventListener('mouseleave', () => { down = false; });
+  el.addEventListener('mouseup',    () => { down = false; });
+  el.addEventListener('mousemove',  e => {
+    if (!down) return;
+    e.preventDefault();
+    el.scrollLeft = scrollLeft - (e.pageX - el.offsetLeft - startX);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
 // CATEGORIES
 // ═══════════════════════════════════════════════════════════
 const CAT_EMOJI = {Programming:'💻',Pun:'🎭','Dad Jokes':'👨',
@@ -1196,6 +1216,7 @@ if (sharedId) {
 refreshStats();
 loadCategories();
 initStreak();
+initDragScroll(document.getElementById('catFilter'));
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 </script>
 </body>
