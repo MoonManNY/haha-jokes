@@ -53,6 +53,27 @@ async function initDb() {
   // Archive Chuck Norris jokes — not story-format
   await pool.query(`UPDATE jokes SET is_archived = 1 WHERE source = 'chucknorris.io'`);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS reports (
+      id         SERIAL PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      joke_id    INTEGER NOT NULL REFERENCES jokes(id) ON DELETE CASCADE,
+      reason     TEXT DEFAULT '',
+      resolved   INTEGER DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(session_id, joke_id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS email_subscribers (
+      id         SERIAL PRIMARY KEY,
+      email      TEXT UNIQUE NOT NULL,
+      session_id TEXT,
+      active     INTEGER DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
   for (const j of classics) {
@@ -113,8 +134,20 @@ async function insertJoke(joke) {
 }
 
 // ── Get next joke (with simple recommendation) ────────────────
-async function getNextJoke(sessionId, category, showNsfw = false) {
+async function getNextJoke(sessionId, category, showNsfw = false, categories = null) {
   const filterClause = `AND is_archived = 0${showNsfw ? '' : ' AND is_nsfw = 0'}`;
+
+  // Multi-category collection filter
+  if (categories && categories.length > 0) {
+    const { rows } = await pool.query(`
+      SELECT * FROM jokes
+      WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
+      ${filterClause}
+      AND category = ANY($2)
+      ORDER BY is_hot DESC, RANDOM() LIMIT 1
+    `, [sessionId, categories]);
+    return rows[0] || null;
+  }
 
   const { rows: liked } = await pool.query(`
     SELECT j.category, COUNT(*) AS n
@@ -377,11 +410,92 @@ async function deleteJoke(id) {
   await pool.query('DELETE FROM jokes WHERE id = $1', [id]);
 }
 
+// ── Report a joke ─────────────────────────────────────────────
+async function reportJoke(sessionId, jokeId, reason) {
+  try {
+    await pool.query(`
+      INSERT INTO reports (session_id, joke_id, reason) VALUES ($1, $2, $3)
+      ON CONFLICT (session_id, joke_id) DO NOTHING
+    `, [sessionId, jokeId, reason || '']);
+  } catch (e) { if (e.code !== '23505') throw e; }
+}
+
+async function getReports() {
+  const { rows } = await pool.query(`
+    SELECT r.*, j.title, LEFT(j.story, 100) AS story_preview, j.category, j.source
+    FROM reports r JOIN jokes j ON r.joke_id = j.id
+    WHERE r.resolved = 0 ORDER BY r.created_at DESC
+  `);
+  return rows;
+}
+
+async function resolveReport(id) {
+  await pool.query('UPDATE reports SET resolved = 1 WHERE id = $1', [id]);
+}
+
+// ── Trending jokes (most activity in last N hours) ────────────
+async function getTrendingJokes(hours = 48, limit = 20) {
+  const { rows } = await pool.query(`
+    SELECT j.*,
+      COUNT(ur.id)::integer AS recent_ratings,
+      ROUND((j.really_count*2.0 + j.funny_count) /
+            GREATEST(j.not_count + j.funny_count + j.really_count, 1) * 100) AS score
+    FROM jokes j
+    JOIN user_ratings ur ON ur.joke_id = j.id
+    WHERE ur.rated_at > NOW() - ($1 * INTERVAL '1 hour')
+      AND ur.rating IN ('funny','really')
+      AND j.is_archived = 0 AND j.is_nsfw = 0
+    GROUP BY j.id
+    ORDER BY recent_ratings DESC, score DESC
+    LIMIT $2
+  `, [hours, limit]);
+  return rows;
+}
+
+// ── Related jokes (same category, unrated) ───────────────────
+async function getRelatedJokes(jokeId, category, sessionId, limit = 3) {
+  const { rows } = await pool.query(`
+    SELECT id, title, category, story, punchline FROM jokes
+    WHERE category = $1 AND id != $2 AND is_archived = 0 AND is_nsfw = 0
+      AND id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $3)
+    ORDER BY is_hot DESC, (really_count + funny_count) DESC
+    LIMIT $4
+  `, [category, jokeId, sessionId, limit]);
+  return rows;
+}
+
+// ── Email subscribers ─────────────────────────────────────────
+async function subscribeEmail(email, sessionId) {
+  await pool.query(`
+    INSERT INTO email_subscribers (email, session_id)
+    VALUES ($1, $2)
+    ON CONFLICT (email) DO UPDATE SET session_id = EXCLUDED.session_id, active = 1
+  `, [email, sessionId]);
+}
+
+async function getSubscribers() {
+  const { rows } = await pool.query(
+    'SELECT * FROM email_subscribers WHERE active = 1 ORDER BY created_at DESC'
+  );
+  return rows;
+}
+
+async function getSessionForEmail(email) {
+  const { rows } = await pool.query(
+    'SELECT session_id FROM email_subscribers WHERE email = $1 AND active = 1',
+    [email]
+  );
+  return rows[0]?.session_id || null;
+}
+
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
   getRatedJokes, getTopJokes,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke
+  getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
+  reportJoke, getReports, resolveReport,
+  getTrendingJokes, getRelatedJokes,
+  subscribeEmail, getSubscribers, getSessionForEmail
 };

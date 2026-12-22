@@ -187,6 +187,87 @@ const SOURCES = [
     }
   },
   {
+    name: 'Reddit r/darkhumor',
+    async fetch() {
+      const sorts = ['top', 'hot'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/darkhumor/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext &&
+          p.selftext !== '[deleted]' &&
+          p.selftext !== '[removed]' &&
+          p.selftext.length > 15 &&
+          p.title.length > 10 &&
+          p.score >= 200
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `darkhumor_${p.id}`,
+            source:   'reddit.com/r/darkhumor',
+            category: 'Dark',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 3000,
+            is_nsfw:  p.over_18 ? true : false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/ProgrammerHumor',
+    async fetch() {
+      const sorts = ['top', 'hot'];
+      const times = ['month', 'year'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/ProgrammerHumor/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext &&
+          p.selftext !== '[deleted]' &&
+          p.selftext !== '[removed]' &&
+          p.selftext.length > 15 &&
+          p.title.length > 10 &&
+          p.score >= 500 &&
+          !p.over_18
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `proghumor_${p.id}`,
+            source:   'reddit.com/r/ProgrammerHumor',
+            category: 'Programming',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 10000,
+            is_nsfw:  false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
     name: 'Reddit r/cleanjokes',
     async fetch() {
       const sorts = ['top', 'hot'];
