@@ -405,7 +405,7 @@ app.get('*', (_req, res) => {
 
 // ── Boot ───────────────────────────────────────────────────────
 initDb()
-  .then(() => purgeHatefulJokes())
+  .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes
     app.listen(PORT, () => {

@@ -505,13 +505,20 @@ async function getAllJokeIds() {
 }
 
 async function purgeHatefulJokes() {
-  // Remove jokes containing racial slurs or clear hate-speech patterns
+  // \y = PostgreSQL word boundary — prevents matching inside longer words (e.g. "suspicion")
   const patterns = [
-    'nigg[ae]r', 'k[i1]ke', 'sp[i1]c', 'ch[i1]nk', 'wetback',
-    'g[o0]{2}k', 'towelhead', 'sandnigg', 'tr[a4]nny'
+    '\\ynigg[ae]r\\y', '\\ykike\\y', '\\yspic\\y', '\\ychink\\y',
+    '\\ywetback\\y', '\\ygook\\y', '\\ytowelhead\\y', '\\yjigaboo\\y',
+    '\\ysandnigger\\y', '\\ytranny\\y'
   ].join('|');
+  // Delete ratings first to satisfy FK constraint, then delete the jokes
+  await pool.query(
+    `DELETE FROM user_ratings WHERE joke_id IN
+       (SELECT id FROM jokes WHERE story ~* $1 OR punchline ~* $1)`,
+    [patterns]
+  );
   const { rowCount } = await pool.query(
-    `DELETE FROM jokes WHERE (story ~* $1 OR punchline ~* $1)`,
+    `DELETE FROM jokes WHERE story ~* $1 OR punchline ~* $1`,
     [patterns]
   );
   if (rowCount > 0) console.log(`[DB] Purged ${rowCount} hateful jokes`);
