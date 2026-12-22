@@ -532,6 +532,114 @@ const SOURCES = [
         })
         .filter(Boolean);
     }
+  },
+  {
+    name: 'Reddit r/Riddles',
+    async fetch() {
+      const sorts = ['top', 'hot', 'new'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/riddles/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext && p.selftext !== '[deleted]' && p.selftext !== '[removed]' &&
+          p.selftext.length > 10 && p.title.length > 15 && p.score >= 25 && !p.over_18
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `riddles_${p.id}`,
+            source:   'reddit.com/r/riddles',
+            category: 'Riddles',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 3000,
+            is_nsfw:  false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/wordplay',
+    async fetch() {
+      const sorts = ['top', 'hot', 'new'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/wordplay/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext && p.selftext !== '[deleted]' && p.selftext !== '[removed]' &&
+          p.selftext.length > 5 && p.title.length > 10 && p.score >= 25 && !p.over_18
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 3) return null;
+          return {
+            external_id: `wordplay_${p.id}`,
+            source:   'reddit.com/r/wordplay',
+            category: 'Pun',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 3000,
+            is_nsfw:  false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/darkjokes',
+    async fetch() {
+      const sorts = ['top', 'hot', 'new'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/darkjokes/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext && p.selftext !== '[deleted]' && p.selftext !== '[removed]' &&
+          p.selftext.length > 10 && p.title.length > 10 && p.score >= 50
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `darkjokes_${p.id}`,
+            source:   'reddit.com/r/darkjokes',
+            category: 'Dark',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 3000,
+            is_nsfw:  p.over_18 ? true : false
+          };
+        })
+        .filter(Boolean);
+    }
   }
 ];
 

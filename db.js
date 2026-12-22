@@ -74,6 +74,20 @@ async function initDb() {
     )
   `);
 
+  await pool.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS potential_duplicates (
+      id          SERIAL PRIMARY KEY,
+      joke_a_id   INTEGER NOT NULL REFERENCES jokes(id) ON DELETE CASCADE,
+      joke_b_id   INTEGER NOT NULL REFERENCES jokes(id) ON DELETE CASCADE,
+      similarity  REAL    NOT NULL,
+      ai_verdict  TEXT    DEFAULT NULL,
+      status      TEXT    DEFAULT 'pending',
+      created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(joke_a_id, joke_b_id)
+    )
+  `);
+
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
   for (const j of classics) {
@@ -524,6 +538,61 @@ async function purgeHatefulJokes() {
   if (rowCount > 0) console.log(`[DB] Purged ${rowCount} hateful jokes`);
 }
 
+// ── Duplicate detection ───────────────────────────────────────
+async function scanForDuplicates() {
+  const { rowCount } = await pool.query(`
+    INSERT INTO potential_duplicates (joke_a_id, joke_b_id, similarity)
+    SELECT a.id, b.id,
+      similarity(lower(a.story || ' ' || a.punchline), lower(b.story || ' ' || b.punchline))
+    FROM jokes a
+    JOIN jokes b ON b.id > a.id
+    WHERE a.is_archived = 0 AND b.is_archived = 0
+      AND similarity(lower(a.story || ' ' || a.punchline), lower(b.story || ' ' || b.punchline)) > 0.65
+    LIMIT 500
+    ON CONFLICT (joke_a_id, joke_b_id) DO NOTHING
+  `);
+  return rowCount || 0;
+}
+
+async function getPendingDuplicates(limit = 50) {
+  const { rows } = await pool.query(`
+    SELECT pd.id, pd.joke_a_id, pd.joke_b_id, pd.similarity, pd.ai_verdict, pd.status,
+      ja.title AS a_title, ja.story AS a_story, ja.punchline AS a_punchline,
+      ja.category AS a_category, ja.source AS a_source,
+      (ja.funny_count + ja.really_count) AS a_votes,
+      jb.title AS b_title, jb.story AS b_story, jb.punchline AS b_punchline,
+      jb.category AS b_category, jb.source AS b_source,
+      (jb.funny_count + jb.really_count) AS b_votes
+    FROM potential_duplicates pd
+    JOIN jokes ja ON ja.id = pd.joke_a_id
+    JOIN jokes jb ON jb.id = pd.joke_b_id
+    WHERE pd.status = 'pending'
+    ORDER BY pd.similarity DESC
+    LIMIT $1
+  `, [limit]);
+  return rows;
+}
+
+async function resolveDuplicate(id, action, keepId) {
+  if (action === 'keep' && keepId) {
+    const { rows: [dup] } = await pool.query(
+      'SELECT joke_a_id, joke_b_id FROM potential_duplicates WHERE id = $1', [id]
+    );
+    if (dup) {
+      const archiveId = dup.joke_a_id === parseInt(keepId) ? dup.joke_b_id : dup.joke_a_id;
+      await pool.query('UPDATE jokes SET is_archived = 1 WHERE id = $1', [archiveId]);
+    }
+  }
+  await pool.query(
+    `UPDATE potential_duplicates SET status = $1 WHERE id = $2`,
+    [action === 'dismiss' ? 'dismissed' : 'resolved', id]
+  );
+}
+
+async function updateDuplicateVerdict(id, verdict) {
+  await pool.query('UPDATE potential_duplicates SET ai_verdict = $1 WHERE id = $2', [verdict, id]);
+}
+
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
@@ -534,5 +603,7 @@ module.exports = {
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   subscribeEmail, getSubscribers, getSessionForEmail,
-  getAllJokeIds, purgeHatefulJokes
+  getAllJokeIds, purgeHatefulJokes,
+  scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
+  pool
 };

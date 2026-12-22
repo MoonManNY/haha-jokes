@@ -121,6 +121,22 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   padding:10px 14px;margin-bottom:7px;font-size:.85rem;gap:10px}
 .sub-email{color:#b39ddb;font-weight:600}
 .sub-date{color:#55557a;font-size:.75rem}
+
+/* duplicates */
+.dup-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;
+  background:#111120;border:1px solid rgba(123,97,255,.18);border-radius:12px;padding:14px}
+.dup-side{background:#0d0d1e;border-radius:8px;padding:12px}
+.dup-id{font-size:.7rem;color:#55557a;margin-bottom:4px}
+.dup-story{font-size:.82rem;color:#b8b8cc;line-height:1.5;margin-bottom:6px}
+.dup-punch{font-size:.82rem;color:#ffb347;font-style:italic;border-left:2px solid #ffb347;
+  padding-left:8px;margin-bottom:8px}
+.dup-meta{font-size:.72rem;color:#55557a;margin-bottom:8px}
+.dup-verdict{font-size:.72rem;padding:2px 8px;border-radius:50px;font-weight:700;display:inline-block;margin-bottom:8px}
+.dup-verdict.duplicate{background:rgba(255,82,82,.15);color:#ff5252;border:1px solid rgba(255,82,82,.3)}
+.dup-verdict.different{background:rgba(0,230,118,.12);color:#00e676;border:1px solid rgba(0,230,118,.25)}
+.dup-verdict.unreviewed{background:rgba(255,255,255,.06);color:#888;border:1px solid rgba(255,255,255,.1)}
+.dup-actions{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;padding-top:4px;border-top:1px solid rgba(255,255,255,.05)}
+.sim-badge{font-size:.72rem;color:#7b61ff;font-weight:700;grid-column:1/-1;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -186,6 +202,18 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <span class="msg" id="digestMsg"></span>
   </div>
   <div id="subList"><div class="spinner"></div></div>
+
+  <!-- Duplicates -->
+  <div class="section-h" style="margin-top:32px">
+    <h2>Potential Duplicates</h2>
+    <span class="count-badge" id="dupCount">…</span>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="scanDuplicates()">🔍 Scan for Duplicates</button>
+    <button class="btn btn-green" onclick="aiReviewAll()">🤖 AI Review Top 20</button>
+    <span class="msg" id="dupMsg"></span>
+  </div>
+  <div id="dupList"><div class="spinner"></div></div>
 </div>
 
 <!-- Edit Modal -->
@@ -462,11 +490,79 @@ async function sendDigest() {
   } catch(e) { msg.textContent = 'Error sending digest'; }
 }
 
+// ── Duplicates ────────────────────────────────────────────────
+async function loadDuplicates() {
+  document.getElementById('dupList').innerHTML = '<div class="spinner"></div>';
+  const dups = await api('GET', '/api/admin/duplicates?limit=50');
+  document.getElementById('dupCount').textContent = `${dups.length} pending`;
+  if (!dups.length) {
+    document.getElementById('dupList').innerHTML = '<div class="empty">No pending duplicates — run a scan first</div>';
+    return;
+  }
+  document.getElementById('dupList').innerHTML = dups.map(d => `
+    <div class="dup-pair" id="dp${d.id}">
+      <div class="sim-badge">${Math.round(d.similarity * 100)}% similar
+        ${d.ai_verdict ? `<span class="dup-verdict ${d.ai_verdict}">${d.ai_verdict}</span>` : ''}
+      </div>
+      <div class="dup-side">
+        <div class="dup-id">Joke #${d.joke_a_id} · ${esc(d.a_category)} · ${esc(d.a_source)}</div>
+        <div class="dup-story">${esc((d.a_story||'').substring(0,180))}</div>
+        <div class="dup-punch">${esc((d.a_punchline||'').substring(0,120))}</div>
+        <div class="dup-meta">👍 ${d.a_votes} votes</div>
+        <button class="btn btn-sm btn-restore" onclick="keepJoke(${d.id},${d.joke_a_id})">Keep A</button>
+      </div>
+      <div class="dup-side">
+        <div class="dup-id">Joke #${d.joke_b_id} · ${esc(d.b_category)} · ${esc(d.b_source)}</div>
+        <div class="dup-story">${esc((d.b_story||'').substring(0,180))}</div>
+        <div class="dup-punch">${esc((d.b_punchline||'').substring(0,120))}</div>
+        <div class="dup-meta">👍 ${d.b_votes} votes</div>
+        <button class="btn btn-sm btn-restore" onclick="keepJoke(${d.id},${d.joke_b_id})">Keep B</button>
+      </div>
+      <div class="dup-actions">
+        <button class="btn btn-sm btn-delete" onclick="dismissDup(${d.id})">Not Duplicates</button>
+        <button class="btn btn-sm btn-edit" onclick="openEdit(${d.joke_a_id})">Edit A</button>
+        <button class="btn btn-sm btn-edit" onclick="openEdit(${d.joke_b_id})">Edit B</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function scanDuplicates() {
+  const msg = document.getElementById('dupMsg');
+  msg.textContent = 'Scanning… this may take a moment';
+  try {
+    const r = await api('POST', '/api/admin/duplicates/scan');
+    msg.textContent = `Found ${r.found} new pairs`;
+    loadDuplicates();
+  } catch(e) { msg.textContent = 'Scan failed'; }
+}
+
+async function aiReviewAll() {
+  const msg = document.getElementById('dupMsg');
+  msg.textContent = 'Sending to AI…';
+  try {
+    const r = await api('POST', '/api/admin/duplicates/ai-review');
+    msg.textContent = `AI reviewed ${r.reviewed} pairs`;
+    loadDuplicates();
+  } catch(e) { msg.textContent = 'AI review failed — check ANTHROPIC_API_KEY'; }
+}
+
+async function keepJoke(dupId, keepId) {
+  await api('POST', `/api/admin/duplicates/${dupId}/resolve`, { action: 'keep', keepId });
+  document.getElementById('dp' + dupId)?.remove();
+}
+
+async function dismissDup(dupId) {
+  await api('POST', `/api/admin/duplicates/${dupId}/resolve`, { action: 'dismiss' });
+  document.getElementById('dp' + dupId)?.remove();
+}
+
 // ── Boot ─────────────────────────────────────────────────────
 loadStats();
 loadJokes();
 loadReports();
 loadSubscribers();
+loadDuplicates();
 </script>
 </body>
 </html>
