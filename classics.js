@@ -307,7 +307,8 @@ module.exports = [
     punchline:`"Honey, that chicken was DELICIOUS."`},
 
   { category:"Classic", is_hot:0, title:"The Redneck Millionaire",
-    story:`A man who had grown up dirt poor in rural Tennessee won 100 million dollars in the lottery.\n\nA reporter came out to interview him. "What are you going to do with the money?"\n\nThe man scratched his head. "Well, I reckon I'll just keep farming till it's all gone."`},
+    story:`A man who had grown up dirt poor in rural Tennessee won 100 million dollars in the lottery.\n\nA reporter came out to interview him. "What are you going to do with the money?"\n\nThe man scratched his head.`,
+    punchline:`"Well, I reckon I'll just keep farming till it's all gone."`},
 
   { category:"Classic", is_hot:0, title:"The Polar Bear Exam",
     story:`A professor gave his class the following exam question:\n\n"Using your knowledge of physics, biology, and thermodynamics: estimate the number of piano tuners in Chicago."\n\nOne student wrote four pages of dense calculations. Another drew diagrams. A third filled three sheets with formulas.\n\nOne student turned in his paper after thirty seconds. It read: "Not enough information to calculate precisely. Rough estimate: 200 to 400. Confidence interval: probably correct."\n\nHe got the highest grade in the class.\n\nAfterward, another student demanded to know how he could estimate so quickly. "You barely thought about it."\n\nThe first student looked at him.`,
