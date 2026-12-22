@@ -188,7 +188,308 @@ module.exports = [
     story:`A man walks into a bar and says loudly, "I'll bet everyone in here one hundred dollars that I can pee into a glass sitting at the other end of the bar without getting a single drop outside the glass."\n\nThe bartender eyes the distance. It's about fifteen feet. Everyone takes the bet. The bartender lines up a glass at the far end.\n\nThe man proceeds to pee absolutely everywhere — the bar, the floor, the bartender's shoes. The glass receives essentially nothing.\n\nHe zips up. He goes around and pays every single person their hundred dollars cheerfully, without complaint.\n\nThe bartender, soaked and furious, says, "What is WRONG with you? You just lost thousands of dollars!"\n\nThe man smiles and gestures to the back of the bar.`,
     punchline:`"See those eight gentlemen in the corner booth? I bet each of them five hundred dollars that I could pee all over your bar — and you would thank me for it."`},
 
-  { category:"Marriage", is_hot:0, title:"The Night Shift",
+  // ─── Extended Classics ────────────────────────────────────────
+
+  { category:"Animals", is_hot:1, title:"The Cat on the Roof",
+    story:`A man went on a week-long business trip and left his cat in his brother's care. First night away, he called.\n\n"How's everything? How's the cat?"\n\n"The cat's dead," his brother said.\n\nThe man was shaken. He'd had that cat for eleven years. The bluntness ruined his entire trip, and when he got home he confronted his brother.\n\n"You can't just drop it like that. You ease into it. First call: 'The cat got up on the roof and we can't get her down.' Second call: 'The vet is coming.' THEN you tell me. That's how decent people do it."\n\nHis brother was genuinely remorseful and promised to do better.\n\nSix months later, the man went on another trip. First night, he called.\n\n"Hey. How's everything?"\n\n"Good," said his brother carefully. "Although... Mom got up on the roof."`,
+    punchline:`The man sat down on the hotel bed and stared at the wall. "...How long has she been up there?"`},
+
+  { category:"Classic", is_hot:1, title:"Now What",
+    story:`Two friends were deer hunting in the woods of Minnesota when one of them suddenly grabbed his chest and crumpled to the ground. He wasn't breathing. His eyes were fixed and blank.\n\nHis friend grabbed his phone and dialed 911.\n\n"My friend just collapsed! I think he's dead! What do I do?!"\n\nThe operator said calmly, "Let's not panic. First, make absolutely sure he's dead."\n\nA brief silence. Then the unmistakable crack of a gunshot.\n\nThe man came back on the line.`,
+    punchline:`"Okay," he said. "Now what?"`},
+
+  { category:"Marriage", is_hot:1, title:"For the Fifth Time, Chicken",
+    story:`An older man told his doctor he suspected his wife's hearing was fading. The doctor suggested a simple test: stand forty feet away and ask her a normal question. If no response, move closer in ten-foot intervals.\n\nThat evening the man stood at the far end of the living room. His wife sat in her armchair reading.\n\n"Honey, what's for dinner?" No answer. Ten feet closer. "What's for dinner?" Silence. Middle of the room: "Honey — what's for dinner?" Nothing. He walked right up and stood directly behind her chair.\n\n"What is for dinner?"`,
+    punchline:`She put down her book and turned around. "For the fifth time," she said, "CHICKEN."`},
+
+  { category:"Marriage", is_hot:1, title:"Fifty Years of Toast",
+    story:`A couple sat down to breakfast on the morning of their fiftieth anniversary. The wife set down a plate of toast and placed the rounded top piece — always her husband's — in front of him, as she had every day for fifty years.\n\nThe man looked at it. He'd always hated the crust ends as a child. All these years he'd assumed his wife was sacrificing the good piece for him, so he ate it without complaint.\n\nBut wait — she was taking the crust end. She'd been taking the crust end every single morning for fifty years.\n\n"Sweetheart," he said carefully. "I have to tell you — I actually love the crust. I've been giving you the top piece all these years because I thought YOU liked it."\n\nHis wife put down her coffee and stared at him.`,
+    punchline:`"I hate the top," she said quietly. "I've been waiting fifty years for you to leave it."`},
+
+  { category:"Classic", is_hot:0, title:"I Wish the Others Were Back",
+    story:`Three men had been shipwrecked on a desert island for two years. One afternoon a bottle washed ashore. One uncorked it, and a genie appeared.\n\n"One wish each," the genie announced.\n\nThe first said, "I want to go home to my family." He vanished.\n\nThe second said, "I want to be back in London with a cold pint." He vanished.\n\nThe third man stood alone on the beach. The sea was quiet. The island had never felt so empty. He sat down on a rock and stared at the horizon for a long, long time.`,
+    punchline:`"...I wish those guys were back," he said.`},
+
+  { category:"Animals", is_hot:1, title:"Patty Whack at the Bank",
+    story:`A frog walked into a bank, hopped up to the nearest desk, and asked for a loan officer. He was directed to a desk. The nameplate read: PATRICIA WHACK.\n\n"I'd like a loan," said the frog.\n\n"Certainly. What collateral do you have?"\n\nThe frog reached into a small bag and placed a tiny pink porcelain elephant on the desk.\n\nMs. Whack stared at it. "I'll need to check with the manager." She went to his office, explained the situation, and held up the elephant. The manager came out, looked at the frog, looked at the elephant, looked at Patricia Whack.\n\n"What is this?"`,
+    punchline:`The frog straightened up. "It's a knick-knack, Patty Whack. Give the frog a loan — his old man's a Rolling Stone."`},
+
+  { category:"Classic", is_hot:1, title:"No Idea Where You Are",
+    story:`A man in a hot air balloon realized he was completely lost. He descended until he could see a woman jogging on a path below.\n\n"Can you help? I'm supposed to meet someone an hour ago but I don't know where I am."\n\nShe thought for a moment. "You're at approximately 38.5 north, 77 west, hovering around 300 feet. Based on typical drift patterns you've probably traveled forty miles since your last known position."\n\nThe man nodded. "You must be an engineer."\n\nShe looked surprised. "I am! How did you know?"\n\n"Because everything you told me is technically precise and completely useless to me right now."\n\nShe looked up at him carefully.`,
+    punchline:`"And you must be in management. You have no idea where you are, no idea where you're going, you made a promise you can't keep — and somehow this is my fault."`},
+
+  { category:"Marriage", is_hot:0, title:"Waited for the Kids",
+    story:`A ninety-two-year-old man walked slowly into a divorce attorney's office and sat down across the desk.\n\n"I want a divorce."\n\nThe lawyer set down his pen. "Sir — how long have you been married?"\n\n"Seventy years."\n\nA long pause. "Seventy years. At ninety-two. Why now?"\n\nThe old man looked out the window.`,
+    punchline:`"We wanted to wait until all the children were dead."`},
+
+  { category:"Classic", is_hot:0, title:"The Three Envelopes",
+    story:`A retiring CEO handed his successor three sealed envelopes numbered one through three.\n\n"Keep these somewhere safe," he said. "If you hit a crisis, open them in order. Only when you truly need them."\n\nEighteen months in: a major product recall. The new CEO opened Envelope One. It said: BLAME YOUR PREDECESSOR. He did. The board accepted it. Things stabilized.\n\nA year later, a scandal. Envelope Two: REORGANIZE. He announced a sweeping restructuring. It worked brilliantly.\n\nSix months after that, the worst crisis yet — revenue collapsing, the press brutal, the board out for blood. He tore open Envelope Three.`,
+    punchline:`It said: PREPARE THREE ENVELOPES.`},
+
+  { category:"Medical", is_hot:0, title:"Started at the Top",
+    story:`A proctologist and a golfer were playing together at a country club when the proctologist developed a bad blister on his hand halfway through the round.\n\n"I deal with far worse than that every day," his partner said. "Want me to take a look?"\n\nHe examined the hand, drained the blister with a small kit from his bag, and had it sorted in two minutes.\n\nThe proctologist flexed his hand, impressed. "That's remarkable. How DID you get into gastroenterology, anyway?"`,
+    punchline:`"Same way everyone does," the man said. "I started at the top and worked my way down."`},
+
+  { category:"Religion", is_hot:0, title:"The Pope and the Lawyer",
+    story:`A lawyer and the Pope died on the same day and both arrived at the Pearly Gates together.\n\nSt. Peter greeted them and consulted his ledger. He turned to the Pope. "Holy Father, we have a room prepared — a modest but comfortable apartment in the main complex."\n\nThe Pope nodded humbly.\n\nSt. Peter turned to the lawyer. "And for you — a magnificent sixty-acre estate. Private lake, pool, full staff. The works."\n\nThe Pope was bewildered. "I am the head of the Catholic Church. I've served God my entire life. This man is a lawyer. How does he merit a sixty-acre estate while I get one room?"\n\nSt. Peter looked up from his ledger.`,
+    punchline:`"Your Holiness, we have hundreds of popes up here. This is our first lawyer."`},
+
+  { category:"Classic", is_hot:0, title:"The Heaven IQ Test",
+    story:`A man arrived in Heaven and an angel showed him to his room down a long corridor. The rooms were labeled with IQ numbers: 180, 160, 145...\n\n"What do people in the 180 rooms discuss?" the man asked.\n\n"Quantum physics. The nature of consciousness. String theory. Remarkable conversations."\n\n"And the 160 rooms?"\n\n"Literature. Philosophy. Great art."\n\nThey kept walking. The numbers went down. 130... 110... 90...\n\n"And the 90 rooms?"\n\n"Sports. Reality television. The stock market."\n\nThey turned a corner. A long hallway of doors: 70, 60, 50...\n\n"What about those?"`,
+    punchline:`The angel lowered his voice. "Those rooms discuss politics. We try to keep them away from the others."`},
+
+  { category:"Animals", is_hot:0, title:"Three Dogs at the Vet",
+    story:`Three dogs are sitting in a veterinarian's waiting room. They get to chatting.\n\n"Why are you here?" the first dog asks.\n\n"I bit the mailman," says the second. "My owners think I'm dangerous. They're considering putting me down." He shudders.\n\nThe first dog nods. "I'm here for chewing furniture. They've tried everything. Might be a behavioral issue."\n\nThey look at the third dog, a tiny poodle.\n\n"And you?"\n\nThe poodle sighs. "My owner was doing yoga this morning — bent over in a downward-facing dog position. I mean, I'm only a dog. What was I supposed to do?"\n\nThe other two stare. "So are they going to put you down?"\n\n"No," says the poodle.`,
+    punchline:`"She is. I'm here to get my nails clipped."`},
+
+  { category:"Bar", is_hot:1, title:"The Duck Wants Grapes",
+    story:`A duck walks into a bar and says, "You got any grapes?"\n\nThe bartender says, "This is a bar. We don't have grapes."\n\nDuck leaves. Next day: "Got any grapes?"\n\n"No. We've never had grapes. We will never have grapes. This is a bar."\n\nDuck leaves. Next day, back again: "Got any grapes?"\n\nThe bartender loses it. "If you come in here ONE MORE TIME and ask for grapes, I will nail your beak to the bar. Do you understand me?"\n\nDuck leaves. Next day, the duck walks in.\n\nThe bartender stares.\n\nThe duck looks at him steadily.`,
+    punchline:`"Got any nails?" A pause. "No." The duck nods. "Good. Got any grapes?"`},
+
+  { category:"Classic", is_hot:0, title:"Two Drunks and the Moon",
+    story:`Two men stumble out of a pub late at night. One of them stops and squints at the sky.\n\n"Hey. Is that the sun or the moon up there?"\n\nThe other man shrugs. "No idea."\n\nThey stand there staring upward. A stranger walks past and they flag him down.\n\n"Quick question — is that the sun or the moon?"\n\nThe stranger looks up, thinks for a moment, then looks at the two men carefully.`,
+    punchline:`"I'm afraid I can't help you there," he says. "I'm a stranger here myself."`},
+
+  { category:"Classic", is_hot:1, title:"The Heaven Golf Course",
+    story:`Two devoted golfers spent their whole lives playing together and made a pact: whoever died first would come back and let the other know if there was golf in Heaven.\n\nOne of them passed away. His friend waited.\n\nOne night — a dream. His old partner appeared, glowing with peace.\n\n"I have news," the spirit said. "There IS golf in Heaven. The most breathtaking courses you've ever seen. Perfect weather always. No lost balls. It's magnificent."\n\nThe living man was overjoyed. "That is the best news I've ever heard!"\n\n"Well," said the spirit, "there's good news and bad news."\n\n"What's the bad news?"`,
+    punchline:`"Your tee time is Thursday."`},
+
+  { category:"Classic", is_hot:0, title:"The Mexican Bandit",
+    story:`A Texas Ranger rode alone into a small border town to track down a notorious bandit. He didn't speak Spanish. The bandit didn't speak English. The town had one interpreter.\n\nThrough the interpreter, the ranger interrogated the captured bandit: "Where did you hide the gold from the train robbery?"\n\nThe bandit shrugged.\n\nThe ranger drew his pistol and pressed it to the bandit's forehead. "Tell him: if he doesn't answer right now, I pull the trigger."\n\nThe interpreter delivered this message. The bandit's eyes went wide. After a long moment he spoke rapidly.\n\nThe interpreter listened carefully, then turned back to the ranger.`,
+    punchline:`"He says the gold is under the oak tree three miles south of the mission church. There's also a sack of coins behind the loose stone in his cousin's well." The ranger holstered his pistol and nodded. The interpreter turned to the bandit. "He says you can go. Good luck."`},
+
+  { category:"Classic", is_hot:1, title:"The Cigar Insurance Scheme",
+    story:`A man bought a collection of extraordinarily rare Cuban cigars and insured them for fifteen thousand dollars against fire. Over the following month, he smoked every last one.\n\nThen he filed a claim, stating the cigars had been destroyed in "a series of small fires."\n\nThe insurance company refused. The man sued. The judge reviewed the contract — it promised coverage against fire, with no stipulation as to what KIND of fire — and ruled in the man's favor.\n\nThe company paid the fifteen thousand dollars.\n\nThen they had the man arrested.`,
+    punchline:`He was charged with twenty-four counts of intentionally setting fire to insured property. He was convicted on all counts. The insurance company framed his check and hung it in the lobby.`},
+
+  { category:"Marriage", is_hot:0, title:"The Funeral March",
+    story:`A man was taking his morning walk when he noticed a funeral procession moving slowly down the street. Behind the hearse was another man walking solemnly — with a large dog on a leash. Behind THEM stretched a line of about two hundred men, all walking in silence.\n\nCurious, the first man fell into step beside the man with the dog.\n\n"I'm sorry for your loss," he said quietly. "Who passed?"\n\n"My wife."\n\n"Oh, I'm so sorry. What happened?"\n\n"My dog bit her and she died."\n\nA respectful pause. Then: "Could I possibly borrow your dog for a day?"\n\nThe man with the dog gestured behind him.`,
+    punchline:`"Get in line."`},
+
+  { category:"Classic", is_hot:1, title:"Brain Transplants",
+    story:`A man went to a brain transplant clinic to price out the procedure. The doctor showed him around the inventory.\n\n"We have an engineer's brain — excellent, very logical. That one's twelve thousand dollars."\n\n"And that one?"\n\n"A surgeon's brain. Steady hands, cool under pressure. Twenty-five thousand."\n\n"What about that one in the back? The really expensive one?"\n\nThe doctor glanced over his shoulder. "That's a politician's brain. One hundred and fifty thousand dollars."\n\nThe man stared. "Why so much? Politicians aren't exactly known for brilliant minds."\n\nThe doctor looked at him gravely.`,
+    punchline:`"Do you have any idea how many politicians we had to go through to find one that had never been used?"`},
+
+  { category:"Classic", is_hot:0, title:"The Parachute Instructor",
+    story:`A young man signed up for his first skydiving lesson. At the training, the instructor ran through the emergency procedures.\n\n"If your main chute doesn't open," the instructor said, "deploy the reserve. If the reserve also fails, pull the emergency cord on your left hip and a small chute will give you a controlled descent to the ground."\n\nThe student raised his hand. "And if THAT one also fails?"\n\n"Then you'll hit the ground at roughly forty miles per hour."\n\nA pause.\n\n"And how do I survive that?"\n\nThe instructor flipped to a new page in his training binder.`,
+    punchline:`"Well, you probably won't. But on the bright side, the ambulance will already be on site for the other guy."`},
+
+  { category:"Classic", is_hot:0, title:"The Space Shuttle Checklist",
+    story:`NASA was preparing to launch their most ambitious mission. The crew of three was international: an American, a Russian, and a Japanese astronaut.\n\nAt the final briefing, the director announced a new motivational protocol. Each astronaut would be given a personal item of their choice to bring aboard.\n\nThe American asked for a case of beer.\n\nThe Russian asked for a bottle of vodka.\n\nThe Japanese astronaut asked for a box of sushi.\n\nSix months passed. The shuttle returned. At the debrief, the director asked how they'd done.\n\nThe American patted his stomach. "Gone in the first week. I regret nothing."\n\nThe Russian hung his head. "Also gone in the first week. I do have regrets."\n\nThe director turned to the Japanese astronaut.`,
+    punchline:`"Still got it," he said. "Also, here are my expense reports." He set down a perfectly organized binder.`},
+
+  { category:"Classic", is_hot:1, title:"The Fishing License",
+    story:`A game warden was patrolling a lake when he noticed a man sitting in a rowboat catching fish after fish. The man was barely baiting his hook before hauling up another one.\n\nThe warden paddled over. "Excuse me — I'll need to see your fishing license."\n\nThe man shrugged. "No need. These are my pet fish. I bring them out here every morning to exercise. They swim around for a while, then I call them and they jump back into the boat."\n\nThe warden stared at him. "Sir. That is the most ridiculous thing I've ever heard."\n\n"Want me to show you?"\n\n"...Yes. Actually I do."\n\nThe man lifted the bucket and poured all the fish into the lake. They both watched the water. After a few minutes, the warden looked at the man.`,
+    punchline:`"Well? Call them back." The man looked at him blankly. "Call who back?" "Your FISH." The man blinked. "What fish?"`},
+
+  { category:"Dark", is_hot:0, title:"The Cannibal Restaurant",
+    story:`A man walked into a restaurant in a remote jungle village and sat down to look at the menu.\n\nSeared lawyer: $14.95\nGrilled accountant: $15.95\nBraised teacher: $13.95\nRoasted politician: $225.00\n\nThe waiter came over. The man said, "Everything looks good, but I have to ask — why is the politician so expensive? Everything else is half the price."\n\nThe waiter leaned in.`,
+    punchline:`"Do you have any idea how hard it is to clean one of those?"`},
+
+  { category:"Classic", is_hot:0, title:"The Perfect Man Statue",
+    story:`A woman was walking through a park when she came across a stunning bronze statue of a man — perfectly proportioned, magnificent in every way.\n\nA placard at the base read: THE PERFECT MAN.\n\nShe stood there admiring it for a long while. Eventually she noticed a small button on the pedestal, labeled: PRESS TO ACTIVATE.\n\nShe pressed it. The bronze melted away. A real, living man stepped off the pedestal, smiled warmly, and said:\n\n"Would you like to have dinner tonight? I've made a reservation. I also brought these flowers. And I believe in the inherent dignity of all people, strong communication in relationships, and doing half the dishes."\n\nShe burst into tears.\n\n"But — this is perfect! Why are you crying?"\n\nShe wiped her eyes.`,
+    punchline:`"I just came from The Perfect Woman statue. She pressed the button first."`},
+
+  { category:"Classic", is_hot:1, title:"The 100-Year-Old Man",
+    story:`A reporter was sent to interview a 100-year-old man on his birthday. She arrived at the nursing home and found him sharp as a tack, sitting upright in his chair.\n\n"Happy birthday! A hundred years old — that's remarkable. To what do you attribute your longevity?"\n\nThe man thought for a moment. "No alcohol. Never touched it. Never smoked. I've eaten healthy my whole life. I've walked two miles every single day since I was twenty-five. And I've avoided stress at all costs."\n\n"Wonderful. And are you married?"\n\n"Was. My wife passed thirty-five years ago."\n\n"I'm sorry. Any children?"\n\n"Never had any." He folded his hands.\n\n"So you've lived a long, peaceful, healthy life."\n\n"Yes," he said.`,
+    punchline:`"Though honestly I'm not sure what for."`},
+
+  { category:"Classic", is_hot:0, title:"The Stubborn Mule",
+    story:`A city man bought a farm and decided his first purchase would be a mule from an old farmer nearby.\n\n"I'll bring him by tomorrow morning," the farmer promised.\n\nNext morning, the farmer called. "Bad news. The mule died in the night."\n\n"Oh. Well, give me my money back then."\n\n"Can't. Already spent it."\n\nAfter some thought, the city man said, "Okay. Bring me the dead mule anyway."\n\n"What on earth are you going to do with a dead mule?"\n\n"Raffle him off."\n\n"You can't raffle off a dead mule!"\n\n"Watch me."\n\nA month later, the farmer ran into the city man at the market. "So? What happened with the mule raffle?"\n\nThe man shrugged.`,
+    punchline:`"Sold 500 tickets at two dollars each. Made a thousand dollars. Only one person complained, so I gave him his two dollars back."`},
+
+  { category:"Classic", is_hot:1, title:"The Polar Bear Question",
+    story:`A boy was doing a school project on polar bears and needed one more fact. He called the local zoo.\n\n"Hello, I have a question about polar bears. How many seconds does it take for a polar bear to run a mile?"\n\nThe zookeeper thought this was an unusual question but put him on hold to research it. He came back a minute later with an answer.\n\nThe boy scribbled it down. "Thank you so much."\n\n"May I ask what the project is for?"\n\n"It's a math problem," the boy said. "If a polar bear can run this many seconds per mile, and a hunter is two miles away from the bear, how long does the hunter have to run before—"`,
+    punchline:`The zookeeper interrupted him. "Son. The hunter is not going to make it." He paused. "Also — are you sure this is for school?"`},
+
+  { category:"Family", is_hot:1, title:"The Three Sons",
+    story:`Three sons left home and went their separate ways. Each became wealthy. For their mother's 70th birthday, they agreed to each send something special.\n\nThe first son, a doctor, built her a magnificent house. He called her. "Mom, did you get the house?" "Yes, but it's too big, and I only use two rooms."\n\nThe second son, a car dealer, sent her a Rolls-Royce with a driver. "Mom, did you get the car?" "Yes, but I can't drive, and the chauffeur is very strange."\n\nThe third son remembered that their mother had once loved a particular Bible teacher so much she memorized everything he said. He found the world's most exceptional parrot, who could recite entire books of scripture from memory. It had cost ten thousand dollars to train. He sent it with a note: This parrot knows every Bible verse you love.\n\nHe called the next week. "Mom, did you get the bird?" "Oh yes."`,
+    punchline:`"Honey, that chicken was DELICIOUS."`},
+
+  { category:"Classic", is_hot:0, title:"The Redneck Millionaire",
+    story:`A man who had grown up dirt poor in rural Tennessee won 100 million dollars in the lottery.\n\nA reporter came out to interview him. "What are you going to do with the money?"\n\nThe man scratched his head. "Well, I reckon I'll just keep farming till it's all gone."`},
+
+  { category:"Classic", is_hot:0, title:"The Polar Bear Exam",
+    story:`A professor gave his class the following exam question:\n\n"Using your knowledge of physics, biology, and thermodynamics: estimate the number of piano tuners in Chicago."\n\nOne student wrote four pages of dense calculations. Another drew diagrams. A third filled three sheets with formulas.\n\nOne student turned in his paper after thirty seconds. It read: "Not enough information to calculate precisely. Rough estimate: 200 to 400. Confidence interval: probably correct."\n\nHe got the highest grade in the class.\n\nAfterward, another student demanded to know how he could estimate so quickly. "You barely thought about it."\n\nThe first student looked at him.`,
+    punchline:`"He said estimate. I estimated. You tried to solve a problem that only needs a ballpark as if it were a proof. That's the actual mistake."`},
+
+  { category:"Bar", is_hot:0, title:"The Neutron at the Bar",
+    story:`A neutron walks into a bar and orders a beer. The bartender pours it and sets it down.\n\n"How much?" asks the neutron.\n\nThe bartender looks him up and down.`,
+    punchline:`"For you? No charge."`},
+
+  { category:"Bar", is_hot:0, title:"Two Peanuts in a Bar",
+    story:`Two peanuts walk into a bar.\n\nThe bartender looks up.\n\nOne of them orders a drink.\n\nThe other looks around nervously.\n\nThe bartender sets the drinks down and goes back to wiping glasses.`,
+    punchline:`One of the peanuts was a-salted.`},
+
+  { category:"Bar", is_hot:0, title:"The Skeleton at the Bar",
+    story:`A skeleton walks into a bar and sits down at the counter.\n\nThe bartender comes over.\n\n"What'll it be?"\n\nThe skeleton thinks for a moment.`,
+    punchline:`"I'll have a beer," he says. "And a mop."`},
+
+  { category:"Bar", is_hot:1, title:"Two Men Walk Into a Bar",
+    story:`Two men walk into a bar. The first man walks straight in without issue. The second man walks straight into the bar as well.\n\nYou'd think at least one of them would have ducked.\n\nThe bartender watches the whole thing, sets down his glass, and looks at both of them on the floor.\n\n"Are you two okay?"`,
+    punchline:`One man raises his hand weakly. "I'm fine. I saw it coming from a mile away." The bartender pointed at him. "You should've mentioned that BEFORE he followed you in."`},
+
+  { category:"Classic", is_hot:0, title:"The Drunk Man and the Priest",
+    story:`A priest is walking down the road when he spots a man sitting on the curb, clearly very drunk, staring at a key in his hand and trying to fit it into what he thinks is a car door. It is a lamppost.\n\n"My son," the priest says gently. "Can I help?"\n\n"Yesh... thank you, Father. Someone has STOLEN my car."\n\nThe priest looks around and says gently, "Your car may be around the corner. But perhaps you've had a bit too much tonight. Let me drive you home."\n\nHe drives the man home and helps him to his door.\n\nAs the man fumbles for his house keys, he looks at the priest.\n\n"Father... have I been a terrible sinner?"\n\nThe priest smiles kindly. "We all have our moments, my son. You just need—"\n\n"Because," the man interrupts, squinting at the priest's collar,`,
+    punchline:`"how did you get into my car?"`},
+
+  { category:"Classic", is_hot:0, title:"The Two Monks",
+    story:`A young monk and an old monk were walking across a field when they came to a river. A beautiful young woman stood at the bank, unable to cross.\n\nThe old monk picked her up without hesitation, carried her across, set her down on the other side, and walked on.\n\nThe young monk said nothing. But as they walked, he grew more and more troubled. An hour passed. Two hours. Finally he burst out:\n\n"How could you do that? We have taken vows! We are not supposed to touch women! You carried her in your arms! What were you thinking?!"\n\nThe old monk turned and looked at him calmly.`,
+    punchline:`"I set her down two hours ago," he said. "You are still carrying her."`},
+
+  { category:"Classic", is_hot:1, title:"The Speeding Ticket",
+    story:`A police officer pulled over a car doing ninety. He walked up to the window.\n\n"License and registration."\n\nThe driver handed them over. "Look, officer, I know what you're going to say, but I was just keeping up with traffic."\n\nThe officer looked around the empty highway. "Sir, you are the only car on this road."\n\n"I know! That's how far behind I am."\n\nThe officer stopped writing. He looked at the man. He looked at the ticket. He looked at the man again.`,
+    punchline:`He finished writing the ticket. "I cannot argue with that logic," he said. "But I still can't let it go."`},
+
+  { category:"Classic", is_hot:1, title:"The Fishing Hole",
+    story:`A game warden spotted a man ice fishing in a frozen lake. He walked over.\n\n"Son, I'm sorry to tell you — this lake is a protected wildlife reserve. No fishing permitted."\n\n"I'm not fishing," the man said. "I'm just cutting holes in the ice. The fish jump out on their own."\n\nThe warden stared at the pile of freshly caught fish next to the man's bucket.\n\n"Sir."\n\n"These were already here when I arrived."\n\nThe warden looked at the fish, still flopping. He looked at the man. He looked at the fishing rod.`,
+    punchline:`"Son, if you can explain what that rod is for, I'll let you go." The man thought for a moment. "I carry it for self-defense," he said. "In case bears attack." A very long pause. "Get out of here," the warden finally said.`},
+
+  { category:"Classic", is_hot:0, title:"The Retirement Gift",
+    story:`After thirty-five years at the same company, a man retired. At his farewell party, his colleagues gave him a gift-wrapped box.\n\nHe opened it. Inside was a watch.\n\nAn ordinary watch.\n\nHe'd been expecting something more memorable. He'd given thirty-five years to that company. His hair had gone gray there. Two of his marriages had happened while he worked there. He'd missed a few vacations and one of his children's graduations.\n\nHe held up the watch and smiled graciously.\n\n"Thank you so much," he said. "I'll treasure this."\n\nHis boss shook his hand warmly. "We just wanted to make sure you have something to remind you of us."\n\nThe man nodded slowly.`,
+    punchline:`"I'll set an alarm for 9 AM," he said, "so I can think of you all sitting in the Monday morning meeting." He put the watch in his pocket and walked out for the last time.`},
+
+  { category:"Classic", is_hot:1, title:"The Kidnapper's Mistake",
+    story:`A kidnapper grabbed a child off the street and called the parents demanding ransom.\n\n"We want two hundred thousand dollars," the kidnapper said. "If you call the police, the kid gets hurt. We'll call with instructions tomorrow."\n\nThen there was silence on the line for ten seconds.\n\nThen, in the background, a child's voice: extremely loud, constant, asking the same question over and over in an increasingly shrill pitch. Then singing something with no melody. Then a sound like someone banging a pot. Then crying for no discernible reason. Then asking for a snack. Then asking why.\n\nThen asking why again. Then why again.\n\nThe kidnapper came back on the line.`,
+    punchline:`"You know what? Come get your kid. We'll pay YOU the two hundred thousand."`},
+
+  { category:"Classic", is_hot:0, title:"The Geography Teacher",
+    story:`A substitute teacher at a school had a strict rule about bathroom breaks. If a student needed to go, they first had to point to their location on the map.\n\nMidway through class, a boy in the back raised his hand urgently.\n\n"Please, Miss — bathroom."\n\n"Point to where the bathroom is on this map."\n\nThe student studied the world map on the wall. His leg bounced. He couldn't find it. He sat down.\n\nFive minutes later his hand was up again, more urgently. The teacher repeated the rule. The boy looked at the map again, bouncing. Couldn't find it. Sat down again.\n\nAnother five minutes. The boy stood up, made a break for the door, then stopped and pointed at a wet patch forming on the classroom floor.`,
+    punchline:`"Right HERE, Miss. In fact — Atlantic Ocean."`},
+
+  { category:"Classic", is_hot:1, title:"The Last Lecture",
+    story:`A philosophy professor stood before his class on the final exam day. He set a large empty jar on the desk and without a word began filling it with golf balls. He asked the class if the jar was full.\n\n"Yes," they agreed.\n\nHe picked up a bag of small pebbles and poured them in. They filled the gaps between the golf balls. Full?\n\n"Yes." He poured in a bag of sand. It filled the gaps between the pebbles. The class nodded: full.\n\nThen he picked up two cans of beer and poured them in. The liquid filled everything remaining.\n\n"This jar," he said, "represents your life. The golf balls are what matters: family, health, love, passion. The pebbles are your job and your house. The sand is everything else."\n\nA student raised her hand. "What about the beer?"`,
+    punchline:`"No matter how full your life seems," the professor said, "there's always room for a couple of beers with a friend."`},
+
+  { category:"Classic", is_hot:0, title:"The Two Rope Acrobat",
+    story:`A circus acrobat needed an emergency surgery. As he was being prepped for the operation, he grabbed the surgeon's arm.\n\n"Doctor. I want you to know — I am a professional. I do not panic. But I need to understand the worst case. What's the absolute worst that can happen here?"\n\nThe surgeon sat down and was honest with him. "In the worst case, we could nick the spinal cord. If that happened, you would lose all feeling below the waist. You would never walk again, never perform again."\n\nThe acrobat was quiet for a long moment. Then he nodded.\n\n"Okay. I appreciate your honesty. And I want you to know, Doctor — I trust you completely. Let's do this."\n\nThe surgery went perfectly. As the acrobat came out of anesthesia, the surgeon leaned over him.`,
+    punchline:`"Everything went beautifully. How do you feel?" The acrobat wiggled his fingers. "Good." He wiggled his toes. "Great, actually." He paused. "Hey — when you said worst case, could it really happen?" "Technically," said the surgeon. "But in thirty years, I've never seen it." The acrobat nodded slowly. "Good talk," he said, and fell back asleep.`},
+
+  { category:"Classic", is_hot:1, title:"The Drunk and the Hedge",
+    story:`Very late at night, a police officer found a man on his hands and knees under a streetlight, clearly very drunk, carefully searching the pavement.\n\n"Sir, what are you doing?"\n\n"Looking for my keys."\n\nThe officer crouched down and helped search for a few minutes. Nothing. He stood up.\n\n"Are you sure you dropped them here?"\n\nThe man pointed vaguely across the dark street. "Actually I dropped them over there in that bush."\n\nThe officer stared at him. "Then why are you looking over HERE?"`,
+    punchline:`"Because," the man said patiently, "the light is so much better over here."`},
+
+  { category:"Classic", is_hot:0, title:"The Scholarship Exam",
+    story:`A scholarship committee at a prestigious university was testing candidates with a simple but tricky question.\n\nThe question was: "Is the following statement true or false? The sentence below is true. The sentence above is false."\n\nMost candidates spent an hour going in logical circles.\n\nOne candidate walked in, read the question, wrote a single word on the paper, and walked out in under two minutes.\n\nHe won the scholarship.\n\nThe examiners showed his answer to the other candidates.`,
+    punchline:`He had written: "YES." He never explained why.`},
+
+  { category:"Classic", is_hot:0, title:"The Perfect Landing",
+    story:`A pilot came over the intercom after an unusually turbulent flight.\n\n"Ladies and gentlemen, that was indeed some significant turbulence, and I want to apologize for the rough ride. The good news is we have made it safely to our destination and I'll be turning off the seatbelt sign shortly. We hope to see you again on—"\n\nHe forgot the intercom was still on. The entire cabin heard him say to the co-pilot:\n\n"Man, I am going to need a coffee and a—"\n\nThe flight attendant ran toward the cockpit.\n\nPassengers grabbed their armrests.\n\nA woman in row seven shouted, "He said he needs a coffee! He needs to finish whatever he was saying!"\n\nThe pilot clicked the intercom back on.`,
+    punchline:`"Ladies and gentlemen, the flight attendant is bringing me a coffee. I was going to say I need a coffee and a shower, in that order. We have arrived. Thank you for flying with us."`},
+
+  { category:"Classic", is_hot:1, title:"The Logic Professor",
+    story:`A logic professor was walking home late one night through a dark alley when two muggers jumped out.\n\n"Give us your wallet and your watch," they demanded.\n\nThe professor held up his hand calmly. "Gentlemen, before you proceed, I want to point out something. You have knives, that's true. However, there are two of you and only two of me. And it's dark here. So statistically, one of you will not get to me before I grab one of you."\n\nThe muggers hesitated, looking at each other.\n\n"Now, which one of you," the professor continued, "is willing to bet their own safety on the assumption that your friend reacts faster than I do?"`,
+    punchline:`They ran. He went home, made tea, and published a paper about it called: "Applied Game Theory in Low-Information Decision Environments." It got fourteen citations.`},
+
+  { category:"Classic", is_hot:0, title:"The Lawyer and the Farmers",
+    story:`A city lawyer drove out to a rural area to buy a piece of land from an old farmer. After the deal was done and they were walking the property line, a prized pig escaped from a pen and ran across the road, where it was hit by a passing car.\n\nThe pig's owner — the farmer — was distraught. The lawyer saw an opportunity.\n\n"You know, I handle personal injury and wrongful death cases all the time. I could get you a lot of money for that pig. Let me handle it."\n\nThe farmer shrugged. "Sure."\n\nThe lawyer flagged down the driver, identified himself, explained the pig was a prized breeding sow, described the emotional impact, the financial loss, the suffering — and negotiated five hundred dollars on the spot.\n\nHe walked back to the farmer very pleased.\n\n"I got you five hundred dollars for that pig."`,
+    punchline:`The farmer looked at him. "She wasn't mine," he said. "I was just watching her for the neighbor." A pause. "I should probably go tell him."  Another pause. "You any good at property disputes?"  The lawyer put his checkbook away.`},
+
+  { category:"Classic", is_hot:0, title:"The Broken Window",
+    story:`A young boy threw a baseball through his neighbor's window. The neighbor came storming out.\n\n"Do you know that window cost three hundred dollars?"\n\nThe boy thought for a moment. "My dad will pay for it."\n\nThe neighbor marched over to the boy's father and explained what happened. The father sighed and said yes, he would pay.\n\n"While you're here," the neighbor said, "I want to tell you your son is a good kid. He came and told me right away. He didn't run. He stood there and said, 'Sir, I'll have my dad fix it.' That's character."\n\nThe father brought the boy inside. He was proud, but he had to follow through.\n\n"Son, I'm going to have to punish you."\n\nThe boy nodded. "I know."\n\n"But I also want you to know — I'm proud of how you handled it."\n\nThe boy looked up.`,
+    punchline:`"Thanks, Dad. By the way, it was your baseball."`},
+
+  { category:"Marriage", is_hot:0, title:"The Perfect Husband",
+    story:`A woman was talking to her friend over coffee.\n\n"I don't know what I'd do without Michael. He cooks, he cleans, he does the laundry, he's handy around the house, he never raises his voice, he listens to everything I say, and after fifteen years he still brings me flowers once a week."\n\nHer friend stared. "That sounds perfect. Where did you find him?"\n\n"I didn't find him," the woman said. "I trained him."\n\n"Trained him? How?"\n\n"The first week, I made a list of everything I needed. I explained each one clearly. If he did it, I was warm and affectionate. If he forgot, I said nothing but went to bed early."\n\n"And that worked?"\n\n"Within a month he was doing all of it without being asked. He calls it 'reading the room.' I call it results."`,
+    punchline:`Her friend thought about this. "Could I borrow the list?" The woman reached into her purse and pulled out a laminated card. "I had copies made."`},
+
+  { category:"Marriage", is_hot:1, title:"The Three Wishes",
+    story:`A woman found a lamp on the beach. She rubbed it. A genie appeared and offered her three wishes.\n\n"I wish my husband was more attentive," she said.\n\nPoof. Her phone lit up — her husband had sent seventeen texts since breakfast.\n\n"I wish he were more successful."\n\nPoof. She checked her email. His promotion had come through. She felt a rush of pride.\n\n"And I wish he had a perfect physique."\n\nPoof. She drove home eagerly. She opened the door.\n\nThere stood her husband — perfectly attentive, brilliantly successful, and absolutely gorgeous.\n\nHe looked at her.\n\nShe looked at him.\n\nHe opened his mouth.`,
+    punchline:`"Did you fill in that form for the car registration? I texted you seventeen times. We talked about this. Also your mother called. I made notes." She looked at the genie's lamp. "Any chance I can trade one back?"`},
+
+  { category:"Classic", is_hot:0, title:"The Two Drunks",
+    story:`Two men stumble out of a bar at 2 AM and decide to take a shortcut through the cemetery. In the dark, one of them falls into a freshly dug grave.\n\nHe tries to climb out but the walls are too steep and he's too drunk. He shouts for his friend, but his friend has wandered off.\n\nHe tries and tries. After about fifteen minutes, he gives up and decides to wait till morning, curling up at the bottom.\n\nAn hour later, a second drunk man stumbles into the same cemetery and falls into the same grave.\n\nHE tries to climb out. Can't. Struggles repeatedly.\n\nThe first drunk man, who had been sleeping in the corner, watched this for a few minutes. Then he reached out in the dark and tapped the second man's ankle.`,
+    punchline:`"You'll never get out," he said helpfully.\n\nThe second man got out in about four seconds.`},
+
+  { category:"Classic", is_hot:1, title:"The Student's Answer",
+    story:`A physics professor gave his class an exam with one question:\n\n"If I dropped a feather and a lead ball from the same height simultaneously in a vacuum, which would hit the ground first?"\n\nMost students wrote about Galileo and gravitational constants.\n\nOne student wrote:\n\n"They would hit at the same time, as without air resistance there is no difference in rate of fall regardless of mass — this was demonstrated by Galileo at the Tower of Pisa and confirmed repeatedly since."\n\nThen he added:\n\n"However, I would like to note for the record that you are holding office hours in a room with a poster of Einstein, a coffee mug that says 'I would explain but your brain would explode,' and a small cactus named Gary. If you are willing to drop things from heights, I am willing to watch."\n\nThe professor handed the exam back with a note at the bottom.`,
+    punchline:`"Full marks. Gary says hi."`},
+
+  { category:"Classic", is_hot:0, title:"The Compass",
+    story:`A man went to buy a compass at a hardware store. He found one, picked it up, looked at it from all angles, and brought it to the counter.\n\n"Does this compass actually work?" he asked the clerk.\n\n"Works great. Very accurate."\n\n"Because I went on a hike last week with my old compass and got completely lost. Took us four hours to find our way back. The compass said we were heading northeast but we ended up circling the same hill three times."\n\nThe clerk examined the man's old compass. He turned it slowly in several directions.\n\n"I see the problem," the clerk said.`,
+    punchline:`"This one is a sundial."`},
+
+  { category:"Classic", is_hot:0, title:"The Lawyer's Will",
+    story:`A millionaire decided to leave his entire estate to whichever of his three sons had been the most financially prudent.\n\nHe gave each son a one-hundred-dollar bill. "In one week, I want to see who can fill this room completely — using only what this money buys."\n\nA week later:\n\nThe first son bought hay. It covered about a quarter of the floor. Not even close.\n\nThe second son bought feather pillows. They filled half the room. Better, but not complete.\n\nThe third son came in last. He held up two items: a small candle and a matchbook. Total cost: seventy-five cents. He struck the match, lit the candle.`,
+    punchline:`Light filled every corner of the room. He pocketed the change. He got the inheritance.`},
+
+  { category:"Classic", is_hot:1, title:"The Tattoo",
+    story:`A man went to a tattoo parlor and said, "I want 'YES' tattooed on one thigh and 'NO' tattooed on the other."\n\nThe tattoo artist looked at him. "Any particular reason?"\n\n"I'm going to law school," the man said. "I want to cover all my bases."\n\nThe artist thought this was strange but did the job.\n\nFive years later, the same man came back. He was now a politician.\n\n"I need an update. I want you to put 'MAYBE' on—"\n\n"Sir, there's really no room."\n\nThe politician thought for a moment.`,
+    punchline:`"Then put it somewhere ambiguous," he said.`},
+
+  { category:"Classic", is_hot:0, title:"The Mechanic and the Surgeon",
+    story:`A heart surgeon was getting his car fixed. When he came to pick it up, the mechanic met him in the parking lot.\n\n"Doc, I gotta ask you something. You and me basically do the same thing, right? We both open things up, we both look inside at complicated parts, we fix what's broken, and we close it back up. How come you get paid thirty times more than me?"\n\nThe surgeon thought for a moment and nodded. "Fair point. But try this — do it with the engine running."\n\nThe mechanic opened his mouth. Closed it.`,
+    punchline:`He handed over the keys without another word.`},
+
+  { category:"Family", is_hot:0, title:"Grandma's Will",
+    story:`When their grandmother died, the family gathered for the reading of the will.\n\nThe attorney cleared his throat. "To my daughter Carol, I leave the beach house, the furniture, and two hundred thousand dollars."\n\nCarol dabbed her eyes.\n\n"To my son Robert, I leave the investment portfolio, the painting collection, and two hundred thousand dollars."\n\nRobert nodded gravely.\n\n"To my grandchildren, I leave twenty thousand dollars each, to be held in trust until age twenty-five."\n\nSmall gasps.\n\n"And to my nephew Gerald, whom I always promised to remember in my will—"\n\nGerald leaned forward in his chair.\n\n"—Hello, Gerald."`,
+    punchline:`The attorney looked up. "That is the full text of the will."`},
+
+  { category:"Classic", is_hot:1, title:"The Glass Is Half Something",
+    story:`At a dinner party, the host decided to find out what kind of people his guests were by asking each one about a glass filled to the middle.\n\nThe optimist said, "It's half full."\n\nThe pessimist said, "It's half empty."\n\nThe project manager said, "This glass is twice as large as it needs to be."\n\nThe accountant asked who paid for the water.\n\nThe engineer said the glass had a fifty percent safety margin.\n\nThe philosopher said it depended on whether the glass was in the process of being filled or emptied.\n\nThe statistician said he needed more data points.\n\nFinally the host turned to the last guest, a retired bartender.`,
+    punchline:`"You going to drink that?" he said.`},
+
+  { category:"Classic", is_hot:1, title:"The Last Test",
+    story:`On the last day of finals, a professor announced that there would be a pop quiz. The class groaned.\n\n"One question only," he said. "It counts for half your grade."\n\nSilence. He walked to the board and wrote:\n\nWHAT IS COURAGE?\n\nStudents began writing furiously — definitions, examples, historical figures, philosophical frameworks. After thirty minutes, papers were coming in, dense with text.\n\nOne student walked up after just two minutes and handed in his paper.\n\nThe professor looked at it. It said:`,
+    punchline:`THIS IS.\n\nThe student got an A. The professor kept the paper for the rest of his career.`},
+
+  { category:"Classic", is_hot:0, title:"The Night Safari",
+    story:`A man signed up for a guided night safari in a wildlife reserve in Africa. The guide drove him deep into the bush in an open jeep.\n\nAfter an hour they spotted a pride of lions. The guide cut the engine and they watched in silence as the lions fed. Magnificent.\n\nThen the man's phone rang. Loudly. All six lions looked up.\n\nThe guide hissed at him. The man fumbled with the phone. It kept ringing.\n\nThe lions began to approach.\n\nThe guide, completely still, said in a barely-audible whisper: "Whatever you do — do not run. They are faster than you. If you run, they will chase."\n\nThe man nodded, hands trembling, the lions now twenty feet away.\n\n"What do I do?" he breathed.\n\nThe guide stared straight ahead.`,
+    punchline:`"Answer the phone. Maybe it's for them."`},
+
+  { category:"Classic", is_hot:0, title:"The Lottery Winner",
+    story:`A man won three million dollars in the lottery. His friends gathered at his house to celebrate.\n\n"What are you going to do with it all?" they asked.\n\nHe thought about it. "Well, first I'm going to pay off all my debts."\n\nThey nodded. Sensible.\n\n"And the rest?"\n\nHe shrugged.`,
+    punchline:`"I guess they'll just have to wait."`},
+
+  { category:"Classic", is_hot:1, title:"The Job Interview",
+    story:`A man arrived for a job interview at a large company. He was shown into the office where three executives sat across a wide table.\n\n"We'll start with a simple question," the first one said. "What's your greatest weakness?"\n\n"Honesty," the man said without hesitation.\n\nThe executive raised an eyebrow. "That's unusual. Most people don't think of honesty as a weakness."\n\nThe man looked at him evenly.`,
+    punchline:`"I really don't care what you think."`},
+
+  { category:"Classic", is_hot:0, title:"Two Economists Walking",
+    story:`Two economists are walking down the street when one of them spots a twenty-dollar bill lying on the sidewalk.\n\nHe bends down to pick it up.\n\nHis colleague grabs his arm. "Don't bother."\n\n"Why not?"\n\n"If that were a real twenty-dollar bill," the colleague says, "someone would have already picked it up. The existence of an unpicked-up bill is itself evidence that it cannot be a bill worth picking up."\n\nThe first economist stands there for a moment.`,
+    punchline:`Then he picks up the twenty dollars, buys lunch, and spends the afternoon revising his assumptions about his colleague.`},
+
+  { category:"Classic", is_hot:0, title:"The Hotel Problem",
+    story:`Three men check into a hotel. The room costs thirty dollars, so each pays ten.\n\nLater the manager realizes the room was only twenty-five dollars. He sends a bellhop up with five singles to return.\n\nThe bellhop can't divide five equally by three, so he pockets two dollars and gives each man one dollar back.\n\nNow each man has paid nine dollars. Three times nine is twenty-seven, plus the two dollars the bellhop kept, equals twenty-nine.\n\nThe hotel got thirty dollars. Where did the other dollar go?\n\nThis became the subject of a forty-five-minute argument at the hotel bar that night. By the time they finished, they had consumed eighteen dollars in drinks trying to explain it to each other.\n\nThe bartender listened to the whole thing. At the end, he leaned forward.`,
+    punchline:`"The question is based on a logical error — you're adding instead of subtracting. The twenty-seven dollars includes the two dollars the bellhop kept." He paused. "Also, you each owe me six dollars."`},
+
+  { category:"Classic", is_hot:1, title:"The Surgeon's Mistake",
+    story:`A doctor called his patient with the results of some tests.\n\n"I have bad news and worse news."\n\n"...Give me the bad news first."\n\n"The lab results show you have twenty-four hours to live."\n\nA terrible silence.\n\n"And the WORSE news?"\n\nThe doctor sighed.`,
+    punchline:`"I've been trying to reach you since yesterday."`},
+
+  { category:"Classic", is_hot:0, title:"The Nurse's Response",
+    story:`A very anxious patient was waiting in a hospital bed before surgery. A nurse came in to check on him.\n\n"Are you nervous?"\n\n"Terrified," he admitted. "My last surgery went badly. The anesthesia wore off in the middle of it and I could feel everything. It was awful."\n\nThe nurse patted his hand sympathetically. "We've come a long way since then."\n\n"I should warn you," he added, "I also have a panic disorder. Sometimes I faint. And I have a bad reaction to anesthesia — I had a terrible nightmare the last time."\n\n"We'll keep a close eye on you," she said.\n\nHe looked up at her, face pale. "One more thing — I'm also terrified of needles."\n\nThe nurse wrote several notes on his chart and walked to the door.`,
+    punchline:`She turned back. "You're going to do great. You've clearly done the hard part — you got here." She paused. "Also, I'm going to need you to look at the ceiling for the next ten minutes while I completely ignore what you just said about needles."`},
+
+  { category:"Classic", is_hot:1, title:"The Test of Courage",
+    story:`A drill sergeant stood before his new recruits on the first morning of boot camp.\n\n"I want to give you all a quick test of courage. Very simple. The soldier with the most courage in this unit will step forward — right now — in front of everyone."\n\nSilence. Nobody moved.\n\nThe sergeant waited a full thirty seconds.\n\nThen one man, right in the middle of the formation, took one very slow, deliberate step forward.\n\nThe sergeant walked over to him, stood six inches from his face, and stared into his eyes.\n\n"Well, well, well. Here is a man with actual courage. The rest of you should be ashamed."\n\nHe turned to the formation. "This man is what a soldier looks like."\n\nHe turned back to the man.`,
+    punchline:`"Now that you've volunteered, let me explain what you'll be doing for the next four weeks while everyone else takes vacation."`},
+
+  { category:"Classic", is_hot:0, title:"The Old Man and the Storm",
+    story:`During a severe winter storm, an elderly man's power went out. His neighbor came to check on him and found him sitting calmly in his dark house, bundled in blankets, reading by candlelight.\n\n"You should come stay with us tonight," the neighbor said. "It's supposed to get to minus fifteen."\n\n"I'll be all right," the old man said.\n\n"You're ninety-two years old, your power is out, your heat is off — please, just for tonight."\n\n"I've been through worse. I survived the Depression, World War Two, three recessions, and sixty years of marriage. I'll survive a cold night."\n\nThe neighbor stood in the doorway.\n\n"At least let me get you a hot—"\n\n"Son," the old man said, looking up over his reading glasses,`,
+    punchline:`"I know exactly where everything is in this house in the dark. If you bring someone else in here, I'll be completely lost."`},
+
+  { category:"Classic", is_hot:0, title:"The Duck Hunter",
+    story:`A man who had hunted his whole life retired and decided to get a hunting dog. He went to the most reputable breeder in the state.\n\n"I want your best dog," he said. "Cost is no object."\n\nThe breeder gave him an extraordinary Labrador — champion bloodlines, perfect instincts, impeccably trained. The man paid four thousand dollars.\n\nHe took the dog out for opening day of duck season. The first duck fell. The dog walked out onto the surface of the lake — literally walked on the water — retrieved the duck, and trotted back.\n\nThe man stared. He said nothing.\n\nAnother duck fell. The dog walked out again, retrieved it, returned.\n\nThis happened six more times. At no point did the dog get wet past its paws.\n\nThe man packed up and drove home, brow furrowed.\n\nHis wife asked how the dog did.`,
+    punchline:`"Terrible," he said. "He can't swim."`},
+
+  { category:"Classic", is_hot:0, title:"The Language of Business",
+    story:`A large corporation brought in a consultant to identify inefficiencies. After two weeks of observation, he presented his findings to senior management.\n\n"I've identified one significant issue," he said. "Your organization has thirty-two layers of management between your frontline workers and your CEO."\n\nNods around the table.\n\n"The average decision that should take four hours actually takes eleven weeks because every memo travels up and down through every layer."\n\nMore nods. "Yes, that's known."\n\n"I'd recommend eliminating twenty of those layers and distributing authority to the people closest to the work."\n\nA very long silence.\n\nThe CEO cleared his throat.`,
+    punchline:`"Could you put that in a report and have it sent to the approval committee?" A pause. "It should come back to us in about eleven weeks."`},
+
+  { category:"Classic", is_hot:1, title:"The Expert's Advice",
+    story:`A man hired a pest control expert to deal with a mouse problem in his house.\n\nThe expert toured the whole house and came back to the kitchen.\n\n"Here's the problem. Your house is immaculate, there's no food sitting out, there are no entry points I can see. By all accounts, you shouldn't have mice."\n\n"And yet we have them."\n\n"And yet." The expert made some notes. "I'm going to tell you something, and I want you to trust me on this, even though it sounds counterintuitive."\n\n"All right."\n\n"Stop trying to catch them. The traps, the poison — stop all of it. For sixty days, do nothing. Let the mice establish a routine. Find where they eat, where they travel, where they feel safe."\n\nThe homeowner looked skeptical. "And then?"\n\nThe expert closed his notebook.`,
+    punchline:`"Then call an exterminator. I'm a pest observation specialist. That's completely different."`},
+
+  { category:"Classic", is_hot:1, title:"The Optimist and the Pessimist",
+    story:`Two boys — one a pure pessimist, one a boundless optimist — were given a birthday experiment by a psychologist father.\n\nThe pessimist was put in a room filled from floor to ceiling with every toy imaginable. Video games, bikes, gadgets, remote-control cars. The works.\n\nHe stood in the middle of it all and immediately started to cry. "These will break. The batteries will die. Someone will steal them. Everything ends."\n\nThe psychologist shook his head and went to the second room, which he had filled floor to ceiling with horse manure.\n\nHe opened the door and found his optimist son digging through it with both hands, throwing it over his shoulder, completely ecstatic, humming to himself.`,
+    punchline:`"What on earth are you doing?!" The boy looked up with shining eyes. "With this much manure, there's GOT to be a pony in here somewhere!"`},
+
+  { category:"Classic", is_hot:0, title:"The Perfect Crime",
+    story:`A man went to confession and told the priest he had committed a terrible crime.\n\n"I need to hear the full details before I can offer absolution," the priest said from behind the screen.\n\n"Well, Father, I was in the park last night and I saw a man trying to break into a car. I chased him off. When I looked in the car, I found three large bags of cash — probably stolen. I didn't report it. I took it home."\n\n"And how much was in the bags?"\n\n"I don't know exactly. I haven't counted it yet."\n\n"My son, what you did was wrong. That money needs to be returned."\n\n"Return it to who, Father? It was clearly stolen."\n\nA very long pause.`,
+    punchline:`"Return it to me," said the priest. "I'll see that it gets to the right people." Another pause. "Let's talk about something else."`},
+
+  { category:"Classic", is_hot:0, title:"The Night Shift",
     story:`An elderly man and his wife are on a road trip when their car breaks down in the middle of nowhere. They wait an hour but no other cars come.\n\nFinally the man says, "I'll go for help." He walks three miles to a gas station and calls a tow truck.\n\nBy the time he gets back, his wife is hysterical. "Where have you been?! I thought something terrible happened to you!"\n\n"I'm fine. I walked to get help."\n\n"You WALKED? In this heat? For THREE MILES? At your age?" She grabs his arm. "Promise me — promise me right now — that if anything ever happens to me, you will not do something like that."\n\nHe promises. Twenty years later, she passes away in her sleep.\n\nHe calls his son. His son asks, "Dad, how are you holding up?"\n\nThe old man says,`,
     punchline:`"Well, your mother made me promise not to do anything stupid — so I'm just sitting here next to her waiting for someone to drive by."`}
 ];

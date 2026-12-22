@@ -114,7 +114,7 @@ const SOURCES = [
       const sort  = sorts[Math.floor(Math.random() * sorts.length)];
       const t     = times[Math.floor(Math.random() * times.length)];
       const res   = await fetch(
-        `https://www.reddit.com/r/jokes/${sort}.json?limit=25&t=${t}`,
+        `https://www.reddit.com/r/jokes/${sort}.json?limit=100&t=${t}`,
         { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
       );
       const data = await res.json();
@@ -125,10 +125,10 @@ const SOURCES = [
           p.selftext !== '[deleted]' &&
           p.selftext !== '[removed]' &&
           p.selftext.length > 20 &&
-          p.title.length > 15
+          p.title.length > 15 &&
+          p.score >= 500
         )
         .map(p => {
-          // Reddit jokes: title = setup, selftext = punchline
           const story     = p.title.trim();
           const punchline = p.selftext.trim().split('\n\n')[0].trim();
           if (!punchline || punchline.length < 8) return null;
@@ -141,6 +141,86 @@ const SOURCES = [
             punchline,
             is_hot:   p.score > 10000,
             is_nsfw:  p.over_18 ? true : false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/dadjokes',
+    async fetch() {
+      const sorts = ['top', 'hot'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/dadjokes/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext &&
+          p.selftext !== '[deleted]' &&
+          p.selftext !== '[removed]' &&
+          p.selftext.length > 10 &&
+          p.title.length > 10 &&
+          p.score >= 100
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `dadjokes_${p.id}`,
+            source:   'reddit.com/r/dadjokes',
+            category: 'Dad Jokes',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 5000,
+            is_nsfw:  false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/cleanjokes',
+    async fetch() {
+      const sorts = ['top', 'hot'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/cleanjokes/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext &&
+          p.selftext !== '[deleted]' &&
+          p.selftext !== '[removed]' &&
+          p.selftext.length > 10 &&
+          p.title.length > 10 &&
+          p.score >= 50
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `cleanjokes_${p.id}`,
+            source:   'reddit.com/r/cleanjokes',
+            category: 'Clean',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 2000,
+            is_nsfw:  false
           };
         })
         .filter(Boolean);

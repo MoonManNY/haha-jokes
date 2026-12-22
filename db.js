@@ -53,17 +53,13 @@ async function initDb() {
   // Archive Chuck Norris jokes — not story-format
   await pool.query(`UPDATE jokes SET is_archived = 1 WHERE source = 'chucknorris.io'`);
 
-  // Seed classic jokes once
-  const { rows: [{ n }] } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
-  if (parseInt(n) === 0) {
-    console.log('[DB] Seeding classic jokes…');
-    let seeded = 0;
-    for (const j of classics) {
-      const id = await insertJoke({ ...j, source: 'builtin' });
-      if (id) seeded++;
-    }
-    console.log(`[DB] Seeded ${seeded} classic jokes.`);
+  // Seed classics on every boot — dedup skips ones already in DB
+  let seeded = 0;
+  for (const j of classics) {
+    const id = await insertJoke({ ...j, source: 'builtin' });
+    if (id) seeded++;
   }
+  if (seeded > 0) console.log(`[DB] Added ${seeded} new classic jokes.`);
 }
 
 // ── Deduplication helpers ─────────────────────────────────────
@@ -183,6 +179,16 @@ async function rateJoke(sessionId, jokeId, rating) {
       `UPDATE jokes SET times_shown = times_shown+1 WHERE id=$1`,
       [jokeId]
     );
+  }
+
+  // Auto-archive: if 70%+ of votes are "not funny" with at least 5 votes
+  if (rating !== 'skip') {
+    await pool.query(`
+      UPDATE jokes SET is_archived = 1
+      WHERE id = $1
+        AND (not_count + funny_count + really_count) >= 5
+        AND not_count::float / GREATEST(not_count + funny_count + really_count, 1) >= 0.70
+    `, [jokeId]);
   }
 }
 
