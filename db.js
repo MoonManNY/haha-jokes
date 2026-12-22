@@ -240,13 +240,24 @@ async function getRatedJokes(sessionId) {
 
 // ── Top rated (community) ─────────────────────────────────────
 async function getTopJokes(limit) {
+  // Wilson score lower bound (z=1.96). Weights "really funny" as 2, "funny" as 1.
   const { rows } = await pool.query(`
-    SELECT *,
-      ROUND((really_count*2.0 + funny_count) /
-            GREATEST(not_count + funny_count + really_count, 1) * 100) AS score
-    FROM jokes
-    WHERE funny_count + really_count > 0 AND is_archived = 0
-    ORDER BY score DESC, (really_count + funny_count) DESC
+    SELECT j.*,
+      ROUND((j.really_count*2.0 + j.funny_count) /
+            GREATEST(j.not_count + j.funny_count + j.really_count, 1) * 100) AS score,
+      w.wilson
+    FROM jokes j
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN n.v < 3 THEN 0
+        ELSE (p.v + 1.9208/n.v - 1.96 * sqrt((p.v*(1-p.v) + 0.9604/n.v)/n.v))
+             / (1 + 3.8416/n.v)
+        END AS wilson
+      FROM (SELECT (j.really_count*2.0 + j.funny_count + j.not_count) AS v) n,
+           (SELECT (j.really_count*2.0 + j.funny_count) /
+                   GREATEST(j.really_count*2.0 + j.funny_count + j.not_count, 1) AS v) p
+    ) w
+    WHERE j.funny_count + j.really_count > 0 AND j.is_archived = 0
+    ORDER BY w.wilson DESC, (j.really_count + j.funny_count) DESC
     LIMIT $1
   `, [limit || 50]);
   return rows;
@@ -488,6 +499,11 @@ async function getSessionForEmail(email) {
   return rows[0]?.session_id || null;
 }
 
+async function getAllJokeIds() {
+  const { rows } = await pool.query('SELECT id FROM jokes WHERE is_archived = 0 ORDER BY id');
+  return rows.map(r => r.id);
+}
+
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
@@ -497,5 +513,6 @@ module.exports = {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, getSessionForEmail
+  subscribeEmail, getSubscribers, getSessionForEmail,
+  getAllJokeIds
 };

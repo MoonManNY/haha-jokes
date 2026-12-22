@@ -1,6 +1,7 @@
-const express = require('express');
-const path    = require('path');
+const express   = require('express');
+const path      = require('path');
 const { v4: uuid } = require('uuid');
+const rateLimit = require('express-rate-limit');
 const {
   initDb, insertJoke, getNextJoke, rateJoke,
   getRatedJokes, getTopJokes,
@@ -9,7 +10,8 @@ const {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, getSessionForEmail
+  subscribeEmail, getSubscribers, getSessionForEmail,
+  getAllJokeIds
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
 const { sendDigest } = require('./mailer');
@@ -17,7 +19,31 @@ const { sendDigest } = require('./mailer');
 const app  = express();
 const PORT = process.env.PORT || 3000;
 
+// ── Admin auth (HTTP Basic) ────────────────────────────────────
+function adminAuth(req, res, next) {
+  const pw = process.env.ADMIN_PASSWORD;
+  if (!pw) return next(); // no password set → open in dev
+  const auth = req.headers.authorization || '';
+  if (!auth.startsWith('Basic ')) {
+    res.set('WWW-Authenticate', 'Basic realm="HaHa Admin"');
+    return res.status(401).send('Admin access required');
+  }
+  const decoded = Buffer.from(auth.slice(6), 'base64').toString();
+  const pass = decoded.split(':').slice(1).join(':'); // support colons in password
+  if (pass !== pw) {
+    res.set('WWW-Authenticate', 'Basic realm="HaHa Admin"');
+    return res.status(401).send('Invalid password');
+  }
+  next();
+}
+
+// ── Rate limiters ─────────────────────────────────────────────
+const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many submissions — try again later' } });
+const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
+const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
+
 app.use(express.json());
+app.use('/admin.html', adminAuth);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ── Session middleware ─────────────────────────────────────────
@@ -98,7 +124,7 @@ app.get('/api/jokes/daily', async (_req, res) => {
 });
 
 // Submit a joke
-app.post('/api/jokes/submit', async (req, res) => {
+app.post('/api/jokes/submit', submitLimiter, async (req, res) => {
   try {
     const { story, punchline, category } = req.body;
     if (!story || story.trim().length < 20) return res.status(400).json({ error: 'Story must be at least 20 characters' });
@@ -123,6 +149,9 @@ app.get('/api/jokes/:id(\\d+)', async (req, res) => {
     res.json(joke);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+// ── Admin auth gate for all /api/admin/* ──────────────────────
+app.use('/api/admin', adminAuth);
 
 // Admin stats
 app.get('/api/admin/stats', async (_req, res) => {
@@ -182,7 +211,7 @@ app.get('/api/jokes/:id(\\d+)/related', async (req, res) => {
 });
 
 // Report a joke
-app.post('/api/jokes/:id(\\d+)/report', async (req, res) => {
+app.post('/api/jokes/:id(\\d+)/report', reportLimiter, async (req, res) => {
   try {
     await reportJoke(req.sid, Number(req.params.id), req.body.reason || '');
     res.json({ ok: true });
@@ -190,7 +219,7 @@ app.post('/api/jokes/:id(\\d+)/report', async (req, res) => {
 });
 
 // Email subscribe
-app.post('/api/subscribe', async (req, res) => {
+app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
   try {
     const email = (req.body.email || '').toLowerCase().trim();
     if (!email || !email.includes('@')) return res.status(400).json({ error: 'Invalid email' });
@@ -259,9 +288,11 @@ app.get('/share/:id(\\d+)', async (req, res) => {
 <meta property="og:url" content="${url}"/>
 <meta property="og:site_name" content="HaHa.com"/>
 <meta property="og:type" content="article"/>
-<meta name="twitter:card" content="summary"/>
+<meta property="og:image" content="${req.protocol}://${req.get('host')}/api/jokes/${joke.id}/og-image"/>
+<meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="${title}"/>
 <meta name="twitter:description" content="${desc}"/>
+<meta name="twitter:image" content="${req.protocol}://${req.get('host')}/api/jokes/${joke.id}/og-image"/>
 <meta name="theme-color" content="#ff3c6e"/>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -297,6 +328,74 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
 </body>
 </html>`);
   } catch (e) { res.redirect('/'); }
+});
+
+// OG image — SVG joke card (1200×630) for social previews
+app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
+  try {
+    const joke = await getJokeById(Number(req.params.id));
+    if (!joke) return res.status(404).end();
+
+    function esc(s) {
+      return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function wrap(text, maxCh) {
+      const words = text.split(' ');
+      const lines = [];
+      let line = '';
+      for (const w of words) {
+        if ((line+' '+w).trim().length > maxCh) { if (line) lines.push(line.trim()); line = w; }
+        else line = (line+' '+w).trim();
+        if (lines.length >= 5) { lines[4] += '…'; break; }
+      }
+      if (line && lines.length < 5) lines.push(line.trim());
+      return lines;
+    }
+
+    const storyLines = wrap(joke.story.split('\n\n')[0], 55);
+    const punchLines = wrap(joke.punchline, 55);
+    const storyY = 220;
+    const storySvg = storyLines.map((l,i) => `<text x="60" y="${storyY + i*34}" font-size="26" fill="#b8b8cc" font-family="system-ui,sans-serif">${esc(l)}</text>`).join('');
+    const punchStartY = storyY + storyLines.length * 34 + 24;
+    const punchSvg = punchLines.map((l,i) => `<text x="72" y="${punchStartY + i*34}" font-size="26" fill="#ffb347" font-weight="bold" font-style="italic" font-family="system-ui,sans-serif">${esc(l)}</text>`).join('');
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#08080f"/><stop offset="100%" stop-color="#12122a"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7b61ff"/><stop offset="50%" stop-color="#ff3c6e"/><stop offset="100%" stop-color="#ffb347"/></linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect x="60" y="60" width="1080" height="510" rx="20" fill="#15152a" opacity="0.9"/>
+  <rect x="60" y="60" width="1080" height="6" rx="3" fill="url(#bar)"/>
+  <text x="60" y="150" font-size="18" font-weight="bold" fill="#7b61ff" font-family="system-ui,sans-serif" letter-spacing="2" text-transform="uppercase">${esc((joke.category||'').toUpperCase())}</text>
+  ${storySvg}
+  <rect x="60" y="${punchStartY - 14}" width="4" height="${punchLines.length * 34 + 4}" fill="#ffb347" rx="2"/>
+  ${punchSvg}
+  <text x="1140" y="600" font-size="22" font-weight="bold" fill="#55557a" font-family="system-ui,sans-serif" text-anchor="end">HaHa.com</text>
+</svg>`;
+
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(svg);
+  } catch(e) { res.status(500).end(); }
+});
+
+// Sitemap
+app.get('/sitemap.xml', async (req, res) => {
+  try {
+    const ids  = await getAllJokeIds();
+    const host = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+    const locs = ids.map(id => `  <url><loc>${host}/share/${id}</loc><changefreq>monthly</changefreq></url>`).join('\n');
+    res.setHeader('Content-Type', 'application/xml');
+    res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${host}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n${locs}\n</urlset>`);
+  } catch(e) { res.status(500).end(); }
+});
+
+// Robots.txt
+app.get('/robots.txt', (req, res) => {
+  const host = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+  res.type('text/plain');
+  res.send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/admin/\nSitemap: ${host}/sitemap.xml\n`);
 });
 
 // Catch-all → SPA
