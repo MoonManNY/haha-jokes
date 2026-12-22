@@ -504,6 +504,19 @@ async function getAllJokeIds() {
   return rows.map(r => r.id);
 }
 
+async function purgeHatefulJokes() {
+  // Remove jokes containing racial slurs or clear hate-speech patterns
+  const patterns = [
+    'nigg[ae]r', 'k[i1]ke', 'sp[i1]c', 'ch[i1]nk', 'wetback',
+    'g[o0]{2}k', 'towelhead', 'sandnigg', 'tr[a4]nny'
+  ].join('|');
+  const { rowCount } = await pool.query(
+    `DELETE FROM jokes WHERE (story ~* $1 OR punchline ~* $1)`,
+    [patterns]
+  );
+  if (rowCount > 0) console.log(`[DB] Purged ${rowCount} hateful jokes`);
+}
+
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
@@ -514,5 +527,5 @@ module.exports = {
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   subscribeEmail, getSubscribers, getSessionForEmail,
-  getAllJokeIds
+  getAllJokeIds, purgeHatefulJokes
 };

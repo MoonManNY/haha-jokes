@@ -11,7 +11,7 @@ const {
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   subscribeEmail, getSubscribers, getSessionForEmail,
-  getAllJokeIds
+  getAllJokeIds, purgeHatefulJokes
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
 const { sendDigest } = require('./mailer');
@@ -405,6 +405,7 @@ app.get('*', (_req, res) => {
 
 // ── Boot ───────────────────────────────────────────────────────
 initDb()
+  .then(() => purgeHatefulJokes())
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes
     app.listen(PORT, () => {

@@ -5,6 +5,7 @@ let totalAdded = 0;
 
 // ── Sources ───────────────────────────────────────────────────
 const SOURCES = [
+  // ── API Sources ──────────────────────────────────────────
   {
     name: 'JokeAPI-Clean',
     async fetch() {
@@ -56,12 +57,50 @@ const SOURCES = [
     }
   },
   {
+    name: 'JokeAPI-Single',
+    async fetch() {
+      const cats = ['Programming','Misc','Pun','Spooky','Christmas','Dark'];
+      const cat  = cats[Math.floor(Math.random() * cats.length)];
+      const res  = await fetch(
+        `https://v2.jokeapi.dev/joke/${cat}?type=single&amount=10&lang=en`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      const data  = await res.json();
+      const jokes = data.jokes || (data.type ? [data] : []);
+      return jokes
+        .filter(j => j.joke && j.joke.length > 60)
+        .map(j => {
+          const sentences = j.joke.match(/[^.!?]+[.!?]+/g) || [];
+          if (sentences.length < 2) return null;
+          const punchline = sentences.pop().trim();
+          const story     = sentences.join(' ').trim();
+          if (punchline.length < 8 || story.length < 15) return null;
+          return {
+            external_id: `jokeapi_s_${j.id}`,
+            source:   'jokeapi.dev',
+            category: j.category || 'Misc',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   false,
+            is_nsfw:  !!(j.flags && (j.flags.nsfw || j.flags.explicit))
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
     name: 'OfficialJokeAPI',
     async fetch() {
-      const res  = await fetch('https://official-joke-api.appspot.com/jokes/ten',
-        { signal: AbortSignal.timeout(8000) });
+      const types = ['general','knock-knock','programming','dad'];
+      const type  = types[Math.floor(Math.random() * types.length)];
+      const res   = await fetch(
+        `https://official-joke-api.appspot.com/jokes/${type}/ten`,
+        { signal: AbortSignal.timeout(8000) }
+      ).catch(() => fetch('https://official-joke-api.appspot.com/jokes/ten',
+        { signal: AbortSignal.timeout(8000) }));
       const data = await res.json();
-      return data
+      return (Array.isArray(data) ? data : [])
         .filter(j => j.setup && j.punchline && j.setup.length > 35)
         .map(j => ({
           external_id: `oja_${j.id}`,
@@ -78,15 +117,16 @@ const SOURCES = [
   {
     name: 'iCanHazDadJoke',
     async fetch() {
-      const terms = ['doctor','lawyer','bar','wife','man walking','dog','family','police','teacher'];
+      const terms = ['doctor','lawyer','bar','wife','man walking','dog','family','police',
+                     'teacher','priest','horse','chicken','elephant','fish','bank','school'];
       const term  = terms[Math.floor(Math.random() * terms.length)];
       const res   = await fetch(
-        `https://icanhazdadjoke.com/search?term=${encodeURIComponent(term)}&limit=10`,
+        `https://icanhazdadjoke.com/search?term=${encodeURIComponent(term)}&limit=30`,
         { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) }
       );
       const data  = await res.json();
       return (data.results || [])
-        .filter(j => j.joke && j.joke.length > 80)
+        .filter(j => j.joke && j.joke.length > 60)
         .map(j => {
           const sentences = j.joke.match(/[^.!?]+[.!?]+/g) || [j.joke];
           const punchline = sentences.pop().trim();
@@ -107,9 +147,51 @@ const SOURCES = [
     }
   },
   {
+    name: 'ChuckNorris',
+    async fetch() {
+      const results = await Promise.allSettled(
+        Array.from({ length: 15 }, () =>
+          fetch('https://api.chucknorris.io/jokes/random',
+            { signal: AbortSignal.timeout(8000) }).then(r => r.json())
+        )
+      );
+      return results
+        .filter(r => r.status === 'fulfilled' && r.value?.value)
+        .map(r => {
+          const joke = r.value;
+          const text = joke.value;
+          if (text.length < 40) return null;
+          const sentences = text.match(/[^.!?]+[.!?]+/g) || [];
+          let story, punchline;
+          if (sentences.length >= 2) {
+            punchline = sentences.pop().trim();
+            story     = sentences.join(' ').trim();
+          } else {
+            const cut = text.lastIndexOf(' ', Math.floor(text.length * 0.6));
+            story     = text.slice(0, cut).trim();
+            punchline = text.slice(cut).trim();
+          }
+          if (!story || !punchline || punchline.length < 8) return null;
+          return {
+            external_id: `chuck_${joke.id}`,
+            source:   'api.chucknorris.io',
+            category: 'Chuck Norris',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   false,
+            is_nsfw:  false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+
+  // ── Reddit Sources ────────────────────────────────────────
+  {
     name: 'Reddit r/Jokes',
     async fetch() {
-      const sorts = ['top', 'hot', 'top'];
+      const sorts = ['top', 'hot', 'new'];
       const times = ['month', 'year', 'all'];
       const sort  = sorts[Math.floor(Math.random() * sorts.length)];
       const t     = times[Math.floor(Math.random() * times.length)];
@@ -126,7 +208,7 @@ const SOURCES = [
           p.selftext !== '[removed]' &&
           p.selftext.length > 20 &&
           p.title.length > 15 &&
-          p.score >= 500
+          p.score >= 100
         )
         .map(p => {
           const story     = p.title.trim();
@@ -149,7 +231,7 @@ const SOURCES = [
   {
     name: 'Reddit r/dadjokes',
     async fetch() {
-      const sorts = ['top', 'hot'];
+      const sorts = ['top', 'hot', 'new'];
       const times = ['month', 'year', 'all'];
       const sort  = sorts[Math.floor(Math.random() * sorts.length)];
       const t     = times[Math.floor(Math.random() * times.length)];
@@ -166,7 +248,7 @@ const SOURCES = [
           p.selftext !== '[removed]' &&
           p.selftext.length > 10 &&
           p.title.length > 10 &&
-          p.score >= 100
+          p.score >= 25
         )
         .map(p => {
           const story     = p.title.trim();
@@ -189,7 +271,7 @@ const SOURCES = [
   {
     name: 'Reddit r/darkhumor',
     async fetch() {
-      const sorts = ['top', 'hot'];
+      const sorts = ['top', 'hot', 'new'];
       const times = ['month', 'year', 'all'];
       const sort  = sorts[Math.floor(Math.random() * sorts.length)];
       const t     = times[Math.floor(Math.random() * times.length)];
@@ -206,7 +288,7 @@ const SOURCES = [
           p.selftext !== '[removed]' &&
           p.selftext.length > 15 &&
           p.title.length > 10 &&
-          p.score >= 200
+          p.score >= 50
         )
         .map(p => {
           const story     = p.title.trim();
@@ -229,7 +311,7 @@ const SOURCES = [
   {
     name: 'Reddit r/ProgrammerHumor',
     async fetch() {
-      const sorts = ['top', 'hot'];
+      const sorts = ['top', 'hot', 'new'];
       const times = ['month', 'year'];
       const sort  = sorts[Math.floor(Math.random() * sorts.length)];
       const t     = times[Math.floor(Math.random() * times.length)];
@@ -246,7 +328,7 @@ const SOURCES = [
           p.selftext !== '[removed]' &&
           p.selftext.length > 15 &&
           p.title.length > 10 &&
-          p.score >= 500 &&
+          p.score >= 100 &&
           !p.over_18
         )
         .map(p => {
@@ -270,7 +352,7 @@ const SOURCES = [
   {
     name: 'Reddit r/cleanjokes',
     async fetch() {
-      const sorts = ['top', 'hot'];
+      const sorts = ['top', 'hot', 'new'];
       const times = ['month', 'year', 'all'];
       const sort  = sorts[Math.floor(Math.random() * sorts.length)];
       const t     = times[Math.floor(Math.random() * times.length)];
@@ -287,7 +369,7 @@ const SOURCES = [
           p.selftext !== '[removed]' &&
           p.selftext.length > 10 &&
           p.title.length > 10 &&
-          p.score >= 50
+          p.score >= 10
         )
         .map(p => {
           const story     = p.title.trim();
@@ -297,6 +379,150 @@ const SOURCES = [
             external_id: `cleanjokes_${p.id}`,
             source:   'reddit.com/r/cleanjokes',
             category: 'Clean',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 2000,
+            is_nsfw:  false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/puns',
+    async fetch() {
+      const sorts = ['top', 'hot', 'new'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/puns/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext && p.selftext !== '[deleted]' && p.selftext !== '[removed]' &&
+          p.selftext.length > 5 && p.title.length > 10 && p.score >= 10 && !p.over_18
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 3) return null;
+          return {
+            external_id: `rpuns_${p.id}`,
+            source:   'reddit.com/r/puns',
+            category: 'Pun',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 3000,
+            is_nsfw:  false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/AntiJokes',
+    async fetch() {
+      const sorts = ['top', 'hot', 'new'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/AntiJokes/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext && p.selftext !== '[deleted]' && p.selftext !== '[removed]' &&
+          p.selftext.length > 10 && p.title.length > 15 && p.score >= 50 && !p.over_18
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `antijokes_${p.id}`,
+            source:   'reddit.com/r/AntiJokes',
+            category: 'Anti-Jokes',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 5000,
+            is_nsfw:  false
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/offensivejokes',
+    async fetch() {
+      const sorts = ['top', 'hot', 'new'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/offensivejokes/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext && p.selftext !== '[deleted]' && p.selftext !== '[removed]' &&
+          p.selftext.length > 10 && p.title.length > 10 && p.score >= 50
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `offensivejokes_${p.id}`,
+            source:   'reddit.com/r/offensivejokes',
+            category: 'Dark',
+            title:    words(story, 9),
+            story,
+            punchline,
+            is_hot:   p.score > 3000,
+            is_nsfw:  true
+          };
+        })
+        .filter(Boolean);
+    }
+  },
+  {
+    name: 'Reddit r/3amjokes',
+    async fetch() {
+      const sorts = ['top', 'hot', 'new'];
+      const times = ['month', 'year', 'all'];
+      const sort  = sorts[Math.floor(Math.random() * sorts.length)];
+      const t     = times[Math.floor(Math.random() * times.length)];
+      const res   = await fetch(
+        `https://www.reddit.com/r/3amjokes/${sort}.json?limit=100&t=${t}`,
+        { headers: { 'User-Agent': 'HaHa-Jokes-App/1.0' }, signal: AbortSignal.timeout(10000) }
+      );
+      const data = await res.json();
+      return (data.data?.children || [])
+        .map(p => p.data)
+        .filter(p =>
+          p.selftext && p.selftext !== '[deleted]' && p.selftext !== '[removed]' &&
+          p.selftext.length > 10 && p.title.length > 10 && p.score >= 25 && !p.over_18
+        )
+        .map(p => {
+          const story     = p.title.trim();
+          const punchline = p.selftext.trim().split('\n\n')[0].trim();
+          if (!punchline || punchline.length < 5) return null;
+          return {
+            external_id: `amjokes_${p.id}`,
+            source:   'reddit.com/r/3amjokes',
+            category: 'Misc',
             title:    words(story, 9),
             story,
             punchline,
@@ -326,7 +552,7 @@ async function scrapeOnce() {
 
   for (const source of SOURCES) {
     try {
-      const jokes = await source.fetch();
+      const jokes = (await source.fetch()).filter(j => !isHateful(j));
       let added = 0;
       for (const joke of jokes) {
         if (await insertJoke(joke)) added++;
@@ -342,16 +568,120 @@ async function scrapeOnce() {
   console.log(`[Scraper] Done. DB now has ${after} jokes (+${after - before} this run, +${totalAdded} total)`);
 }
 
+// ── Hate speech filter ────────────────────────────────────────
+const HATE_PATTERNS = [
+  /\bn[i1!]gg[ae3]r/i, /\bn[i1!]gg[ae3]rs/i, /\bk[i1!]ke/i, /\bk[i1!]kes/i,
+  /\bsp[i1!]c/i, /\bch[i1!]nk/i, /\bw[e3t]tb[a4]ck/i, /\bg[o0][o0]k/i,
+  /\bc[o0][o0]n\b/i, /\bj[i1]gz?[a4]b[o0][o0]/i, /\bs[a4]nd ?n[i1]gg/i,
+  /\btowel ?head/i, /\bh[a4]jj[i1]/i, /\btr[a4]nn[yi]/i,
+  /why (do|are|is) (black|jewish|asian|mexican|chinese|arab) (people|guys|men|women)/i,
+  /what do you call a (black|jewish|asian|mexican|chinese|arab)/i,
+];
+
+function isHateful(joke) {
+  const text = `${joke.story || ''} ${joke.punchline || ''}`;
+  return HATE_PATTERNS.some(p => p.test(text));
+}
+
+// ── One-time dataset import ───────────────────────────────────
+async function importDatasets() {
+  const datasets = [
+    {
+      name: 'stupidstuff.json',
+      url:  'https://raw.githubusercontent.com/taivop/joke-dataset/master/stupidstuff.json',
+      parse(raw) {
+        return raw
+          .filter(j => j.body && j.body.length > 60 && j.rating >= 3)
+          .map(j => {
+            const parts = j.body.split(/\n\n+/);
+            let story, punchline;
+            if (parts.length >= 2) {
+              punchline = parts.pop().trim();
+              story     = parts.join('\n\n').trim();
+            } else {
+              const sents = j.body.match(/[^.!?]+[.!?]+/g) || [];
+              if (sents.length < 2) return null;
+              punchline = sents.pop().trim();
+              story     = sents.join(' ').trim();
+            }
+            if (!story || !punchline || punchline.length < 8 || story.length < 15) return null;
+            return {
+              external_id: `stupid_${j.id}`,
+              source:   'stupidstuff.org',
+              category: capitalise(j.category || 'Misc'),
+              title:    words(story, 9),
+              story,
+              punchline,
+              is_hot:   j.rating >= 4.5,
+              is_nsfw:  false
+            };
+          })
+          .filter(Boolean);
+      }
+    },
+    {
+      name: 'wocka.json',
+      url:  'https://raw.githubusercontent.com/taivop/joke-dataset/master/wocka.json',
+      parse(raw) {
+        return raw
+          .filter(j => j.body && j.body.length > 60)
+          .map(j => {
+            const parts = j.body.split(/\n\n+/);
+            let story, punchline;
+            if (parts.length >= 2) {
+              punchline = parts.pop().trim();
+              story     = parts.join('\n\n').trim();
+            } else {
+              const sents = j.body.match(/[^.!?]+[.!?]+/g) || [];
+              if (sents.length < 2) return null;
+              punchline = sents.pop().trim();
+              story     = sents.join(' ').trim();
+            }
+            if (!story || !punchline || punchline.length < 8 || story.length < 15) return null;
+            return {
+              external_id: `wocka_${j.id}`,
+              source:   'wocka.com',
+              category: capitalise(j.category || 'Misc'),
+              title:    j.title ? words(j.title, 9) : words(story, 9),
+              story,
+              punchline,
+              is_hot:   false,
+              is_nsfw:  false
+            };
+          })
+          .filter(Boolean);
+      }
+    }
+  ];
+
+  for (const ds of datasets) {
+    try {
+      console.log(`[Scraper] Importing ${ds.name}…`);
+      const res   = await fetch(ds.url, { signal: AbortSignal.timeout(60000) });
+      const raw   = await res.json();
+      const jokes = ds.parse(raw).filter(j => !isHateful(j));
+      let added = 0;
+      for (const joke of jokes) {
+        if (await insertJoke(joke)) added++;
+      }
+      console.log(`[Scraper] ${ds.name}: ${jokes.length} parsed, ${added} added`);
+    } catch(err) {
+      console.warn(`[Scraper] Dataset ${ds.name} failed: ${err.message}`);
+    }
+  }
+}
+
 // ── Aggressive first-boot burst ───────────────────────────────
 async function burstScrapeIfNeeded() {
+  await importDatasets();
   const count = await getTotalCount();
-  if (count < 200) {
-    console.log(`[Scraper] Only ${count} jokes — running burst scrape to build up DB…`);
-    for (let i = 0; i < 8; i++) {
+  if (count < 2000) {
+    console.log(`[Scraper] ${count} jokes — running burst scrape to build up DB…`);
+    for (let i = 0; i < 10; i++) {
       await scrapeOnce();
       const now = await getTotalCount();
-      console.log(`[Scraper] Burst ${i + 1}/8 complete — DB at ${now} jokes`);
-      if (now >= 300) break; // good enough, stop early
+      console.log(`[Scraper] Burst ${i + 1}/10 complete — DB at ${now} jokes`);
+      if (now >= 2000) break;
     }
   }
 }
