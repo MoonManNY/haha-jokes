@@ -107,33 +107,6 @@ const SOURCES = [
     }
   },
   {
-    name: 'ChuckNorris',
-    async fetch() {
-      const cats = ['animal','career','celebrity','dev','food','money','sport','travel','science'];
-      const cat  = cats[Math.floor(Math.random() * cats.length)];
-      const res  = await fetch(
-        `https://api.chucknorris.io/jokes/random?category=${cat}`,
-        { signal: AbortSignal.timeout(8000) }
-      );
-      const data = await res.json();
-      if (!data.value || data.value.length < 60) return [];
-      const sentences = data.value.match(/[^.!?]+[.!?]+/g) || [];
-      if (sentences.length < 2) return [];
-      const punchline = sentences.pop().trim();
-      const story     = sentences.join(' ').trim();
-      return [{
-        external_id: `chuck_${data.id}`,
-        source:   'chucknorris.io',
-        category: 'Chuck Norris',
-        title:    words(story, 9),
-        story,
-        punchline,
-        is_hot:   false,
-        is_nsfw:  false
-      }];
-    }
-  },
-  {
     name: 'Reddit r/Jokes',
     async fetch() {
       const sorts = ['top', 'hot', 'top'];

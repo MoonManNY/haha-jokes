@@ -294,7 +294,9 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 
 /* ── Category filter ─────────────────────────────────────── */
 .cat-scroll{flex-shrink:0;display:flex;gap:7px;overflow-x:auto;
-  padding:6px var(--pad) 2px;scrollbar-width:none}
+  padding:6px var(--pad) 8px;
+  margin-left:calc(-1*var(--pad));margin-right:calc(-1*var(--pad));
+  -webkit-overflow-scrolling:touch;scrollbar-width:none}
 .cat-scroll::-webkit-scrollbar{display:none}
 .cat-pill{flex-shrink:0;padding:5px 13px;border-radius:50px;
   border:1px solid var(--border);background:var(--surface);color:var(--muted);
@@ -514,7 +516,6 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
           <option value="Pun">Pun</option>
           <option value="Dark">Dark</option>
           <option value="Reddit">Reddit</option>
-          <option value="Chuck Norris">Chuck Norris</option>
         </select>
       </div>
       <button class="submit-cta" onclick="submitJoke()">Submit Joke 🚀</button>

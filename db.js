@@ -22,6 +22,7 @@ async function initDb() {
       short_hash    TEXT,
       is_hot        INTEGER   DEFAULT 0,
       is_nsfw       INTEGER   DEFAULT 0,
+      is_archived   INTEGER   DEFAULT 0,
       not_count     INTEGER   DEFAULT 0,
       funny_count   INTEGER   DEFAULT 0,
       really_count  INTEGER   DEFAULT 0,
@@ -47,7 +48,10 @@ async function initDb() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_j_short    ON jokes(short_hash)`);
 
   // Migrations for existing databases
-  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_nsfw INTEGER DEFAULT 0`);
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_nsfw     INTEGER DEFAULT 0`);
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_archived INTEGER DEFAULT 0`);
+  // Archive Chuck Norris jokes — not story-format
+  await pool.query(`UPDATE jokes SET is_archived = 1 WHERE source = 'chucknorris.io'`);
 
   // Seed classic jokes once
   const { rows: [{ n }] } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
@@ -114,7 +118,7 @@ async function insertJoke(joke) {
 
 // ── Get next joke (with simple recommendation) ────────────────
 async function getNextJoke(sessionId, category, showNsfw = false) {
-  const nsfwClause = showNsfw ? '' : 'AND is_nsfw = 0';
+  const filterClause = `AND is_archived = 0${showNsfw ? '' : ' AND is_nsfw = 0'}`;
 
   const { rows: liked } = await pool.query(`
     SELECT j.category, COUNT(*) AS n
@@ -132,7 +136,7 @@ async function getNextJoke(sessionId, category, showNsfw = false) {
     const { rows } = await pool.query(`
       SELECT * FROM jokes
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
-      ${nsfwClause}
+      ${filterClause}
       AND category = $2
       ORDER BY is_hot DESC, RANDOM() LIMIT 1
     `, [sessionId, cat]);
@@ -143,7 +147,7 @@ async function getNextJoke(sessionId, category, showNsfw = false) {
     const { rows } = await pool.query(`
       SELECT * FROM jokes
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
-      ${nsfwClause}
+      ${filterClause}
       AND category = $2
       ORDER BY is_hot DESC, RANDOM() LIMIT 1
     `, [sessionId, category]);
@@ -153,7 +157,7 @@ async function getNextJoke(sessionId, category, showNsfw = false) {
   const { rows } = await pool.query(`
     SELECT * FROM jokes
     WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
-    ${nsfwClause}
+    ${filterClause}
     ORDER BY is_hot DESC, RANDOM() LIMIT 1
   `, [sessionId]);
   return rows[0] || null;
@@ -189,6 +193,7 @@ async function getRatedJokes(sessionId) {
     FROM jokes j
     JOIN user_ratings ur ON j.id = ur.joke_id
     WHERE ur.session_id = $1 AND ur.rating IN ('funny','really')
+    AND j.is_archived = 0
     ORDER BY ur.rated_at DESC
   `, [sessionId]);
   return rows;
@@ -201,7 +206,7 @@ async function getTopJokes(limit) {
       ROUND((really_count*2.0 + funny_count) /
             GREATEST(not_count + funny_count + really_count, 1) * 100) AS score
     FROM jokes
-    WHERE funny_count + really_count > 0
+    WHERE funny_count + really_count > 0 AND is_archived = 0
     ORDER BY score DESC, (really_count + funny_count) DESC
     LIMIT $1
   `, [limit || 50]);
@@ -210,12 +215,13 @@ async function getTopJokes(limit) {
 
 // ── Stats ─────────────────────────────────────────────────────
 async function getStats(sessionId) {
-  const { rows: [t] } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
+  const { rows: [t] } = await pool.query('SELECT COUNT(*) AS n FROM jokes WHERE is_archived = 0');
   const total = parseInt(t.n);
 
   const { rows: [rem] } = await pool.query(`
     SELECT COUNT(*) AS n FROM jokes
-    WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id=$1)
+    WHERE is_archived = 0
+    AND id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id=$1)
   `, [sessionId]);
   const remaining = parseInt(rem.n);
 
@@ -242,14 +248,14 @@ async function getStats(sessionId) {
 // ── Categories ────────────────────────────────────────────────
 async function getCategories() {
   const { rows } = await pool.query(
-    'SELECT DISTINCT category FROM jokes ORDER BY category'
+    'SELECT DISTINCT category FROM jokes WHERE is_archived = 0 ORDER BY category'
   );
   return rows.map(r => r.category);
 }
 
 // ── Total count ───────────────────────────────────────────────
 async function getTotalCount() {
-  const { rows } = await pool.query('SELECT COUNT(*) AS n FROM jokes');
+  const { rows } = await pool.query('SELECT COUNT(*) AS n FROM jokes WHERE is_archived = 0');
   return parseInt(rows[0].n);
 }
 
@@ -263,10 +269,11 @@ async function searchJokes(query, sessionId) {
             GREATEST(j.not_count + j.funny_count + j.really_count, 1) * 100) AS score
     FROM jokes j
     LEFT JOIN user_ratings ur ON ur.joke_id = j.id AND ur.session_id = $1
-    WHERE j.title     ILIKE $2
-       OR j.story     ILIKE $2
-       OR j.punchline ILIKE $2
-       OR j.category  ILIKE $2
+    WHERE j.is_archived = 0
+      AND (j.title     ILIKE $2
+       OR j.story      ILIKE $2
+       OR j.punchline  ILIKE $2
+       OR j.category   ILIKE $2)
     ORDER BY j.is_hot DESC, (j.funny_count + j.really_count) DESC
     LIMIT 40
   `, [sessionId, q]);
@@ -283,7 +290,7 @@ async function getJokeById(id) {
 async function getDailyJoke() {
   const { rows } = await pool.query(`
     SELECT * FROM jokes
-    WHERE is_nsfw = 0
+    WHERE is_nsfw = 0 AND is_archived = 0
     ORDER BY md5(CURRENT_DATE::text || id::text)
     LIMIT 1
   `);
@@ -309,10 +316,66 @@ async function getAdminStats() {
   };
 }
 
+// ── Admin: paginated joke list ────────────────────────────────
+async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25 } = {}) {
+  const offset = (page - 1) * limit;
+  const q = search ? `%${search}%` : null;
+
+  const conditions = [];
+  if (q) conditions.push(`(title ILIKE $1 OR story ILIKE $1 OR source ILIKE $1 OR category ILIKE $1)`);
+  if (filter === 'active')   conditions.push('is_archived = 0');
+  if (filter === 'archived') conditions.push('is_archived = 1');
+  if (filter === 'nsfw')     conditions.push('is_nsfw = 1');
+
+  const where  = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+  const params = q ? [q] : [];
+
+  const { rows } = await pool.query(
+    `SELECT id, title, category, source, is_hot, is_nsfw, is_archived,
+            not_count, funny_count, really_count, times_shown,
+            LEFT(story, 120) AS story_preview,
+            LEFT(punchline, 100) AS punchline_preview,
+            story, punchline, created_at
+     FROM jokes ${where}
+     ORDER BY id DESC
+     LIMIT ${limit} OFFSET ${offset}`,
+    params
+  );
+  const { rows: [{ n }] } = await pool.query(
+    `SELECT COUNT(*) AS n FROM jokes ${where}`, params
+  );
+  return { jokes: rows, total: parseInt(n), page, limit };
+}
+
+// ── Admin: update a joke ──────────────────────────────────────
+async function updateJoke(id, fields) {
+  const allowed = ['title', 'story', 'punchline', 'category', 'is_hot', 'is_nsfw', 'is_archived'];
+  const sets = [], vals = [];
+  for (const [k, v] of Object.entries(fields)) {
+    if (allowed.includes(k)) { sets.push(`${k} = $${sets.length + 1}`); vals.push(v); }
+  }
+  if (!sets.length) return false;
+  vals.push(id);
+  await pool.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
+  return true;
+}
+
+// ── Admin: archive / restore a joke ──────────────────────────
+async function archiveJoke(id, archive = true) {
+  await pool.query('UPDATE jokes SET is_archived = $1 WHERE id = $2', [archive ? 1 : 0, id]);
+}
+
+// ── Admin: permanently delete a joke ─────────────────────────
+async function deleteJoke(id) {
+  await pool.query('DELETE FROM user_ratings WHERE joke_id = $1', [id]);
+  await pool.query('DELETE FROM jokes WHERE id = $1', [id]);
+}
+
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
   getRatedJokes, getTopJokes,
   getStats, getCategories, getTotalCount,
-  searchJokes, getJokeById, getDailyJoke, getAdminStats
+  searchJokes, getJokeById, getDailyJoke,
+  getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke
 };

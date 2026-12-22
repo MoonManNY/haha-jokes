@@ -5,7 +5,8 @@ const {
   initDb, insertJoke, getNextJoke, rateJoke,
   getRatedJokes, getTopJokes,
   getStats, getCategories, getTotalCount,
-  searchJokes, getJokeById, getDailyJoke, getAdminStats
+  searchJokes, getJokeById, getDailyJoke,
+  getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
 
@@ -119,6 +120,36 @@ app.get('/api/jokes/:id(\\d+)', async (req, res) => {
 // Admin stats
 app.get('/api/admin/stats', async (_req, res) => {
   try { res.json(await getAdminStats()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: list jokes (paginated)
+app.get('/api/admin/jokes', async (req, res) => {
+  try {
+    res.json(await getAdminJokes({
+      page:   parseInt(req.query.page)  || 1,
+      search: req.query.search          || '',
+      filter: req.query.filter          || 'all',
+      limit:  parseInt(req.query.limit) || 25
+    }));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: update joke fields
+app.patch('/api/admin/jokes/:id', async (req, res) => {
+  try { await updateJoke(Number(req.params.id), req.body); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: archive / restore
+app.post('/api/admin/jokes/:id/archive', async (req, res) => {
+  try { await archiveJoke(Number(req.params.id), req.body.archive !== false); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: permanently delete
+app.delete('/api/admin/jokes/:id', async (req, res) => {
+  try { await deleteJoke(Number(req.params.id)); res.json({ ok: true }); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
