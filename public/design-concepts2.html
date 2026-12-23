@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>HaHa.com — Design Concepts Vol.2</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a0a;color:#f0f0f0;font-family:'Segoe UI',system-ui,sans-serif;padding:48px 20px;min-height:100vh}
+
+h1{text-align:center;font-size:1.7rem;font-weight:900;margin-bottom:6px;letter-spacing:-.5px;
+  background:linear-gradient(135deg,#ff6b35,#f7c59f,#efefd0,#39c0ba);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.subtitle{text-align:center;color:#444;font-size:.88rem;margin-bottom:52px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:56px;max-width:1440px;margin:0 auto;justify-items:center}
+.concept-wrap{display:flex;flex-direction:column;align-items:center;gap:18px}
+.concept-label{text-align:center}
+.concept-label h2{font-size:1rem;font-weight:800;color:#fff;margin-bottom:4px}
+.concept-label p{font-size:.78rem;color:#555;max-width:260px;line-height:1.5}
+
+/* ── Phone frame ── */
+.phone{width:320px;height:650px;background:#000;border-radius:44px;
+  border:7px solid #1a1a1a;overflow:hidden;position:relative;
+  box-shadow:0 50px 120px rgba(0,0,0,.95),0 0 0 1px rgba(255,255,255,.07)}
+.phone-notch{position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:96px;height:26px;background:#000;border-radius:0 0 16px 16px;z-index:20}
+.phone-screen{width:100%;height:100%;overflow:hidden;position:relative}
+
+/* ══════════════════════════════════════════
+   CONCEPT 5 — "AURORA"
+   Deep space + northern lights gradients
+══════════════════════════════════════════ */
+.c5{height:100%;display:flex;flex-direction:column;position:relative;overflow:hidden;
+  background:#020812}
+
+.c5-aurora{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.c5-aurora::before{content:'';position:absolute;width:140%;height:140%;
+  top:-20%;left:-20%;
+  background:radial-gradient(ellipse 60% 40% at 30% 20%, rgba(0,210,180,.22) 0%, transparent 60%),
+             radial-gradient(ellipse 50% 50% at 70% 30%, rgba(100,60,220,.18) 0%, transparent 60%),
+             radial-gradient(ellipse 70% 30% at 50% 60%, rgba(0,180,120,.12) 0%, transparent 60%);
+  animation:auroraShift 8s ease-in-out infinite alternate}
+@keyframes auroraShift{
+  0%{transform:translate(0,0) rotate(0deg)}
+  100%{transform:translate(10px,15px) rotate(3deg)}
+}
+
+.c5-header{position:relative;z-index:2;padding:34px 20px 10px;display:flex;justify-content:space-between;align-items:center}
+.c5-logo{font-size:1.1rem;font-weight:900;color:#fff;letter-spacing:-.5px}
+.c5-logo span{color:#00d4b4}
+.c5-counter{font-size:.68rem;color:rgba(255,255,255,.35);font-weight:600;letter-spacing:.5px}
+
+.c5-card{position:relative;z-index:2;margin:12px 16px 10px;flex:1;
+  background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.08);
+  border-radius:28px;padding:28px 24px;display:flex;flex-direction:column;
+  backdrop-filter:blur(20px);overflow:hidden}
+.c5-card::before{content:'';position:absolute;inset:0;border-radius:28px;
+  background:linear-gradient(135deg, rgba(0,210,180,.06) 0%, rgba(100,60,220,.06) 100%);pointer-events:none}
+.c5-card-top{display:flex;align-items:center;gap:8px;margin-bottom:20px}
+.c5-dot{width:6px;height:6px;border-radius:50%;background:#00d4b4;box-shadow:0 0 8px #00d4b4}
+.c5-cat{font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:2px;color:rgba(255,255,255,.35)}
+.c5-story{font-size:.98rem;color:rgba(255,255,255,.85);line-height:1.8;font-weight:400;flex:1}
+.c5-divider{height:1px;background:linear-gradient(90deg,transparent,rgba(0,210,180,.3),transparent);margin:20px 0}
+.c5-punchline{font-size:1.05rem;color:#00d4b4;line-height:1.65;font-weight:600}
+
+.c5-ratings{position:relative;z-index:2;padding:12px 16px 24px;display:flex;gap:8px}
+.c5-btn{flex:1;border:none;border-radius:16px;padding:12px 4px;cursor:pointer;
+  font-size:.7rem;font-weight:700;letter-spacing:.5px;text-transform:uppercase;
+  transition:all .2s;display:flex;flex-direction:column;align-items:center;gap:5px}
+.c5-btn-icon{font-size:1.3rem;line-height:1}
+.c5-b1{background:rgba(255,255,255,.06);color:rgba(255,255,255,.4);border:1px solid rgba(255,255,255,.1)}
+.c5-b2{background:rgba(0,210,180,.1);color:#00d4b4;border:1px solid rgba(0,210,180,.2)}
+.c5-b3{background:rgba(100,60,220,.15);color:#a07aff;border:1px solid rgba(100,60,220,.25)}
+.c5-b4{background:rgba(255,255,255,.04);color:rgba(255,255,255,.25);border:1px solid rgba(255,255,255,.07)}
+.c5-btn:hover{transform:translateY(-2px);filter:brightness(1.3)}
+
+/* ══════════════════════════════════════════
+   CONCEPT 6 — "TERRACOTTA"
+   Warm earthy brutalism — sunset palette
+══════════════════════════════════════════ */
+.c6{height:100%;display:flex;flex-direction:column;
+  background:#f5ede4;color:#1a0f0a}
+
+.c6-header{padding:34px 20px 16px;display:flex;justify-content:space-between;align-items:center;
+  border-bottom:2px solid #1a0f0a}
+.c6-logo{font-size:1.3rem;font-weight:900;color:#1a0f0a;letter-spacing:-1px}
+.c6-logo em{color:#d4522a;font-style:normal}
+.c6-menu{display:flex;gap:5px}
+.c6-menu span{width:5px;height:5px;border-radius:50%;background:#1a0f0a}
+
+.c6-tag{margin:16px 20px 0;display:inline-block;background:#d4522a;color:#fff;
+  font-size:.62rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;
+  padding:4px 10px;border-radius:4px}
+
+.c6-card{margin:12px 20px 10px;flex:1;background:#fff;
+  border:2px solid #1a0f0a;border-radius:4px;padding:24px;
+  position:relative;display:flex;flex-direction:column;
+  box-shadow:5px 5px 0 #1a0f0a}
+.c6-num{position:absolute;top:-14px;right:16px;background:#ffc947;
+  border:2px solid #1a0f0a;border-radius:50%;width:28px;height:28px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:.7rem;font-weight:900;color:#1a0f0a}
+.c6-story{font-size:1rem;color:#1a0f0a;line-height:1.75;font-weight:500;flex:1;margin-bottom:20px}
+.c6-line{height:2px;background:repeating-linear-gradient(90deg,#1a0f0a 0 8px,transparent 8px 14px);margin-bottom:16px}
+.c6-punchline{font-size:1.05rem;color:#d4522a;font-weight:800;line-height:1.6}
+
+.c6-ratings{padding:10px 20px 24px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.c6-btn{border:2px solid #1a0f0a;border-radius:4px;padding:11px;cursor:pointer;
+  font-size:.72rem;font-weight:800;letter-spacing:.5px;text-transform:uppercase;
+  transition:all .15s;text-align:center;position:relative}
+.c6-btn::after{content:'';position:absolute;bottom:-4px;right:-4px;
+  width:100%;height:100%;border:2px solid #1a0f0a;border-radius:4px;z-index:-1;transition:all .15s}
+.c6-btn:hover{transform:translate(2px,2px)}
+.c6-btn:hover::after{transform:translate(-2px,-2px)}
+.c6-b1{background:#f5ede4;color:#1a0f0a}
+.c6-b2{background:#ffc947;color:#1a0f0a}
+.c6-b3{background:#d4522a;color:#fff}
+.c6-b4{background:#1a0f0a;color:#f5ede4}
+
+/* ══════════════════════════════════════════
+   CONCEPT 7 — "CHROME Y2K"
+   Retro-futurist metallic / cyber aesthetic
+══════════════════════════════════════════ */
+.c7{height:100%;display:flex;flex-direction:column;
+  background:#070711;position:relative;overflow:hidden}
+
+.c7-grid{position:absolute;inset:0;
+  background-image:linear-gradient(rgba(0,180,255,.04) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(0,180,255,.04) 1px,transparent 1px);
+  background-size:24px 24px;pointer-events:none}
+.c7-glow{position:absolute;width:300px;height:300px;border-radius:50%;
+  background:radial-gradient(circle, rgba(0,180,255,.12) 0%, transparent 70%);
+  top:-80px;left:-60px;pointer-events:none}
+
+.c7-header{position:relative;z-index:2;padding:34px 18px 12px;
+  display:flex;justify-content:space-between;align-items:center}
+.c7-logo{font-size:1rem;font-weight:900;letter-spacing:2px;text-transform:uppercase;
+  background:linear-gradient(135deg,#c0d8ff,#ffffff,#c0d8ff);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.c7-badge{background:linear-gradient(135deg,#0040ff,#00b4ff);
+  color:#fff;font-size:.6rem;font-weight:900;letter-spacing:1.5px;
+  padding:3px 8px;border-radius:3px;text-transform:uppercase}
+
+.c7-screen-line{height:1px;background:linear-gradient(90deg,transparent,rgba(0,180,255,.5),transparent);margin:0 18px}
+
+.c7-card{position:relative;z-index:2;margin:14px 16px 10px;flex:1;
+  background:linear-gradient(135deg,rgba(255,255,255,.07) 0%,rgba(0,180,255,.04) 100%);
+  border:1px solid rgba(0,180,255,.2);border-radius:16px;padding:22px;
+  overflow:hidden;display:flex;flex-direction:column}
+.c7-card-shine{position:absolute;top:0;left:-100%;width:60%;height:100%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.04),transparent);
+  transform:skewX(-20deg);animation:shine 5s infinite linear}
+@keyframes shine{0%{left:-100%}100%{left:200%}}
+.c7-corner{position:absolute;width:16px;height:16px;border-color:rgba(0,180,255,.5);border-style:solid}
+.c7-tl{top:8px;left:8px;border-width:2px 0 0 2px}
+.c7-tr{top:8px;right:8px;border-width:2px 2px 0 0}
+.c7-bl{bottom:8px;left:8px;border-width:0 0 2px 2px}
+.c7-br{bottom:8px;right:8px;border-width:0 2px 2px 0}
+.c7-cat{font-size:.6rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;
+  color:rgba(0,180,255,.7);margin-bottom:16px;font-family:monospace}
+.c7-story{font-size:.93rem;color:rgba(220,235,255,.8);line-height:1.8;flex:1;font-family:monospace}
+.c7-sep{display:flex;align-items:center;gap:8px;margin:16px 0}
+.c7-sep-line{flex:1;height:1px;background:rgba(0,180,255,.2)}
+.c7-sep-txt{font-size:.6rem;color:rgba(0,180,255,.5);font-family:monospace;letter-spacing:2px;white-space:nowrap}
+.c7-punchline{font-size:1rem;color:#00e5ff;font-weight:700;line-height:1.6;font-family:monospace}
+.c7-cursor{display:inline-block;width:2px;height:1em;background:#00e5ff;
+  vertical-align:middle;margin-left:3px;animation:blink .8s step-end infinite}
+@keyframes blink{50%{opacity:0}}
+
+.c7-ratings{position:relative;z-index:2;padding:10px 16px 22px;display:flex;gap:8px}
+.c7-btn{flex:1;border:1px solid rgba(0,180,255,.25);border-radius:10px;padding:12px 4px;
+  cursor:pointer;font-size:.62rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;
+  font-family:monospace;transition:all .2s;display:flex;flex-direction:column;align-items:center;gap:5px;
+  background:rgba(0,180,255,.05);color:rgba(0,180,255,.6)}
+.c7-btn-icon{font-size:1.1rem}
+.c7-b3{background:rgba(0,229,255,.12);color:#00e5ff;border-color:rgba(0,229,255,.35)}
+.c7-b4{background:rgba(255,0,80,.05);color:rgba(255,100,100,.5);border-color:rgba(255,0,80,.15)}
+.c7-btn:hover{background:rgba(0,180,255,.15);transform:translateY(-2px);box-shadow:0 4px 20px rgba(0,180,255,.2)}
+
+/* ══════════════════════════════════════════
+   CONCEPT 8 — "HOLO"
+   Prismatic / holographic Gen-Z aesthetic
+══════════════════════════════════════════ */
+.c8{height:100%;display:flex;flex-direction:column;
+  background:#08001a;position:relative;overflow:hidden}
+
+.c8-bg{position:absolute;inset:0;pointer-events:none}
+.c8-bg::before{content:'';position:absolute;inset:0;
+  background:conic-gradient(from 0deg at 50% 110%,
+    rgba(255,0,200,.15),rgba(100,0,255,.15),rgba(0,100,255,.15),
+    rgba(0,200,255,.12),rgba(0,255,180,.1),rgba(255,200,0,.1),
+    rgba(255,100,0,.12),rgba(255,0,200,.15));
+  animation:holoSpin 20s linear infinite}
+@keyframes holoSpin{to{filter:hue-rotate(360deg)}}
+
+.c8-header{position:relative;z-index:2;padding:34px 20px 14px;display:flex;justify-content:space-between;align-items:center}
+.c8-logo{font-size:1.1rem;font-weight:900;letter-spacing:-.5px;position:relative}
+.c8-logo-text{background:linear-gradient(90deg,#ff6ef7,#a855f7,#60c7ff,#5fffa8,#ffe66d,#ff6ef7);
+  background-size:200% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  animation:shimmer 3s linear infinite}
+@keyframes shimmer{to{background-position:200% center}}
+.c8-pills{display:flex;gap:5px}
+.c8-pill{font-size:.6rem;font-weight:700;padding:2px 8px;border-radius:50px;letter-spacing:.5px}
+.c8-pill-fire{background:rgba(255,100,0,.2);color:#ff8c42;border:1px solid rgba(255,100,0,.3)}
+.c8-pill-new{background:rgba(100,200,255,.15);color:#60c7ff;border:1px solid rgba(100,200,255,.25)}
+
+.c8-card{position:relative;z-index:2;margin:8px 16px 10px;flex:1;
+  border-radius:24px;padding:24px;display:flex;flex-direction:column;overflow:hidden;
+  background:rgba(255,255,255,.04);backdrop-filter:blur(30px)}
+.c8-card-border{position:absolute;inset:0;border-radius:24px;
+  background:conic-gradient(from var(--angle,0deg),#ff6ef7,#a855f7,#60c7ff,#5fffa8,#ffe66d,#ff6ef7);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;padding:1.5px;
+  animation:borderSpin 4s linear infinite}
+@keyframes borderSpin{to{--angle:360deg}}
+@property --angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+.c8-num-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.c8-num{font-size:.65rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;
+  background:linear-gradient(90deg,#ff6ef7,#a855f7);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.c8-stars{display:flex;gap:2px;font-size:.8rem}
+.c8-story{font-size:.96rem;color:rgba(255,255,255,.8);line-height:1.78;flex:1;font-weight:400}
+.c8-punch-wrap{margin-top:auto;padding-top:16px;border-top:1px solid rgba(255,255,255,.06)}
+.c8-punch-label{font-size:.6rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;
+  color:rgba(255,255,255,.25);margin-bottom:8px}
+.c8-punchline{font-size:1.05rem;font-weight:700;line-height:1.6;
+  background:linear-gradient(135deg,#ffe66d,#ff9a3c);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+
+.c8-ratings{position:relative;z-index:2;padding:10px 16px 22px;display:flex;gap:8px}
+.c8-btn{flex:1;border:none;border-radius:50px;padding:13px 4px;cursor:pointer;
+  font-size:.68rem;font-weight:800;letter-spacing:.5px;transition:all .25s;
+  display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;overflow:hidden}
+.c8-btn::before{content:'';position:absolute;inset:0;opacity:0;transition:opacity .2s;
+  background:rgba(255,255,255,.1)}
+.c8-btn:hover::before{opacity:1}
+.c8-btn:hover{transform:scale(1.06)}
+.c8-btn-icon{font-size:1.3rem}
+.c8-btn-txt{font-size:.6rem;font-weight:700}
+.c8-b1{background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.04));color:rgba(255,255,255,.4)}
+.c8-b2{background:linear-gradient(135deg,rgba(100,200,255,.15),rgba(100,200,255,.08));color:#60c7ff}
+.c8-b3{background:linear-gradient(135deg,rgba(255,230,109,.2),rgba(255,154,60,.15));color:#ffe66d}
+.c8-b4{background:linear-gradient(135deg,rgba(255,110,247,.15),rgba(168,85,247,.1));color:#ff6ef7}
+
+</style>
+</head>
+<body>
+
+<h1>HaHa.com — Design Concepts Vol. 2</h1>
+<p class="subtitle">More radical directions &amp; color palettes &nbsp;·&nbsp; <a href="/design-concepts.html" style="color:#555;text-decoration:none">← Vol. 1</a></p>
+
+<div class="grid">
+
+  <!-- ══ CONCEPT 5: AURORA ══ -->
+  <div class="concept-wrap">
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="c5">
+          <div class="c5-aurora"></div>
+          <div class="c5-header">
+            <div class="c5-logo">Ha<span>Ha</span></div>
+            <div class="c5-counter">JOKE 42 / &infin;</div>
+          </div>
+          <div class="c5-card" onclick="c5Next(this)">
+            <div class="c5-card-top">
+              <div class="c5-dot"></div>
+              <div class="c5-cat">Dark Humor</div>
+            </div>
+            <div class="c5-story" id="c5story">My wife told me to stop acting like a flamingo. I had to put my foot down.</div>
+            <div class="c5-divider"></div>
+            <div class="c5-punchline" id="c5punch">She said one foot was enough.</div>
+          </div>
+          <div class="c5-ratings">
+            <button class="c5-btn c5-b1" onclick="c5Rate('meh')">
+              <span class="c5-btn-icon">😑</span>Meh
+            </button>
+            <button class="c5-btn c5-b2" onclick="c5Rate('funny')">
+              <span class="c5-btn-icon">😄</span>Funny
+            </button>
+            <button class="c5-btn c5-b3" onclick="c5Rate('dying')">
+              <span class="c5-btn-icon">🤣</span>Dying
+            </button>
+            <button class="c5-btn c5-b4" onclick="c5Rate('skip')">
+              <span class="c5-btn-icon">⏭</span>Skip
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="concept-label">
+      <h2>Concept 5 — "Aurora"</h2>
+      <p>Northern lights behind a frosted glass card. Teal + indigo on pure black. Ethereal and calm.</p>
+    </div>
+  </div>
+
+  <!-- ══ CONCEPT 6: TERRACOTTA ══ -->
+  <div class="concept-wrap">
+    <div class="phone">
+      <div class="phone-notch" style="background:#f5ede4"></div>
+      <div class="phone-screen">
+        <div class="c6">
+          <div class="c6-header">
+            <div class="c6-logo">Ha<em>Ha</em></div>
+            <div class="c6-menu">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="c6-tag">Dad Jokes</div>
+          <div class="c6-card">
+            <div class="c6-num">7</div>
+            <div class="c6-story" id="c6story">I told my doctor I broke my arm in two places.</div>
+            <div class="c6-line"></div>
+            <div class="c6-punchline" id="c6punch">He told me to stop going to those places.</div>
+          </div>
+          <div class="c6-ratings">
+            <button class="c6-btn c6-b1" onclick="c6Rate('meh')">Meh</button>
+            <button class="c6-btn c6-b2" onclick="c6Rate('funny')">Ha!</button>
+            <button class="c6-btn c6-b3" onclick="c6Rate('dying')">DEAD</button>
+            <button class="c6-btn c6-b4" onclick="c6Rate('skip')">Skip</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="concept-label">
+      <h2>Concept 6 — "Terracotta"</h2>
+      <p>Warm earthy tones on cream. Bold 2px offset borders, no border-radius. Feels like a print poster.</p>
+    </div>
+  </div>
+
+  <!-- ══ CONCEPT 7: CHROME Y2K ══ -->
+  <div class="concept-wrap">
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="c7">
+          <div class="c7-grid"></div>
+          <div class="c7-glow"></div>
+          <div class="c7-header">
+            <div class="c7-logo">HAHA.COM</div>
+            <div class="c7-badge">LIVE</div>
+          </div>
+          <div class="c7-screen-line"></div>
+          <div class="c7-card">
+            <div class="c7-card-shine"></div>
+            <div class="c7-corner c7-tl"></div>
+            <div class="c7-corner c7-tr"></div>
+            <div class="c7-corner c7-bl"></div>
+            <div class="c7-corner c7-br"></div>
+            <div class="c7-cat">// CATEGORY: PUNS</div>
+            <div class="c7-story" id="c7story">Why don't scientists trust atoms?</div>
+            <div class="c7-sep">
+              <div class="c7-sep-line"></div>
+              <div class="c7-sep-txt">PUNCHLINE</div>
+              <div class="c7-sep-line"></div>
+            </div>
+            <div class="c7-punchline" id="c7punch">Because they make up everything.<span class="c7-cursor"></span></div>
+          </div>
+          <div class="c7-ratings">
+            <button class="c7-btn c7-b1" onclick="c7Rate('meh')">
+              <span class="c7-btn-icon">😑</span>MEH
+            </button>
+            <button class="c7-btn c7-b2" onclick="c7Rate('funny')">
+              <span class="c7-btn-icon">😄</span>LOL
+            </button>
+            <button class="c7-btn c7-b3" onclick="c7Rate('dying')">
+              <span class="c7-btn-icon">🤣</span>DEAD
+            </button>
+            <button class="c7-btn c7-b4" onclick="c7Rate('skip')">
+              <span class="c7-btn-icon">⏭</span>SKIP
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="concept-label">
+      <h2>Concept 7 — "Chrome Y2K"</h2>
+      <p>Retro-futurist cyber grid. Electric blue on deep dark. Monospace font, scanner line, blinking cursor.</p>
+    </div>
+  </div>
+
+  <!-- ══ CONCEPT 8: HOLO ══ -->
+  <div class="concept-wrap">
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="c8">
+          <div class="c8-bg"></div>
+          <div class="c8-header">
+            <div class="c8-logo"><span class="c8-logo-text">HaHa</span></div>
+            <div class="c8-pills">
+              <span class="c8-pill c8-pill-fire">HOT</span>
+              <span class="c8-pill c8-pill-new">NEW</span>
+            </div>
+          </div>
+          <div class="c8-card">
+            <div class="c8-card-border"></div>
+            <div class="c8-num-row">
+              <div class="c8-num">Dark Humor</div>
+              <div class="c8-stars">&#11088;&#11088;&#11088;&#11088;</div>
+            </div>
+            <div class="c8-story" id="c8story">I asked the librarian if they had books about paranoia. She whispered...</div>
+            <div class="c8-punch-wrap">
+              <div class="c8-punch-label">Punchline</div>
+              <div class="c8-punchline" id="c8punch">"They're right behind you."</div>
+            </div>
+          </div>
+          <div class="c8-ratings">
+            <button class="c8-btn c8-b1" onclick="c8Rate('meh')">
+              <span class="c8-btn-icon">😑</span>
+              <span class="c8-btn-txt">MEH</span>
+            </button>
+            <button class="c8-btn c8-b2" onclick="c8Rate('funny')">
+              <span class="c8-btn-icon">😄</span>
+              <span class="c8-btn-txt">LOL</span>
+            </button>
+            <button class="c8-btn c8-b3" onclick="c8Rate('dying')">
+              <span class="c8-btn-icon">🤣</span>
+              <span class="c8-btn-txt">DEAD</span>
+            </button>
+            <button class="c8-btn c8-b4" onclick="c8Rate('share')">
+              <span class="c8-btn-icon">&#10024;</span>
+              <span class="c8-btn-txt">SHARE</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="concept-label">
+      <h2>Concept 8 — "Holo"</h2>
+      <p>Prismatic rainbow border on frosted glass. Shifting gradient bg. Holographic shimmer everywhere.</p>
+    </div>
+  </div>
+
+</div><!-- /grid -->
+
+<div style="text-align:center;margin-top:60px;padding-bottom:40px">
+  <a href="/design-concepts.html" style="color:#333;font-size:.85rem;text-decoration:none;border:1px solid #222;padding:10px 20px;border-radius:8px;margin:0 8px">Vol. 1 Concepts</a>
+  <a href="/" style="color:#333;font-size:.85rem;text-decoration:none;border:1px solid #222;padding:10px 20px;border-radius:8px;margin:0 8px">Back to App</a>
+</div>
+
+<script>
+const c5jokes = [
+  {story:"My wife told me to stop acting like a flamingo. I had to put my foot down.",punch:"She said one foot was enough."},
+  {story:"I used to hate facial hair, but then it grew on me.",punch:"Literally and figuratively."},
+  {story:"I'm reading a book about anti-gravity.",punch:"It's impossible to put down."}
+];
+let c5i=0;
+function c5Next(){
+  c5i=(c5i+1)%c5jokes.length;
+  document.getElementById('c5story').textContent=c5jokes[c5i].story;
+  document.getElementById('c5punch').textContent=c5jokes[c5i].punch;
+}
+function c5Rate(r){c5Next()}
+
+const c6jokes = [
+  {story:"I told my doctor I broke my arm in two places.",punch:"He told me to stop going to those places."},
+  {story:"What do you call cheese that isn't yours?",punch:"Nacho cheese."},
+  {story:"I'm on a seafood diet.",punch:"I see food, and I eat it."}
+];
+let c6i=0;
+function c6Rate(r){
+  c6i=(c6i+1)%c6jokes.length;
+  document.getElementById('c6story').textContent=c6jokes[c6i].story;
+  document.getElementById('c6punch').textContent=c6jokes[c6i].punch;
+  document.querySelector('.c6-num').textContent=c6i+1;
+}
+
+const c7jokes = [
+  {story:"Why don't scientists trust atoms?",punch:"Because they make up everything."},
+  {story:"I told my computer I needed a break.",punch:"Now it won't stop sending me Kit-Kat ads."},
+  {story:"Why do programmers prefer dark mode?",punch:"Because light attracts bugs."}
+];
+let c7i=0;
+function c7Rate(r){
+  c7i=(c7i+1)%c7jokes.length;
+  document.getElementById('c7story').textContent=c7jokes[c7i].story;
+  document.getElementById('c7punch').textContent=c7jokes[c7i].punch;
+}
+
+const c8jokes = [
+  {story:"I asked the librarian if they had books about paranoia. She whispered...",punch:'"They\'re right behind you."'},
+  {story:"My boss told me to have a good day,",punch:"so I went home."},
+  {story:"Why did the scarecrow win an award?",punch:"Because he was outstanding in his field."}
+];
+let c8i=0;
+function c8Rate(r){
+  c8i=(c8i+1)%c8jokes.length;
+  document.getElementById('c8story').textContent=c8jokes[c8i].story;
+  document.getElementById('c8punch').textContent=c8jokes[c8i].punch;
+}
+</script>
+</body>
+</html>

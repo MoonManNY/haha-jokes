@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>HaHa.com — Design Concepts</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#05050d;color:#f0f0f8;font-family:'Segoe UI',system-ui,sans-serif;padding:40px 20px;min-height:100vh}
+
+h1{text-align:center;font-size:1.6rem;font-weight:900;margin-bottom:6px;
+  background:linear-gradient(135deg,#7b61ff,#ff3c6e,#ffb347);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.subtitle{text-align:center;color:#55557a;font-size:.9rem;margin-bottom:48px}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:48px;max-width:1400px;margin:0 auto;justify-items:center}
+
+.concept-wrap{display:flex;flex-direction:column;align-items:center;gap:16px}
+.concept-label{text-align:center}
+.concept-label h2{font-size:1rem;font-weight:800;color:#fff;margin-bottom:3px}
+.concept-label p{font-size:.78rem;color:#55557a;max-width:260px;line-height:1.5}
+
+/* ── Phone frame ── */
+.phone{width:320px;height:650px;background:#000;border-radius:44px;
+  border:7px solid #1c1c2e;overflow:hidden;position:relative;
+  box-shadow:0 40px 100px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.06),inset 0 0 0 1px rgba(255,255,255,.04)}
+.phone-notch{position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:100px;height:26px;background:#000;border-radius:0 0 18px 18px;z-index:20;
+  display:flex;align-items:center;justify-content:center;gap:5px}
+.phone-notch::before{content:'';width:10px;height:10px;border-radius:50%;background:#1a1a2e;border:1.5px solid #2a2a4a}
+.phone-screen{width:100%;height:100%;overflow:hidden;position:relative}
+
+/* ══════════════════════════════════════════════
+   CONCEPT 1 — "REVEAL"  Minimal & elegant
+══════════════════════════════════════════════ */
+.c1{background:#08080f;height:100%;display:flex;flex-direction:column}
+
+.c1-header{display:flex;justify-content:space-between;align-items:center;padding:34px 18px 10px;flex-shrink:0}
+.c1-logo{font-size:1rem;font-weight:900;background:linear-gradient(135deg,#7b61ff,#ff3c6e);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.c1-streak{background:rgba(255,60,110,.12);border:1px solid rgba(255,60,110,.25);
+  color:#ff3c6e;font-size:.7rem;font-weight:700;padding:3px 9px;border-radius:50px}
+
+.c1-card{margin:8px 14px;background:#13132a;border-radius:22px;flex:1;
+  position:relative;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;justify-content:center;padding:24px}
+.c1-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,#7b61ff,#ff3c6e,#ffb347)}
+.c1-cat{font-size:.65rem;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;
+  color:#7b61ff;margin-bottom:14px}
+.c1-story{font-size:1rem;color:#e8e8f4;line-height:1.75;margin-bottom:20px;font-weight:500}
+.c1-reveal-hint{font-size:.72rem;color:#35355a;text-align:center;margin-top:auto;padding-top:12px;
+  display:flex;align-items:center;justify-content:center;gap:5px;transition:opacity .3s}
+.c1-reveal-hint::before,.c1-reveal-hint::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.06)}
+.c1-punch{background:rgba(255,179,71,.07);border-left:3px solid #ffb347;
+  border-radius:0 12px 12px 0;padding:14px;color:#ffb347;font-size:.95rem;
+  font-weight:700;font-style:italic;line-height:1.6;
+  max-height:0;overflow:hidden;opacity:0;transition:max-height .5s cubic-bezier(.4,0,.2,1),opacity .4s .1s;margin-bottom:8px}
+.c1-card.revealed .c1-punch{max-height:120px;opacity:1}
+.c1-card.revealed .c1-reveal-hint{opacity:0}
+
+.c1-ratings{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 14px 24px;flex-shrink:0}
+.c1-btn{background:#0f0f1e;border:1px solid rgba(255,255,255,.07);border-radius:14px;
+  padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:all .15s}
+.c1-btn:hover{background:#1a1a30;border-color:rgba(255,255,255,.15);transform:translateY(-2px)}
+.c1-btn span:first-child{font-size:1.4rem;line-height:1}
+.c1-btn span:last-child{font-size:.6rem;color:#55557a;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+
+/* ══════════════════════════════════════════════
+   CONCEPT 2 — "ARCADE"  Neon gamified
+══════════════════════════════════════════════ */
+.c2{background:#040411;height:100%;display:flex;flex-direction:column}
+
+.c2-header{padding:32px 16px 8px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.c2-logo{font-size:1.1rem;font-weight:900;color:#fff;letter-spacing:-0.5px}
+.c2-logo span{color:#7b61ff}
+.c2-score{text-align:right}
+.c2-score-num{font-size:1.2rem;font-weight:900;color:#7b61ff;line-height:1}
+.c2-score-lbl{font-size:.6rem;text-transform:uppercase;letter-spacing:1px;color:#35355a}
+
+.c2-xp-wrap{padding:0 16px 10px;flex-shrink:0}
+.c2-xp-bar{height:3px;background:#0d0d20;border-radius:3px;overflow:hidden}
+.c2-xp-fill{height:100%;width:62%;background:linear-gradient(90deg,#7b61ff,#ff3c6e);border-radius:3px;
+  box-shadow:0 0 8px #7b61ff66}
+.c2-xp-label{font-size:.6rem;color:#35355a;margin-top:4px;letter-spacing:.5px}
+
+.c2-card{margin:4px 12px;border-radius:20px;flex:1;position:relative;overflow:hidden;
+  cursor:pointer;padding:20px;display:flex;flex-direction:column;
+  background:linear-gradient(145deg,#0c0c22,#0a0a1a);
+  border:1px solid rgba(123,97,255,.2);box-shadow:0 0 30px rgba(123,97,255,.08),inset 0 1px 0 rgba(255,255,255,.04)}
+.c2-card::after{content:'';position:absolute;top:0;left:0;right:0;bottom:0;
+  background:radial-gradient(ellipse at top left,rgba(123,97,255,.06),transparent 60%);pointer-events:none}
+.c2-cat-badge{display:inline-flex;align-items:center;gap:5px;background:rgba(123,97,255,.15);
+  border:1px solid rgba(123,97,255,.3);border-radius:50px;padding:3px 10px;
+  font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#b39ddb;margin-bottom:14px;
+  box-shadow:0 0 10px rgba(123,97,255,.15)}
+.c2-story{font-size:1rem;color:#d0d0e8;line-height:1.75;margin-bottom:16px;font-weight:500}
+.c2-tap-hint{font-size:.7rem;color:#2a2a4a;text-align:center;margin-top:auto;
+  border-top:1px solid rgba(255,255,255,.04);padding-top:10px;transition:opacity .3s}
+.c2-punch{font-size:1rem;font-weight:800;color:#ffb347;line-height:1.6;
+  text-shadow:0 0 20px rgba(255,179,71,.3);
+  max-height:0;overflow:hidden;opacity:0;transition:max-height .5s cubic-bezier(.4,0,.2,1),opacity .4s .1s}
+.c2-combo{display:none;font-size:.7rem;font-weight:700;color:#00e676;margin-top:8px;
+  animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.c2-card.revealed .c2-punch{max-height:120px;opacity:1}
+.c2-card.revealed .c2-tap-hint{opacity:0}
+.c2-card.revealed .c2-combo{display:block}
+
+.c2-ratings{display:flex;gap:8px;padding:10px 12px 20px;flex-shrink:0}
+.c2-btn{flex:1;border-radius:14px;padding:12px 4px;border:none;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:3px;transition:all .15s;font-family:inherit}
+.c2-btn:active{transform:scale(.92)}
+.c2-btn span:first-child{font-size:1.5rem;line-height:1}
+.c2-btn span:last-child{font-size:.55rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.c2-btn.meh{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:#666}
+.c2-btn.meh:hover{background:rgba(255,255,255,.09)}
+.c2-btn.funny{background:rgba(123,97,255,.12);border:1px solid rgba(123,97,255,.25);color:#b39ddb}
+.c2-btn.funny:hover{background:rgba(123,97,255,.2);box-shadow:0 0 14px rgba(123,97,255,.2)}
+.c2-btn.hilarious{background:rgba(255,60,110,.12);border:1px solid rgba(255,60,110,.25);color:#ff8fa8}
+.c2-btn.hilarious:hover{background:rgba(255,60,110,.2);box-shadow:0 0 14px rgba(255,60,110,.2)}
+.c2-btn.skip{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);color:#333}
+.c2-btn.skip:hover{background:rgba(255,255,255,.07)}
+
+/* ══════════════════════════════════════════════
+   CONCEPT 3 — "EDITORIAL"  Clean / light card
+══════════════════════════════════════════════ */
+.c3{background:#0a0a0f;height:100%;display:flex;flex-direction:column}
+
+.c3-header{padding:32px 18px 12px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.c3-logo{font-size:1.1rem;font-weight:900;color:#fff}
+.c3-nav{display:flex;gap:6px}
+.c3-nav-dot{width:7px;height:7px;border-radius:50%;background:#1e1e35}
+.c3-nav-dot.active{background:#7b61ff}
+
+.c3-stage{padding:0 16px;flex:1;display:flex;flex-direction:column;justify-content:center;gap:0}
+.c3-num{font-size:4rem;font-weight:900;color:#0f0f1e;line-height:1;user-select:none;margin-bottom:-8px;padding-left:2px}
+.c3-card{background:#fff;border-radius:20px;padding:22px;cursor:pointer;
+  box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.c3-cat{font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:2px;
+  color:#7b61ff;margin-bottom:12px}
+.c3-story{font-size:.95rem;color:#1a1a2e;line-height:1.8;margin-bottom:0;font-weight:500}
+.c3-divider{height:1px;background:linear-gradient(90deg,transparent,#e0e0ee,transparent);
+  margin:14px 0;opacity:0;transition:opacity .4s}
+.c3-punch{font-size:.95rem;color:#c26800;font-weight:700;line-height:1.6;
+  max-height:0;overflow:hidden;opacity:0;transition:max-height .5s,opacity .3s .15s}
+.c3-hint{font-size:.7rem;color:#aaa;text-align:center;margin-top:12px;transition:opacity .3s}
+.c3-card.revealed .c3-punch{max-height:100px;opacity:1}
+.c3-card.revealed .c3-divider{opacity:1}
+.c3-card.revealed .c3-hint{opacity:0}
+
+.c3-ratings{display:flex;gap:6px;padding:14px 16px 22px;flex-shrink:0}
+.c3-btn{flex:1;padding:11px 4px;border-radius:14px;border:1.5px solid;cursor:pointer;
+  font-family:inherit;font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.5px;
+  transition:all .15s;background:transparent}
+.c3-btn:active{transform:scale(.95)}
+.c3-btn.meh{border-color:#2a2a3a;color:#3a3a5a}
+.c3-btn.meh:hover{background:#1a1a2a;border-color:#3a3a5a}
+.c3-btn.funny{border-color:rgba(123,97,255,.4);color:#9b81ff}
+.c3-btn.funny:hover{background:rgba(123,97,255,.1)}
+.c3-btn.hilarious{border-color:rgba(255,60,110,.4);color:#ff7090}
+.c3-btn.hilarious:hover{background:rgba(255,60,110,.1)}
+.c3-btn.skip{border-color:#1a1a2a;color:#2a2a3a}
+.c3-btn.skip:hover{background:#111120;border-color:#2a2a4a}
+
+/* ══════════════════════════════════════════════
+   CONCEPT 4 — "IMMERSIVE"  Stories / full-bleed
+══════════════════════════════════════════════ */
+.c4{height:100%;display:flex;flex-direction:column;position:relative;cursor:pointer;
+  background:linear-gradient(160deg,#1a0533,#0a0520,#050015)}
+.c4.cat-dark{background:linear-gradient(160deg,#0d1a0d,#050f05,#010801)}
+.c4.cat-dad{background:linear-gradient(160deg,#1a1205,#0f0a00,#080500)}
+
+.c4-progress{display:flex;gap:3px;padding:36px 16px 8px;flex-shrink:0}
+.c4-seg{flex:1;height:2px;border-radius:2px;background:rgba(255,255,255,.18)}
+.c4-seg.done{background:rgba(255,255,255,.85)}
+.c4-seg.active{background:rgba(255,255,255,.85);animation:progress-fill 8s linear forwards}
+@keyframes progress-fill{from{opacity:.4}to{opacity:1}}
+
+.c4-top{display:flex;justify-content:space-between;align-items:center;padding:4px 16px 0;flex-shrink:0}
+.c4-logo{font-size:.85rem;font-weight:900;color:rgba(255,255,255,.7)}
+.c4-cat-pill{font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;
+  color:rgba(255,255,255,.6);background:rgba(255,255,255,.08);border-radius:50px;padding:3px 10px}
+
+.c4-content{flex:1;display:flex;flex-direction:column;justify-content:center;padding:20px 20px;text-align:center}
+.c4-story{font-size:1.15rem;color:rgba(255,255,255,.92);line-height:1.75;font-weight:500;margin-bottom:0}
+.c4-tap{font-size:.72rem;color:rgba(255,255,255,.25);margin-top:20px;letter-spacing:.5px;transition:opacity .3s}
+.c4-punch-wrap{margin-top:20px;overflow:hidden;max-height:0;opacity:0;
+  transition:max-height .6s cubic-bezier(.4,0,.2,1),opacity .4s .15s}
+.c4-punch{font-size:1.2rem;font-weight:800;color:#ffb347;line-height:1.6;
+  text-shadow:0 0 40px rgba(255,179,71,.4)}
+.c4.revealed .c4-punch-wrap{max-height:120px;opacity:1}
+.c4.revealed .c4-tap{opacity:0}
+
+.c4-bottom{flex-shrink:0;padding:16px 20px 28px;display:flex;flex-direction:column;gap:10px}
+.c4-ratings-row{display:flex;justify-content:center;gap:14px}
+.c4-big-btn{width:62px;height:62px;border-radius:50%;border:none;font-size:1.8rem;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .15s;
+  background:rgba(255,255,255,.08);backdrop-filter:blur(10px)}
+.c4-big-btn:active{transform:scale(.88)}
+.c4-big-btn.love{background:rgba(255,60,110,.2);border:1.5px solid rgba(255,60,110,.4)}
+.c4-big-btn.skip-btn{background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.12)}
+.c4-swipe-hint{text-align:center;font-size:.65rem;color:rgba(255,255,255,.18);letter-spacing:.5px}
+
+/* ── Page layout ── */
+@media(max-width:700px){
+  .grid{grid-template-columns:1fr}
+  body{padding:24px 16px}
+}
+</style>
+</head>
+<body>
+
+<h1>HaHa.com — Design Concepts</h1>
+<p class="subtitle">Four alternative interfaces. Tap the joke card to reveal the punchline on each.</p>
+
+<div class="grid">
+
+  <!-- ══ CONCEPT 1: REVEAL ══ -->
+  <div class="concept-wrap">
+    <div class="concept-label">
+      <h2>Concept 1 — "Reveal"</h2>
+      <p>Minimal & elegant. Tap the card to reveal the punchline, then rate.</p>
+    </div>
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="c1">
+          <div class="c1-header">
+            <div class="c1-logo">HaHa</div>
+            <div class="c1-streak">🔥 5 day streak</div>
+          </div>
+          <div class="c1-card" onclick="this.classList.toggle('revealed')">
+            <div class="c1-cat">Dad Jokes</div>
+            <div class="c1-story">My wife told me I had to stop acting like a flamingo.</div>
+            <div class="c1-punch">I had to put my foot down.</div>
+            <div class="c1-reveal-hint">Tap to reveal punchline</div>
+          </div>
+          <div class="c1-ratings">
+            <div class="c1-btn"><span>😑</span><span>Meh</span></div>
+            <div class="c1-btn"><span>😄</span><span>Funny</span></div>
+            <div class="c1-btn"><span>🤣</span><span>Dying</span></div>
+            <div class="c1-btn"><span>⏭️</span><span>Skip</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ CONCEPT 2: ARCADE ══ -->
+  <div class="concept-wrap">
+    <div class="concept-label">
+      <h2>Concept 2 — "Arcade"</h2>
+      <p>Gamified with XP, scores & neon glow. Rewards streaks and consistent ratings.</p>
+    </div>
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="c2">
+          <div class="c2-header">
+            <div class="c2-logo">Ha<span>Ha</span></div>
+            <div class="c2-score">
+              <div class="c2-score-num">1,342</div>
+              <div class="c2-score-lbl">Points</div>
+            </div>
+          </div>
+          <div class="c2-xp-wrap">
+            <div class="c2-xp-bar"><div class="c2-xp-fill"></div></div>
+            <div class="c2-xp-label">Level 7 · 62% to Level 8</div>
+          </div>
+          <div class="c2-card" onclick="this.classList.toggle('revealed')">
+            <div class="c2-cat-badge">💻 Programming</div>
+            <div class="c2-story">A SQL query walks into a bar, walks up to two tables and asks...</div>
+            <div class="c2-punch">"Can I join you?"</div>
+            <div class="c2-combo">🔥 3x Combo! +45 bonus pts</div>
+            <div class="c2-tap-hint">↓ Tap to drop the punchline</div>
+          </div>
+          <div class="c2-ratings">
+            <button class="c2-btn meh"><span>😑</span><span>Meh</span></button>
+            <button class="c2-btn funny"><span>😄</span><span>Funny</span></button>
+            <button class="c2-btn hilarious"><span>🤣</span><span>+10 pts</span></button>
+            <button class="c2-btn skip"><span>⏭️</span><span>Skip</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ CONCEPT 3: EDITORIAL ══ -->
+  <div class="concept-wrap">
+    <div class="concept-label">
+      <h2>Concept 3 — "Editorial"</h2>
+      <p>Clean white card on dark. Typography-first, premium feel. Looks great on OLED.</p>
+    </div>
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="c3">
+          <div class="c3-header">
+            <div class="c3-logo">HaHa</div>
+            <div class="c3-nav">
+              <div class="c3-nav-dot done"></div>
+              <div class="c3-nav-dot done"></div>
+              <div class="c3-nav-dot active"></div>
+              <div class="c3-nav-dot"></div>
+              <div class="c3-nav-dot"></div>
+            </div>
+          </div>
+          <div class="c3-stage">
+            <div class="c3-num">03</div>
+            <div class="c3-card" onclick="this.classList.toggle('revealed')">
+              <div class="c3-cat">Classic</div>
+              <div class="c3-story">I'm reading a book about anti-gravity.</div>
+              <div class="c3-divider"></div>
+              <div class="c3-punch">It's impossible to put down.</div>
+              <div class="c3-hint">Tap to reveal →</div>
+            </div>
+          </div>
+          <div class="c3-ratings">
+            <button class="c3-btn meh">😑 Meh</button>
+            <button class="c3-btn funny">😄 Funny</button>
+            <button class="c3-btn hilarious">🤣 Love it</button>
+            <button class="c3-btn skip">⏭</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ CONCEPT 4: IMMERSIVE ══ -->
+  <div class="concept-wrap">
+    <div class="concept-label">
+      <h2>Concept 4 — "Immersive"</h2>
+      <p>Full-bleed, Stories-style. Gradient shifts per category. Zero chrome, all joke.</p>
+    </div>
+    <div class="phone">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="c4" onclick="this.classList.toggle('revealed')">
+          <div class="c4-progress">
+            <div class="c4-seg done"></div>
+            <div class="c4-seg done"></div>
+            <div class="c4-seg done"></div>
+            <div class="c4-seg active"></div>
+            <div class="c4-seg"></div>
+            <div class="c4-seg"></div>
+            <div class="c4-seg"></div>
+          </div>
+          <div class="c4-top">
+            <div class="c4-logo">HaHa.com</div>
+            <div class="c4-cat-pill">Dark Humor</div>
+          </div>
+          <div class="c4-content">
+            <div class="c4-story">My grandfather has the heart of a lion and a lifetime ban from the city zoo.</div>
+            <div class="c4-punch-wrap">
+              <div class="c4-punch">He's not a bad person, just very passionate about his beliefs.</div>
+            </div>
+            <div class="c4-tap">Tap anywhere to reveal</div>
+          </div>
+          <div class="c4-bottom">
+            <div class="c4-ratings-row">
+              <button class="c4-big-btn skip-btn">😑</button>
+              <button class="c4-big-btn skip-btn">😄</button>
+              <button class="c4-big-btn love">🤣</button>
+              <button class="c4-big-btn skip-btn">⏭️</button>
+            </div>
+            <div class="c4-swipe-hint">TAP TO REVEAL · SWIPE TO SKIP</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

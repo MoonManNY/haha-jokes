@@ -1,0 +1,164 @@
+# HaHa.com — Project Notes
+Last updated: December 2026
+
+---
+
+## What This Is
+
+A joke web app live at **haha.com** (deployed on Railway via GitHub auto-deploy).
+Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
+
+**GitHub repo:** push to main → Railway auto-deploys.
+**Admin panel:** `/admin.html` — requires HTTP Basic Auth (password set in Railway env vars).
+
+---
+
+## What's Been Built
+
+### Core App
+- [x] Joke feed with swipe/tap to cycle jokes
+- [x] 3-tier rating system: Meh / Funny / Really Funny
+- [x] Wilson score ranking (statistically sound, not just raw upvotes)
+- [x] Category filtering (pills at top)
+- [x] Collection filtering (separate pill row)
+- [x] Submit a joke form with rate limiting (5/hr per IP)
+- [x] Toast notifications (pinned to bottom of screen)
+- [x] Share joke — `/share/:id` server-rendered with full OG tags
+- [x] Daily joke page — `/daily` with countdown to next joke, OG tags
+- [x] PWA (service worker registered, installable)
+- [x] Sitemap — `/sitemap.xml` dynamically generated from DB
+- [x] Schema.org JSON-LD on share and daily pages (SEO)
+- [x] PNG og:image generated server-side via `@resvg/resvg-js` (no native deps)
+
+### Admin Panel (`/admin.html`)
+- [x] HTTP Basic Auth (set `ADMIN_PASSWORD` in Railway)
+- [x] Stats dashboard (total jokes, ratings, subscribers, open reports)
+- [x] Joke management — edit, delete, approve
+- [x] Reports section — view, resolve, edit/delete reported jokes
+- [x] Subscribers section — view list, send weekly digest
+- [x] Duplicates section — scan DB for similar jokes, AI review via Claude
+
+### Scraper (`scraper.js`)
+- [x] Reddit sources: r/jokes, r/dadjokes, r/darkhumor, r/ProgrammerHumor,
+      r/cleanjokes, r/puns, r/AntiJokes, r/offensivejokes, r/3amjokes,
+      r/Riddles, r/wordplay, r/darkjokes
+- [x] Sorts: hot, top, new (all three for each subreddit)
+- [x] API sources: JokeAPI, ChuckNorris (15 parallel fetches)
+- [x] Dataset import: taivop/joke-dataset (stupidstuff.json ~3,773 jokes,
+      wocka.json ~10,019 jokes) — imported on first burst if DB < 2000 jokes
+- [x] Hate speech filter — JS-side `isHateful()` blocks bad jokes before insert
+- [x] Startup purge — `purgeHatefulJokes()` cleans existing DB on boot
+      (uses PostgreSQL word boundaries `\y` to avoid false matches)
+
+### Deduplication (`deduplicator.js`)
+- [x] pg_trgm similarity scoring to find near-duplicate jokes
+- [x] `potential_duplicates` table with status tracking
+- [x] AI review via Claude Haiku (requires `ANTHROPIC_API_KEY` env var in Railway)
+- [x] Admin UI to keep/dismiss pairs
+
+### Database (`db.js`)
+- [x] Tables: jokes, user_ratings, reports, subscribers, potential_duplicates
+- [x] pg_trgm extension enabled
+- [x] Wilson score computed in SQL with LATERAL subquery
+- [x] getAllJokeIds(), scanForDuplicates(), getPendingDuplicates(), etc.
+
+---
+
+## Environment Variables (set in Railway)
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string (auto-set by Railway Postgres plugin) |
+| `ADMIN_PASSWORD` | Password for `/admin.html` Basic Auth |
+| `ANTHROPIC_API_KEY` | Enables AI duplicate review (Claude Haiku) — optional |
+
+Admin username is: `admin`
+
+---
+
+## Design Concepts (not yet implemented — for reference)
+
+Design mockup pages are in `public/` — view them live:
+- `/design-concepts.html` — Vol. 1 (Reveal, Arcade, Editorial, Immersive)
+- `/design-concepts2.html` — Vol. 2 (Aurora, Terracotta, Chrome Y2K, Holo)
+- `/design-concepts-scroll.html` — Vol. 2 with long jokes to test scroll behavior
+
+**Favorites to consider:** Decide which concept (or mix of elements) to use
+before implementing. Each mockup is interactive — click rating buttons to cycle jokes.
+
+---
+
+## Known Issues / Bugs
+
+- **Reports table mismatch:** Admin queries `resolved_at` but schema column is `resolved` (integer).
+  Fix: alter table or update the query in `server.js` and `admin.html`.
+- **Daily joke email not scheduled:** `/daily` page exists but no cron job sends it at 8am.
+- **Share prompt not triggered:** No "share this joke" prompt appears after a "Really Funny" rating.
+
+---
+
+## What's Next (priority order)
+
+### High priority
+1. **Pick a design and rebuild the UI** — choose from design concepts or mix elements.
+   Current UI is functional but busy on mobile. This is the biggest Uwin.
+2. **Fix reports table bug** — `resolved` vs `resolved_at` column mismatch.
+3. **Link /daily from main app** — add a "Daily Joke" button or nav item in index.html.
+
+### Medium priority
+4. **Share prompt after "Really Funny" rating** — show a native share sheet or copy-link toast.
+5. **Daily joke email cron** — use Railway's cron job feature or a simple setInterval
+   to call a `/api/admin/send-digest` endpoint at 8am daily.
+6. **Submit sitemap to Google Search Console** — manual step, takes 5 min.
+   Go to search.google.com/search-console → Sitemaps → submit `https://haha.com/sitemap.xml`
+
+### Low priority / Nice to have
+7. **Analytics** — Plausible, Fathom, or self-hosted Umami. No Google Analytics.
+8. **PWA to Google Play Store** — use Bubblewrap CLI to wrap the PWA as an APK.
+9. **Category icons** — add emoji or SVG icons to category pills.
+10. **Joke of the Week** email (longer digest, not just one joke).
+11. **User accounts** — stretch goal; would enable saved jokes, streaks, leaderboard.
+
+---
+
+## File Structure
+
+```
+jokes-app/
+  server.js          — Express app, all routes, auth middleware
+  db.js              — PostgreSQL pool, all DB functions, schema init
+  scraper.js         — Reddit + API scraping, dataset import, hate filter
+  deduplicator.js    — Claude Haiku AI duplicate detection
+  package.json
+  public/
+    index.html       — Main app (the joke feed)
+    admin.html       — Admin panel
+    sw.js            — Service worker (PWA)
+    design-concepts.html        — UI mockups Vol. 1
+    design-concepts2.html       — UI mockups Vol. 2
+    design-concepts-scroll.html — Scroll behavior test
+```
+
+---
+
+## How to Resume on a New PC
+
+1. Clone the repo from GitHub
+2. `npm install`
+3. Set up a local `.env` file (or use Railway's env vars if testing on Railway):
+   ```
+   DATABASE_URL=postgresql://...
+   ADMIN_PASSWORD=yourpassword
+   ANTHROPIC_API_KEY=sk-ant-...  (optional)
+   ```
+4. `node server.js`
+5. Visit `http://localhost:3000`
+
+The DB schema auto-creates on first run (see `initDb()` in db.js).
+You won't have jokes locally unless you run the scraper or import from the Railway DB.
+
+To pull a copy of the production DB:
+```
+railway db export > backup.sql   # from inside the project dir with Railway CLI
+psql your_local_db < backup.sql
+```

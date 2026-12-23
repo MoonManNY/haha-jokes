@@ -1,2 +1,0 @@
-# haha-jokes
-Jokes Site
