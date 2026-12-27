@@ -1,0 +1,11 @@
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+
+# Installed packages (recreated by npm install)
+node_modules/
+
+# Database dumps and logs
+backup.sql
+*.log
