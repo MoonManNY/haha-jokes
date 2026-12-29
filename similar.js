@@ -66,4 +66,41 @@ async function findSimilarPairs(jokes, limit = 0.65) {
   return pairs.sort((x, y) => y.similarity - x.similarity);
 }
 
-module.exports = { findSimilarPairs };
+// Every joke the site has ever had, to compare a new one with. Keeps only numbers for the pieces, so
+// thousands of jokes fit in a few MB, and one comparison with all of them takes milliseconds.
+class KnownJokes {
+  constructor() { this.jokes = []; this.numbers = new Map(); }
+
+  // isNew: false leaves out pieces no known joke has, since they can't match anything
+  toNumbers(text, isNew) {
+    const list = [];
+    let unknown = 0;
+    for (const p of pieces(text)) {
+      let n = this.numbers.get(p);
+      if (n === undefined && isNew) this.numbers.set(p, n = this.numbers.size);
+      if (n === undefined) unknown++; else list.push(n);
+    }
+    return { list: Uint32Array.from(list), size: list.length + unknown };
+  }
+
+  add(id, text) { this.jokes.push({ id, list: this.toNumbers(text, true).list }); }
+
+  // The joke most like this text, as { id, similarity }, or null when none reaches the limit
+  closest(text, limit) {
+    const { list, size } = this.toNumbers(text, false);
+    const mine = new Uint8Array(this.numbers.size);
+    for (const n of list) mine[n] = 1;
+    let best = null;
+    for (const j of this.jokes) {
+      const n = j.list.length;
+      if (!n || Math.min(n, size) < limit * Math.max(n, size)) continue; // lengths too different
+      let same = 0;
+      for (let i = 0; i < n; i++) same += mine[j.list[i]];
+      const similarity = same / (n + size - same);
+      if (similarity >= limit && (!best || similarity > best.similarity)) best = { id: j.id, similarity };
+    }
+    return best;
+  }
+}
+
+module.exports = { findSimilarPairs, KnownJokes };

@@ -1,5 +1,6 @@
 const express   = require('express');
 const path      = require('path');
+const crypto    = require('crypto');
 const { v4: uuid } = require('uuid');
 const rateLimit = require('express-rate-limit');
 const { Resvg }  = require('@resvg/resvg-js');
@@ -9,7 +10,7 @@ const {
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, setAdult, deleteJoke,
+  getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
@@ -20,8 +21,9 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getScans, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
-  scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
+  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
+  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
+  getMatchStatus, acceptMatches, undoMatches
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
@@ -88,6 +90,30 @@ function adminAuth(req, res, next) {
   next();
 }
 
+// Opening the admin page also leaves a signed cookie, so the site itself knows the admin and can show
+// a Remove button on jokes. A new admin password makes old cookies useless.
+const ADMIN_COOKIE_DAYS = 90;
+const signAdmin = until => crypto.createHmac('sha256', process.env.ADMIN_PASSWORD || '').update(`haha-admin:${until}`).digest('hex');
+
+function rememberAdmin(req, res, next) {
+  const until = Date.now() + ADMIN_COOKIE_DAYS * 864e5;
+  res.cookie('haha_admin', `${until}.${signAdmin(until)}`,
+    { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: ADMIN_COOKIE_DAYS * 864e5 });
+  next();
+}
+
+function isAdmin(req) {
+  if (!process.env.ADMIN_PASSWORD) return true; // no password set → open in dev, like adminAuth
+  const [, until, mac] = /(?:^|;\s*)haha_admin=(\d+)\.([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || '') || [];
+  return !!mac && Number(until) > Date.now() && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(signAdmin(until)));
+}
+
+// Unlike adminAuth this never makes the browser ask for a password in the middle of the site
+function adminOnly(req, res, next) {
+  if (isAdmin(req)) return next();
+  res.status(403).json({ error: 'Open the admin page once, then try again', admin: false });
+}
+
 // ── Rate limiters ─────────────────────────────────────────────
 const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many submissions — try again later' } });
 const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
@@ -98,7 +124,7 @@ const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 
 app.use(express.json());
-app.use('/admin.html', adminAuth);
+app.use('/admin.html', adminAuth, rememberAdmin);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ── Session middleware ─────────────────────────────────────────
@@ -196,6 +222,14 @@ app.get('/api/jokes/search', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Imported jokes that still have to be checked. Open to all, so the daily check needs no password:
+// they are public jokes from other sites, and visitors' own submissions are never in this list.
+app.get('/api/jokes/waiting', async (_req, res) => {
+  res.set('X-Robots-Tag', 'noindex');
+  try { res.json(await getWaitingJokes()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // Joke of the Day
 app.get('/api/jokes/daily', async (_req, res) => {
   try { res.json(publicJoke(await getDailyJoke())); }
@@ -218,7 +252,7 @@ app.post('/api/jokes/submit', submitLimiter, async (req, res) => {
       title, story, punchline,
       is_hot: false, is_nsfw: false, is_pending: true
     });
-    if (!id) return res.status(409).json({ error: 'A similar joke already exists!' });
+    if (!id) return res.status(409).json({ error: 'We already know this joke. Got another one?' });
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -229,6 +263,18 @@ app.get('/api/jokes/:id(\\d+)', async (req, res) => {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).json({ error: 'Not found' });
     res.json(publicJoke(joke));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── Remove button on the site, for the admin only ─────────────
+app.get('/api/owner', (req, res) => {
+  res.set('Cache-Control', 'no-store').json({ admin: isAdmin(req) });
+});
+
+app.post('/api/owner/jokes/:id(\\d+)/:action(remove|undo)', adminOnly, async (req, res) => {
+  try {
+    const change = req.params.action === 'remove' ? removeJokes : undoRemoveJokes;
+    res.json({ changed: await change([Number(req.params.id)]) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -817,6 +863,18 @@ app.get('/api/admin/scans', async (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Admin: the quality bar. Jokes Claude rated below it are off the site; an empty bar shows them all.
+app.get('/api/admin/quality', async (_req, res) => {
+  try { res.json({ bar: await getQualityBar() }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/quality', async (req, res) => {
+  const bar = req.body.bar === null ? null : Number(req.body.bar);
+  if (bar !== null && !(bar >= 1 && bar <= 10)) return res.status(400).json({ error: 'The bar has to be from 1 to 10' });
+  try { res.json(await setQualityBar(bar)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 const SCAN_ACTIONS = {
   approve: id => approveRepairs(id),
   undo: id => undoRepairs(id),
@@ -847,13 +905,31 @@ app.get('/api/admin/duplicates', adminAuth, async (req, res) => {
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// Admin: resolve a duplicate pair (keep_a, keep_b, dismiss)
+// Admin: resolve a duplicate pair (keep one, remove both, or dismiss = keep both)
 app.post('/api/admin/duplicates/:id/resolve', adminAuth, async (req, res) => {
   try {
     const { action, keepId } = req.body;
-    await resolveDuplicate(Number(req.params.id), action, keepId);
+    if (!['keep', 'remove_both', 'dismiss'].includes(action)) return res.status(400).json({ error: 'Unknown action' });
+    res.json({ ok: true, removed: await resolveDuplicate(Number(req.params.id), action, keepId) });
+  } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/duplicates/:id(\\d+)/undo', async (req, res) => {
+  try {
+    await undoDuplicate(Number(req.params.id));
     res.json({ ok: true });
   } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: the recommendations for 100% matches: how many, accept them all, or undo that
+app.get('/api/admin/duplicates/matches', async (_req, res) => {
+  try { res.json(await getMatchStatus()); }
+  catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/duplicates/matches/:action(accept|undo)', async (req, res) => {
+  try { res.json(await (req.params.action === 'accept' ? acceptMatches() : undoMatches())); }
+  catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 // Admin: AI review of pending duplicates
@@ -897,6 +973,7 @@ initDb()
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes
+    setInterval(() => applyQuality().catch(err => console.warn('[DB] Quality bar:', err.message)), 60 * 60 * 1000); // new votes
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);
