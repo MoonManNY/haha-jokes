@@ -398,7 +398,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .tab-dot.on{display:block}
 
 /* ── NSFW (18+) section ──────────────────────────────────── */
-.adult-pill{border-color:rgba(255,60,110,.45);color:#ff8fa8}
+.adult-pill{border-color:var(--accent);background:rgba(255,60,110,.2);color:#ffb3c4;font-weight:800}
+.adult-pill:hover{background:rgba(255,60,110,.35);color:#fff}
 .adult-bar{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:10px;
   margin:0 var(--pad) 6px;padding:7px 8px 7px 14px;border-radius:50px;font-size:clamp(12px,3vw,14px);font-weight:800;
   color:#ffb3c4;background:rgba(255,60,110,.14);border:1px solid rgba(255,60,110,.45)}
@@ -1421,11 +1422,22 @@ function categoryPill(cat) {
   return btn;
 }
 
+// The NSFW section is also in the full list, because that is where people look for it
+function adultPill() {
+  const btn = document.createElement('button');
+  btn.className = 'cat-pill adult-pill';
+  btn.textContent = '🔞 NSFW';
+  btn.onclick = () => { closeOverlay('catModal'); openAdult(); };
+  return btn;
+}
+
 function showCategories() {
   // Misc is the biggest but says the least, so it is only in the full list
   const top = categories.filter(c => c !== 'Misc').slice(0, 8);
   document.getElementById('catTop').replaceChildren(...['', ...top].map(categoryPill));
-  document.getElementById('catList').replaceChildren(...['', ...[...categories].sort()].map(categoryPill));
+  const list = ['', ...[...categories].sort()].map(categoryPill);
+  if (!adultMode) list.splice(1, 0, adultPill());
+  document.getElementById('catList').replaceChildren(...list);
   fitCategories();
 }
 
