@@ -83,14 +83,18 @@ async function initDb() {
   await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_token   TEXT`);
   await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_sent_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_sends   INTEGER DEFAULT 0`);
+  // Set the first time someone logs in with this email. Until then session_id is only a claim,
+  // because anyone can type in any address.
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS logged_in_at    TIMESTAMPTZ`);
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS restore_codes (
-      email      TEXT PRIMARY KEY,
-      code_hash  TEXT NOT NULL,
-      attempts   INTEGER DEFAULT 0,
+    CREATE TABLE IF NOT EXISTS login_links (
+      token_hash TEXT PRIMARY KEY,
+      email      TEXT NOT NULL,
+      used_at    TIMESTAMPTZ,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
 
   await pool.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
   await pool.query(`
@@ -554,16 +558,6 @@ async function getRelatedJokes(jokeId, category, sessionId, limit = 3) {
 // active = 1 means the digest was asked for; it is only sent once confirmed_at is set too.
 // An email keeps the session it was first linked to, so nobody else can re-point it.
 
-// Links an email to a session for restoring progress. Does not sign it up for the digest.
-async function saveProgressEmail(email, sessionId) {
-  await pool.query(`
-    INSERT INTO email_subscribers (email, session_id, active)
-    VALUES ($1, $2, 0)
-    ON CONFLICT (email) DO UPDATE
-      SET session_id = COALESCE(email_subscribers.session_id, EXCLUDED.session_id)
-  `, [email, sessionId]);
-}
-
 // Asks for the digest. Returns the token for the links in the welcome email, or null if no
 // email should go out: already confirmed, or this address was sent one too recently.
 // An address gets at most 3 welcome emails a day, 2 minutes apart, so nobody can be flooded.
@@ -639,45 +633,117 @@ async function unsubscribeByToken(token) {
   );
 }
 
-// Works for unsubscribed emails too, so opting out of the digest doesn't lose progress
-async function getSessionForEmail(email) {
+// ── Login by emailed link ─────────────────────────────────────
+// Logging in puts the account's session id in the browser, so every device shares one history.
+const hashToken = token => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+async function inTransaction(work) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+// Returns a token for the login email, or null if this address got one in the last minute or
+// 10 in the last day, so nobody can be flooded. Earlier links keep working until they expire.
+async function createLoginLink(email) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  return inTransaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
+    await client.query(`DELETE FROM login_links WHERE created_at < NOW() - INTERVAL '1 day'`);
+    const { rowCount } = await client.query(`
+      INSERT INTO login_links (token_hash, email)
+      SELECT $1, $2
+      WHERE (SELECT COUNT(*) FROM login_links WHERE email = $2) < 10
+        AND NOT EXISTS (SELECT 1 FROM login_links WHERE email = $2 AND created_at > NOW() - INTERVAL '1 minute')
+    `, [hashToken(token), email]);
+    return rowCount ? token : null;
+  });
+}
+
+// The email could not be sent, so let the person try again straight away
+async function deleteLoginLink(token) {
+  await pool.query('DELETE FROM login_links WHERE token_hash = $1', [hashToken(token)]);
+}
+
+// Links last an hour and work once. Adds what this browser has rated so far to the account.
+// Returns the account's session id, or null if the link no longer works.
+async function redeemLoginLink(token, browserSid) {
+  return inTransaction(async client => {
+    const { rows: [link] } = await client.query(`
+      UPDATE login_links SET used_at = NOW()
+      WHERE token_hash = $1 AND used_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
+      RETURNING email
+    `, [hashToken(token)]);
+    if (!link) return null;
+
+    await client.query(
+      'INSERT INTO email_subscribers (email, active) VALUES ($1, 0) ON CONFLICT (email) DO NOTHING', [link.email]
+    );
+    const { rows: [account] } = await client.query(
+      'SELECT session_id, logged_in_at FROM email_subscribers WHERE email = $1 FOR UPDATE', [link.email]
+    );
+
+    let sid = account.session_id;
+    if (!account.logged_in_at) {
+      // First login: start a private session id, since whoever typed this address in before may
+      // know the old one. Progress saved under the old one is copied over.
+      const claimed = account.session_id;
+      sid = crypto.randomUUID();
+      if (claimed && claimed !== browserSid) {
+        await client.query(`
+          INSERT INTO user_ratings (session_id, joke_id, rating, rated_at)
+          SELECT $2, joke_id, rating, rated_at FROM user_ratings WHERE session_id = $1
+        `, [claimed, sid]);
+      }
+      await client.query(
+        'UPDATE email_subscribers SET session_id = $2, logged_in_at = NOW() WHERE email = $1', [link.email, sid]
+      );
+    }
+
+    // Leave the browser's ratings alone if they belong to somebody else's account
+    const { rowCount: otherAccount } = await client.query(
+      'SELECT 1 FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL', [browserSid]
+    );
+    if (browserSid !== sid && !otherAccount) {
+      await client.query(`
+        DELETE FROM user_ratings a USING user_ratings b
+        WHERE a.session_id = $1 AND b.session_id = $2 AND a.joke_id = b.joke_id
+      `, [browserSid, sid]);
+      await client.query('UPDATE user_ratings SET session_id = $2 WHERE session_id = $1', [browserSid, sid]);
+    }
+    return sid;
+  });
+}
+
+// The email this session is logged in with, or null
+async function getAccountEmail(sessionId) {
   const { rows } = await pool.query(
-    'SELECT session_id FROM email_subscribers WHERE email = $1',
-    [email]
+    'SELECT email FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL', [sessionId]
   );
-  return rows[0]?.session_id || null;
+  return rows[0]?.email || null;
 }
 
-// ── Restore codes (prove you own the email before getting its session) ──
-const hashCode = code => crypto.createHash('sha256').update(code).digest('hex');
-
-// Returns a new code, or null if the email is unknown or got a code in the last 2 minutes.
-async function createRestoreCode(email) {
-  if (!await getSessionForEmail(email)) return null;
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alike characters
-  const code = Array.from({ length: 8 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
-  const { rowCount } = await pool.query(`
-    INSERT INTO restore_codes (email, code_hash) VALUES ($1, $2)
-    ON CONFLICT (email) DO UPDATE
-      SET code_hash = EXCLUDED.code_hash, attempts = 0, created_at = NOW()
-      WHERE restore_codes.created_at < NOW() - INTERVAL '2 minutes'
-  `, [email, hashCode(code)]);
-  return rowCount ? code : null;
-}
-
-// Codes last 15 minutes, allow 5 tries, and work once. Returns the session id or null.
-async function redeemRestoreCode(email, code) {
-  const { rowCount: tried } = await pool.query(`
-    UPDATE restore_codes SET attempts = attempts + 1
-    WHERE email = $1 AND attempts < 5 AND created_at > NOW() - INTERVAL '15 minutes'
-  `, [email]);
-  if (!tried) return null;
-  // The code is spent but the row stays, so the 2-minute resend limit still applies.
-  const { rowCount: matched } = await pool.query(
-    `UPDATE restore_codes SET attempts = 5, code_hash = '' WHERE email = $1 AND code_hash = $2`,
-    [email, hashCode(code)]
-  );
-  return matched ? getSessionForEmail(email) : null;
+// Days in a row with a rating, up to today or yesterday in the visitor's time zone
+async function getStreak(sessionId, timeZone) {
+  const { rows } = await pool.query(`
+    SELECT DISTINCT (NOW() AT TIME ZONE $2)::date - (rated_at::timestamptz AT TIME ZONE $2)::date AS days_ago
+    FROM user_ratings WHERE session_id = $1 AND rating <> 'skip'
+    ORDER BY days_ago
+  `, [sessionId, timeZone]);
+  const ago = rows.map(r => r.days_ago);
+  if (!ago.length || ago[0] > 1) return { days: 0, ratedToday: false };
+  let days = 1;
+  while (ago[days] === ago[0] + days) days++;
+  return { days, ratedToday: ago[0] === 0 };
 }
 
 async function getAllJokeIds() {
@@ -769,8 +835,8 @@ module.exports = {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  saveProgressEmail, requestDigest, allowConfirmResend, confirmByToken, rateByToken,
-  getSubscribers, getConfirmedSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken,
+  getSubscribers, getConfirmedSubscribers, unsubscribeByToken, createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool

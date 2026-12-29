@@ -147,14 +147,32 @@ async function sendWelcome(email, base, token, joke) {
   });
 }
 
-async function sendRestoreCode(email, code) {
+async function sendLoginLink(email, base, token) {
+  const url = `${base}/login/${token}`;
   await sendEmail({
     to:      [email],
-    subject: 'Your HaHa.com restore code',
-    text:    `Your code to restore your HaHa.com progress is: ${code}\n\n` +
-             `It works once and expires in 15 minutes.\n` +
-             `If you didn't ask for this, you can ignore this email.`
+    subject: 'Your HaHa.com login link',
+    text:    `Click to log in to HaHa.com:\n${url}\n\n` +
+             `The link works once, for the next hour. Open it on the device you want to use.\n\n` +
+             `Didn't ask for this? You can ignore this email.`,
+    html: `<!DOCTYPE html>
+<html>
+<body style="background:#08080f;padding:32px 16px;margin:0">
+  <div style="max-width:520px;margin:0 auto;text-align:center;font-family:system-ui,sans-serif">
+    <div style="font-size:52px">&#x1F602;</div>
+    <h1 style="color:#fff;font-size:26px;margin:8px 0 16px">Log in to HaHa.com</h1>
+    <p style="color:#b8b8cc;font-size:16px;line-height:1.6;margin:0 0 28px">
+      Your jokes and streak are waiting.
+    </p>
+    <a href="${url}" style="display:inline-block;background:#ff3c6e;color:#fff;text-decoration:none;padding:14px 40px;border-radius:50px;font-weight:800;font-size:16px">Log in</a>
+    <p style="color:#8888a8;font-size:13px;line-height:1.6;margin:32px 0 0">
+      The link works once, for the next hour. Open it on the device you want to use.<br>
+      Didn't ask for this? You can ignore this email.
+    </p>
+  </div>
+</body>
+</html>`
   });
 }
 
-module.exports = { sendDigest, sendWelcome, sendRestoreCode, isEmailConfigured };
+module.exports = { sendDigest, sendWelcome, sendLoginLink, isEmailConfigured };

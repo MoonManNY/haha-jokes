@@ -12,13 +12,14 @@ const {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  saveProgressEmail, requestDigest, allowConfirmResend, confirmByToken, rateByToken,
-  getSubscribers, getConfirmedSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken,
+  getSubscribers, getConfirmedSubscribers, unsubscribeByToken,
+  createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
-const { sendDigest, sendWelcome, sendRestoreCode, isEmailConfigured } = require('./mailer');
+const { sendDigest, sendWelcome, sendLoginLink, isEmailConfigured } = require('./mailer');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -82,8 +83,8 @@ function adminAuth(req, res, next) {
 const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many submissions — try again later' } });
 const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
 const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
-const restoreLimiter   = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
-const verifyLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
+const loginLimiter     = rateLimit({ windowMs: 60*60*1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
+const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
 
 app.use(express.json());
 app.use('/admin.html', adminAuth);
@@ -294,16 +295,6 @@ app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Save progress: links the email to this session, without the digest
-app.post('/api/save-progress', subscribeLimiter, async (req, res) => {
-  try {
-    const email = cleanEmail(req.body.email);
-    if (!email) return res.status(400).json({ error: 'Invalid email' });
-    await saveProgressEmail(email, req.sid);
-    res.json({ ok: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
-});
-
 // Pages for the links in our emails. Opening a link only asks, and the button does the work:
 // mail scanners open links on their own, which would confirm people who never agreed.
 const emailLinkPage = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/>
@@ -361,30 +352,87 @@ app.post('/unsubscribe/:token', async (req, res) => {
   } catch (e) { res.status(500).send(emailLinkPage('Unsubscribe', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
-// Restore session by email, step 1: email a one-time code.
-// The reply is the same whether or not the email is known.
-app.post('/api/auth/restore', restoreLimiter, async (req, res) => {
+// Log in, step 1: email a link. New addresses get one too, so the reply never tells
+// whether an address has an account.
+app.post('/api/login', loginLimiter, async (req, res) => {
   try {
-    const email = String(req.body.email || '').toLowerCase().trim();
-    if (!email || !email.includes('@')) return res.status(400).json({ error: 'Invalid email' });
-    if (!isEmailConfigured()) return res.status(503).json({ error: 'Restore is not available right now' });
-    res.json({ sent: true });
-    const code = await createRestoreCode(email);
-    if (code) await sendRestoreCode(email, code);
+    const email = cleanEmail(req.body.email);
+    if (!email) return res.status(400).json({ error: 'Invalid email' });
+    if (!isEmailConfigured()) return res.status(503).json({ error: 'Login is not available right now' });
+    const token = await createLoginLink(email);
+    if (!token) return res.status(429).json({ error: 'We already sent you a link. Check your inbox and spam, or try again in a minute.' });
+    try {
+      await sendLoginLink(email, siteUrl(req), token);
+    } catch (e) {
+      console.error('[Login] Could not send email:', e.message);
+      await deleteLoginLink(token);
+      return res.status(502).json({ error: 'We couldn\'t send the email. Please try again.' });
+    }
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Step 2: the link in the email. The browser that asked for it is logged in straight away.
+// Any other one gets a button, because mail scanners open links and would use them up.
+app.get('/login/:token', (_req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.send(emailLinkPage('Log in', `<h1 id="title">Log in to HaHa.com</h1><p id="text">Your jokes and streak will be here too.</p><br/>
+<button id="go">Log in</button><p><a id="home" href="/" hidden>Back to HaHa.com</a></p>
+<script>
+const $ = id => document.getElementById(id);
+async function logIn() {
+  $('go').disabled = true;
+  $('go').textContent = 'Logging in…';
+  try {
+    const r = await fetch('/api/login/redeem', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Session-ID': localStorage.getItem('haha_sid') || '' },
+      body: JSON.stringify({ token: location.pathname.split('/').pop() })
+    });
+    const d = await r.json();
+    if (d.session_id) {
+      localStorage.removeItem('haha_login_asked');
+      localStorage.setItem('haha_just_logged_in', '1');
+      localStorage.setItem('haha_sid', d.session_id);
+      location.replace('/');
+      return;
+    }
+    if (r.status === 404) {
+      $('title').textContent = 'This link no longer works';
+      $('text').textContent = 'Links work once and last an hour. Tap Log in on the site to get a new one.';
+      $('go').hidden = true;
+      $('home').hidden = false;
+      return;
+    }
+    $('text').textContent = d.error || 'Something went wrong. Please try again.';
+  } catch (e) { $('text').textContent = 'Connection error. Please try again.'; }
+  $('go').disabled = false;
+  $('go').textContent = 'Log in';
+}
+$('go').onclick = logIn;
+if (Date.now() - Number(localStorage.getItem('haha_login_asked') || 0) < 3600000) logIn();
+</script>`));
+});
+
+app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
+  try {
+    const session_id = await redeemLoginLink(req.body.token, req.sid);
+    if (!session_id) return res.status(404).json({ error: 'This link no longer works' });
+    res.json({ session_id });
   } catch (e) {
-    console.error('[Restore] Could not send code:', e.message);
-    if (!res.headersSent) res.status(500).json({ error: 'Something went wrong' });
+    console.error('[Login] Could not log in:', e.message);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 
-// Step 2: swap the code for the session
-app.post('/api/auth/restore/verify', verifyLimiter, async (req, res) => {
+// Who is logged in, and their streak
+app.get('/api/me', async (req, res) => {
   try {
-    const email = String(req.body.email || '').toLowerCase().trim();
-    const code  = String(req.body.code  || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const session_id = await redeemRestoreCode(email, code);
-    if (!session_id) return res.json({ found: false });
-    res.json({ found: true, session_id });
+    const email = await getAccountEmail(req.sid);
+    if (!email) return res.json({ email: null });
+    let tz = String(req.query.tz || 'UTC');
+    try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
+    res.json({ email, streak: await getStreak(req.sid, tz) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

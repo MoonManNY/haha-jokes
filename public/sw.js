@@ -1,4 +1,4 @@
-const CACHE = 'haha-v3';
+const CACHE = 'haha-v4';
 const STATIC = ['/', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', e => {
@@ -20,7 +20,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/share/')) return;
+  if (/^\/(api|share|login|confirm|rate|unsubscribe)\//.test(url.pathname)) return;
 
   e.respondWith(
     caches.match(e.request).then(cached => {
