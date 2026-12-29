@@ -648,6 +648,61 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 /* ── Keyboard hint ───────────────────────────────────────── */
 @media(hover:hover){.kb-hint{font-size:13px;color:var(--muted);}.swipe-hint{display:none}}
 @media(hover:none){.kb-hint{display:none}}
+
+/* ── Computers: menu on top, categories left, favorites right ─ */
+.side,.side[hidden]{display:none}
+@media(min-width:1000px) and (min-height:520px){
+  body::before{display:none}
+  .shell{max-width:1360px;padding:0 28px;display:grid;column-gap:32px;
+    grid-template-columns:210px minmax(0,1fr) 290px;grid-template-rows:76px auto auto minmax(0,1fr)}
+  header{grid-area:1/1/2/4;padding:0}
+  .brand-logo{font-size:2.1rem}.brand-name{font-size:1.7rem}
+  #hpDB,#hpSeen{display:none}
+  .tabbar{grid-area:1/2/2/3;z-index:2;align-self:center;justify-self:center;height:48px;gap:4px;padding:0;
+    background:none;border:0;backdrop-filter:none}
+  .tab{flex:none;flex-direction:row;gap:8px;padding:0 16px;border-radius:50px;font-size:15px}
+  .tab em{font-size:1.15rem}
+  .tab:hover{color:#fff}
+  .tab.active{background:rgba(255,60,110,.18);color:#ffb3c4}
+  .prog-wrap{grid-area:2/2/3/3}
+  .adult-bar{grid-area:3/2/4/3}
+  .views{grid-area:4/2/5/3}
+  .cat-row{display:none}
+  .side:not([hidden]){display:flex;flex-direction:column;min-height:0;overflow-y:auto;scrollbar-width:thin;
+    scrollbar-color:rgba(255,255,255,.18) transparent;padding-bottom:20px}
+  .side-l{grid-area:2/1/5/2;gap:2px}
+  .side-r{grid-area:2/3/5/4;gap:10px}
+  .side h2{font-size:16px;font-weight:800;color:#fff;padding:0 12px 8px}
+  .side-r h2{padding-inline:0}
+  .side .cat-pill{flex:none;width:100%;min-height:40px;padding:0 12px;border-radius:10px;border-color:transparent;
+    background:none;text-align:left;font-size:15px;color:#c4c4d8}
+  .side .cat-pill:hover{background:rgba(255,255,255,.07);color:#fff}
+  .side .cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));color:#fff}
+  .side .adult-pill{color:#ffb3c4}
+  .fav{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:14px;
+    padding:13px 15px;color:var(--text);font:inherit;cursor:pointer}
+  .fav:hover{border-color:rgba(255,255,255,.3)}
+  .fav b{display:block;font-size:15px;line-height:1.35}
+  .fav span{display:block;margin-top:4px;font-size:14px;color:var(--muted)}
+  #vPlay{padding:0}
+  .card{padding:36px 40px;gap:18px}
+  .card::before{margin:-36px -40px 0}
+  .card-title{font-size:1.5rem}
+  .card-story{font-size:1.25rem;line-height:1.6}
+  .punchline{font-size:1.35rem;padding:18px 22px}
+  .rate-bar{padding:16px 0 22px}
+  .rbtn{flex-direction:row;justify-content:center;gap:10px;min-height:60px;font-size:17px}
+  .toast{bottom:24px}
+  .modal-overlay{align-items:center}
+  .modal-box{border-radius:var(--r);transform:translateY(24px)}
+  #vLaughs.active,#vTop.active,#vSearch.active,#vSubmit.active{padding-bottom:24px}
+}
+/* Small laptops: not enough room for the right column */
+@media(min-width:1000px) and (max-width:1199px) and (min-height:520px){
+  .shell{grid-template-columns:190px minmax(0,1fr) 0;column-gap:24px}
+  .side-r:not([hidden]){display:none}
+  #hpLoved{display:none}.tab{padding:0 11px}
+}
 </style>
 </head>
 <body>
@@ -684,6 +739,10 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <span>🔞 NSFW jokes</span>
     <button class="adult-leave" onclick="leaveAdult()">Back to all jokes</button>
   </div>
+
+  <!-- Only on computers -->
+  <nav class="side side-l" aria-label="Categories"><h2>Categories</h2><div id="sideCats"></div></nav>
+  <aside class="side side-r" id="sideFavs" hidden><h2>Crowd favorites</h2></aside>
 
   <!-- Views -->
   <div class="views">
@@ -1013,6 +1072,7 @@ function showSection(adult) {
   document.getElementById('searchInput').value = '';
   onSearchInput();
   loadCategories();
+  loadFavorites();
   renderLaughs();
   if (activeView === 'Top') refreshTop();
   const joke = sharedAdultJoke;
@@ -1699,6 +1759,9 @@ function showCategories() {
   const list = ['', ...[...categories].sort()].map(categoryPill);
   if (!adultMode) list.splice(1, 0, adultPill());
   document.getElementById('catList').replaceChildren(...list);
+  const side = ['', ...[...categories].sort()].map(categoryPill);
+  if (!adultMode) side.push(adultPill());
+  document.getElementById('sideCats').replaceChildren(...side);
   fitCategories();
 }
 
@@ -1726,6 +1789,7 @@ function openCategories() {
 function setCategory(cat) {
   currentCategory = cat || null;
   closeOverlay('catModal');
+  showView('Play');
   showCategories();
   loadNextJoke();
 }
@@ -1880,6 +1944,29 @@ async function loadRelated(joke) {
     wrap.style.display = 'flex';
   } catch(e) {}
 }
+
+// The right column on computers: jokes other visitors liked most
+const wide = matchMedia('(min-width:1200px) and (min-height:520px)');
+async function loadFavorites() {
+  if (!wide.matches) return;
+  const box = document.getElementById('sideFavs'), adult = adultMode;
+  let jokes = [];
+  try { jokes = await GET(inSection('/api/jokes/top?limit=7')); } catch(e) {}
+  if (adult !== adultMode) return;
+  box.querySelectorAll('.fav').forEach(b => b.remove());
+  box.hidden = !Array.isArray(jokes) || !jokes.length;
+  if (box.hidden) return;
+  for (const j of jokes) {
+    const btn = document.createElement('button');
+    btn.className = 'fav';
+    btn.innerHTML = '<b></b><span></span>';
+    btn.firstChild.textContent = j.title || j.category;
+    btn.lastChild.textContent = `${CAT_EMOJI[j.category] || CAT_EMOJI.default} ${j.category}`;
+    btn.onclick = () => { showView('Play'); loadSpecificJoke(j.id); };
+    box.appendChild(btn);
+  }
+}
+wide.addEventListener('change', loadFavorites);
 
 async function loadSpecificJoke(id) {
   try {
@@ -2309,6 +2396,7 @@ if (sharedId) {
 if (location.pathname === '/leaderboard') openLeaderboard();
 refreshStats();
 loadCategories();
+loadFavorites();
 initStreak();
 const account = initAccount().catch(() => {});
 if (justLoggedIn) {
