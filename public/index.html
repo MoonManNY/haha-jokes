@@ -829,8 +829,31 @@ if (!SID) {
 // API helpers
 // ═══════════════════════════════════════════════════════════
 const H = { 'X-Session-ID': SID };
-async function GET(url)       { const r = await fetch(url,{headers:H}); return r.json(); }
-async function POST(url, body){ const r = await fetch(url,{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json(); }
+// While an update goes live, Railway answers 502 for up to a minute without passing the request on.
+// Our own server always explains an error, so an unexplained 502 to 504 means it is restarting.
+const RESTARTING = 'HaHa is restarting. Please try again in a minute.';
+async function send(url, opts, tries, onWait) {
+  for (let i = 1; ; i++) {
+    const r = await fetch(url, opts);
+    if (r.status < 502 || r.status > 504) return r.json();
+    const d = await r.json().catch(() => ({}));
+    if (d.error) return d;
+    if (i >= tries) throw new Error(RESTARTING);
+    if (onWait) onWait();
+    await new Promise(done => setTimeout(done, 4000));
+  }
+}
+async function GET(url) { return send(url, { headers: H }, 20); }
+// Tries once. SAVE is for things that are safe to send twice, and keeps trying for about 75 seconds.
+async function POST(url, body, tries = 1, onWait) {
+  try {
+    return await send(url, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, tries, onWait);
+  } catch (e) {
+    if (e.message === RESTARTING) return { error: RESTARTING };
+    throw e;
+  }
+}
+const SAVE = (url, body, onWait) => POST(url, body, 20, onWait);
 
 // ═══════════════════════════════════════════════════════════
 // STATE
@@ -1057,7 +1080,7 @@ async function rate(r) {
   popEmoji(rand(pops[r]));
   showToast(rand(toasts[r]));
 
-  POST(`/api/jokes/${joke.id}/rate`, { rating: r }).then(askNickname).catch(()=>{});
+  SAVE(`/api/jokes/${joke.id}/rate`, { rating: r }).then(askNickname).catch(()=>{});
   checkStreak();
   dismissCard('left', () => { loadNextJoke(); refreshStats(); refreshLaughs(); });
 }
@@ -1066,7 +1089,7 @@ async function skip() {
   if (!currentJoke) return;
   const id = currentJoke.id;
   currentJoke = null;
-  POST(`/api/jokes/${id}/rate`, { rating: 'skip' }).catch(()=>{});
+  SAVE(`/api/jokes/${id}/rate`, { rating: 'skip' }).catch(()=>{});
   dismissCard('right', loadNextJoke);
 }
 
@@ -1368,7 +1391,8 @@ function renderSearchResults(jokes, q) {
 }
 
 async function searchRate(jokeId, rating) {
-  await POST(`/api/jokes/${jokeId}/rate`, { rating });
+  const saved = await SAVE(`/api/jokes/${jokeId}/rate`, { rating });
+  if (saved.error) return showToast(saved.error);
   if (searchCache[jokeId]) searchCache[jokeId].user_rating = rating;
   // Update button styles in-place
   const card = document.getElementById('sc'+jokeId);
@@ -1658,7 +1682,10 @@ async function saveNickname() {
   const btn = document.getElementById('nickSave');
   btn.disabled = true;
   try {
-    const r = await POST('/api/nickname', { nickname: document.getElementById('nickInput').value });
+    const r = await SAVE('/api/nickname', { nickname: document.getElementById('nickInput').value }, () => {
+      msg.className = 'modal-msg';
+      msg.textContent = 'HaHa is restarting. Your nickname will be saved in a moment…';
+    });
     if (r.ok) {
       closeOverlay('nickModal');
       showToast(`Hello, ${r.name}! 👋`);
