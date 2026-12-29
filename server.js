@@ -414,7 +414,7 @@ async function logIn() {
     const d = await r.json();
     if (d.session_id) {
       localStorage.removeItem('haha_login_asked');
-      localStorage.setItem('haha_just_logged_in', '1');
+      sessionStorage.setItem('haha_just_logged_in', '1'); // this tab only, not others that reload
       localStorage.setItem('haha_sid', d.session_id);
       location.replace('/');
       return;
