@@ -153,11 +153,41 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .cat-merge{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.05);font-size:.86rem;color:#aaa}
 .cat-merge strong{color:#fff}
 .sim-badge{font-size:.72rem;color:#7b61ff;font-weight:700;grid-column:1/-1;margin-bottom:6px}
+
+/* menu: a list beside the page on computers, a bar with a drop-down on phones */
+[data-menu]{scroll-margin-top:20px}
+.wrap{padding-bottom:70vh} /* so that the last sections can reach the top too */
+.menu-btn{display:none}
+.menu-list a{display:block;padding:7px 12px;border-radius:8px;border-left:3px solid transparent;color:#b0b0cc;font-size:.88rem;font-weight:700}
+.menu-list a:hover{background:rgba(255,255,255,.05);color:#fff}
+.menu-list a.on{background:rgba(123,97,255,.18);border-left-color:#7b61ff;color:#fff}
+.menu-list small{display:block;font-size:.72rem;font-weight:400;color:#8f8fae;margin-top:1px}
+@media(min-width:960px){
+  body{display:grid;grid-template-columns:215px minmax(0,1000px);gap:28px;justify-content:center}
+  .wrap{width:100%;margin:0}
+  .menu{position:sticky;top:20px;align-self:start;max-height:calc(100vh - 40px);overflow-y:auto}
+}
+@media(max-width:959px){
+  [data-menu]{scroll-margin-top:72px}
+  .menu{position:sticky;top:0;z-index:100;margin:-20px -20px 18px;padding:8px 12px;background:#111120;border-bottom:1px solid rgba(255,255,255,.12)}
+  .menu-btn{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:1px solid rgba(123,97,255,.4);
+    border-radius:10px;background:#15152a;color:#fff;font:inherit;font-size:.95rem;font-weight:700;cursor:pointer}
+  .menu-btn::after{content:'▾';margin-left:auto;color:#b39ddb}
+  .menu-list{display:none;position:absolute;left:0;right:0;top:100%;padding:8px 12px 12px;background:#111120;
+    border-bottom:1px solid rgba(255,255,255,.12);box-shadow:0 16px 30px rgba(0,0,0,.6);max-height:calc(100vh - 70px);overflow-y:auto}
+  .menu.open .menu-list{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  .menu.open .menu-btn::after{content:'▴'}
+  .menu-list a{min-height:44px}
+}
 </style>
 </head>
 <body>
+<nav class="menu" id="menu" aria-label="Sections">
+  <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="menuList">☰ <span id="menuNow">Overview</span></button>
+  <div class="menu-list" id="menuList"></div>
+</nav>
 <div class="wrap">
-  <h1>HaHa<span>.com</span> Admin</h1>
+  <h1 id="overview" data-menu="Overview">HaHa<span>.com</span> Admin</h1>
   <p class="sub"><a href="/">← Back to site</a> &nbsp;·&nbsp; Refreshes on load</p>
 
   <!-- Stats -->
@@ -178,7 +208,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
 
   <!-- Jokes management -->
-  <div class="section-h">
+  <div class="section-h" id="jokes" data-menu="Jokes">
     <h2>Manage Jokes</h2>
     <span class="count-badge" id="jokeCount">…</span>
   </div>
@@ -205,7 +235,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div class="pager" id="pager"></div>
 
   <!-- Categories -->
-  <div class="section-h">
+  <div class="section-h" id="categories" data-menu="Categories">
     <h2>Categories</h2>
     <span class="count-badge" id="catCount">…</span>
   </div>
@@ -217,7 +247,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="catList"><div class="spinner"></div></div>
 
   <!-- Chuck Norris -->
-  <div class="section-h">
+  <div class="section-h" id="chuck-norris" data-menu="Chuck Norris">
     <h2>Chuck Norris</h2>
     <span class="count-badge" id="cnCount">…</span>
   </div>
@@ -228,7 +258,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
 
   <!-- Jokes Claude has read -->
-  <div class="section-h">
+  <div class="section-h" id="repairs" data-menu="Repairs and ratings">
     <h2>Claude's Repairs and Ratings</h2>
     <span class="count-badge" id="scCount">…</span>
   </div>
@@ -251,14 +281,14 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div class="pager" id="scPager"></div>
 
   <!-- Hidden or translated by hand -->
-  <div class="section-h">
+  <div class="section-h" id="hidden" data-menu="Hidden or translated">
     <h2>Hidden or Translated Jokes</h2>
     <span class="count-badge" id="heCount">…</span>
   </div>
   <div id="heList"><div class="spinner"></div></div>
 
   <!-- Joke clean-up -->
-  <div class="section-h">
+  <div class="section-h" id="clean-up" data-menu="Clean-up">
     <h2>Joke Clean-up</h2>
     <span class="count-badge" id="lbCount">…</span>
   </div>
@@ -272,7 +302,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div class="pager" id="lbPager"></div>
 
   <!-- Reports -->
-  <div class="section-h">
+  <div class="section-h" id="reports" data-menu="Reports">
     <h2>Reports</h2>
     <span class="count-badge" id="reportCount">…</span>
   </div>
@@ -282,7 +312,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="reportList"><div class="spinner"></div></div>
 
   <!-- Subscribers -->
-  <div class="section-h" style="margin-top:32px">
+  <div class="section-h" id="subscribers" data-menu="Email subscribers" style="margin-top:32px">
     <h2>Email Subscribers</h2>
     <span class="count-badge" id="subCount">…</span>
   </div>
@@ -297,7 +327,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="subList"><div class="spinner"></div></div>
 
   <!-- Leaderboard -->
-  <div class="section-h" style="margin-top:32px">
+  <div class="section-h" id="leaderboard" data-menu="Leaderboard" style="margin-top:32px">
     <h2>Leaderboard</h2>
     <span class="count-badge" id="boardCount">…</span>
   </div>
@@ -305,14 +335,14 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="boardTop"><div class="spinner"></div></div>
 
   <!-- Nicknames -->
-  <div class="section-h" style="margin-top:32px">
+  <div class="section-h" id="nicknames" data-menu="Nicknames" style="margin-top:32px">
     <h2>Leaderboard Nicknames</h2>
     <span class="count-badge" id="nickCount">…</span>
   </div>
   <div id="nickList"><div class="spinner"></div></div>
 
   <!-- Duplicates -->
-  <div class="section-h" style="margin-top:32px">
+  <div class="section-h" id="duplicates" data-menu="Duplicates" style="margin-top:32px">
     <h2>Potential Duplicates</h2>
     <span class="count-badge" id="dupCount">…</span>
   </div>
@@ -460,7 +490,7 @@ function renderPager(total, cur, limit) {
   document.getElementById('pager').innerHTML = html;
 }
 
-function goPage(p) { page = p; loadJokes(); scrollTo(0,0); }
+function goPage(p) { page = p; loadJokes(); document.getElementById('jokes').scrollIntoView(); }
 
 // ── Filters / search ─────────────────────────────────────────
 function setFilter(btn, f) {
@@ -1049,6 +1079,46 @@ async function aiReviewAll() {
 }
 
 localStorage.setItem('haha_admin', '1'); // the site then asks the server whether to show Remove buttons
+
+// ── Menu ─────────────────────────────────────────────────────
+// Every element with data-menu gets a line here, so a new section only needs an id and data-menu.
+(() => {
+  const menu = document.getElementById('menu'), btn = document.getElementById('menuBtn');
+  const items = [...document.querySelectorAll('[data-menu]')].map(section => {
+    const link = document.createElement('a'), badge = section.querySelector('.count-badge');
+    link.href = '#' + section.id;
+    link.textContent = section.dataset.menu;
+    if (badge) {
+      const count = link.appendChild(document.createElement('small'));
+      const copy = () => { count.textContent = badge.textContent; };
+      copy();
+      new MutationObserver(copy).observe(badge, { childList: true, characterData: true, subtree: true });
+    }
+    document.getElementById('menuList').append(link);
+    return { section, link };
+  });
+
+  const open = on => { menu.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); };
+  btn.addEventListener('click', () => open(!menu.classList.contains('open')));
+  document.addEventListener('click', e => { if (!menu.contains(e.target) || e.target.closest('a')) open(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+
+  // Mark the section being looked at
+  let now;
+  const mark = () => {
+    const item = items.filter(i => i.section.getBoundingClientRect().top <= 100).pop() || items[0];
+    if (item === now) return;
+    now = item;
+    for (const i of items) {
+      i.link.classList.toggle('on', i === item);
+      if (i === item) i.link.setAttribute('aria-current', 'true'); else i.link.removeAttribute('aria-current');
+    }
+    document.getElementById('menuNow').textContent = item.section.dataset.menu;
+  };
+  addEventListener('scroll', mark, { passive: true });
+  addEventListener('resize', mark);
+  mark();
+})();
 
 // ── Boot ─────────────────────────────────────────────────────
 loadStats();
