@@ -5,6 +5,7 @@ const { madeUpName } = require('./leaderboard');
 const { cleanJoke, isVisible } = require('./cleanup');
 const { categoryName } = require('./categories');
 const keptChuckNorris  = require('./chuck-norris');
+const handEdits        = require('./hand-edits');
 const { findSimilarPairs } = require('./similar');
 
 const pool = new Pool({
@@ -190,6 +191,21 @@ async function initDb() {
       console.warn('[DB] Could not hide Chuck Norris jokes:', e.message);
     }
   }
+
+  // Jokes hidden or translated by hand (hand-edits.js): what they were before, for undo
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hand_edits (
+      joke_id       INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      hidden        BOOLEAN NOT NULL,
+      old_title     TEXT, old_story TEXT NOT NULL, old_punchline TEXT NOT NULL,
+      new_title     TEXT, new_story TEXT NOT NULL, new_punchline TEXT NOT NULL,
+      undone        BOOLEAN NOT NULL DEFAULT FALSE
+    )
+  `);
+  try {
+    const n = await applyHandEdits();
+    if (n) console.log(`[DB] Hid or translated ${n} jokes`);
+  } catch (e) { console.warn('[DB] Could not hide or translate jokes:', e.message); }
 
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
@@ -1224,6 +1240,55 @@ async function getChuckNorrisStatus() {
   return r;
 }
 
+// ── Jokes hidden or translated by hand ────────────────────────
+// Each joke in hand-edits.js is changed once. Its row stays after an undo, so a restart doesn't change it again.
+async function applyHandEdits() {
+  const col = f => handEdits.map(f);
+  return inTransaction(async client => {
+    const { rowCount } = await client.query(`
+      WITH e AS (
+        SELECT * FROM unnest($1::text[], $2::boolean[], $3::text[], $4::text[], $5::text[])
+          AS t(external_id, hidden, title, story, punchline)
+      ), saved AS (
+        INSERT INTO hand_edits (joke_id, hidden, old_title, old_story, old_punchline, new_title, new_story, new_punchline)
+        SELECT j.id, e.hidden, j.title, j.story, j.punchline,
+               COALESCE(e.title, j.title), COALESCE(e.story, j.story), COALESCE(e.punchline, j.punchline)
+        FROM jokes j JOIN e ON e.external_id = j.external_id
+        WHERE j.source = 'wocka.com' AND j.is_archived = 0
+        ON CONFLICT DO NOTHING RETURNING *
+      )
+      UPDATE jokes j SET title = s.new_title, story = s.new_story, punchline = s.new_punchline,
+                         is_archived = CASE WHEN s.hidden THEN 1 ELSE 0 END
+      FROM saved s WHERE j.id = s.joke_id
+    `, [col(e => e.id), col(e => !!e.hide), col(e => e.title || null), col(e => e.story || null), col(e => e.punchline || null)]);
+    return rowCount;
+  });
+}
+
+async function getHandEdits() {
+  const { rows } = await pool.query(`
+    SELECT joke_id AS id, hidden, old_title, old_story, old_punchline, new_title, new_story, new_punchline
+    FROM hand_edits WHERE NOT undone ORDER BY hidden, joke_id
+  `);
+  return rows;
+}
+
+// Shows the joke again, or puts its own words back unless it was edited since
+async function undoHandEdit(jokeId) {
+  return inTransaction(async client => {
+    const { rows: [e] } = await client.query(
+      'UPDATE hand_edits SET undone = TRUE WHERE joke_id = $1 AND NOT undone RETURNING *', [jokeId]);
+    if (!e) return { restored: 0 };
+    const { rowCount } = e.hidden
+      ? await client.query('UPDATE jokes SET is_archived = 0 WHERE id = $1', [jokeId])
+      : await client.query(`
+          UPDATE jokes SET title = $2, story = $3, punchline = $4
+          WHERE id = $1 AND title = $5 AND story = $6 AND punchline = $7
+        `, [jokeId, e.old_title, e.old_story, e.old_punchline, e.new_title, e.new_story, e.new_punchline]);
+    return { restored: rowCount };
+  });
+}
+
 // ── Duplicate detection ───────────────────────────────────────
 let runningScan = null; // a second click waits for the scan that is already running
 function scanForDuplicates() {
@@ -1305,6 +1370,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
+  getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool
 };
