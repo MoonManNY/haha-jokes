@@ -1214,10 +1214,11 @@ async function unsubscribeByToken(token) {
 // friends may use only part of it. The other limits keep anybody from being flooded.
 const JOKE_EMAILS = { perSender: 10, perFriend: 3, everyone: 40 }; // in 24 hours
 
+// from: the sender's address, or { hash } of it for a friend who sends one back without logging in.
 // Books one email. Returns { token } for its "don't email me" link, or { refused } with the reason.
-async function bookJokeEmail(senderEmail, friendEmail, jokeId) {
+async function bookJokeEmail(from, friendEmail, jokeId) {
   const token  = crypto.randomBytes(24).toString('base64url');
-  const sender = hashToken(senderEmail), friend = hashToken(friendEmail);
+  const sender = from.hash || hashToken(from), friend = hashToken(friendEmail);
   return inTransaction(async client => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('joke_emails'))");
     // The links in old emails keep working for half a year
@@ -1243,6 +1244,19 @@ async function bookJokeEmail(senderEmail, friendEmail, jokeId) {
 // The email could not be sent, so it doesn't count
 async function unbookJokeEmail(token) {
   await pool.query('DELETE FROM joke_emails WHERE stop_hash = $1', [hashToken(token)]);
+}
+
+// The person who sent an emailed joke, so the friend can send one back without ever seeing their
+// address. me: the friend, as a hash. Only accounts can be answered: for others we have no address.
+async function getJokeSender(token) {
+  const { rows: [row] } = await pool.query(`
+    SELECT s.email, s.session_id, p.nickname, e.friend AS me
+    FROM joke_emails e
+    JOIN email_subscribers s ON encode(sha256(convert_to(s.email, 'UTF8')), 'hex') = e.sender AND s.logged_in_at IS NOT NULL
+    LEFT JOIN players p ON p.session_id = s.session_id
+    WHERE e.stop_hash = $1
+  `, [hashToken(token)]);
+  return row ? { email: row.email, name: row.nickname || madeUpName(row.session_id), me: row.me } : null;
 }
 
 async function stopJokeEmails(token) {
@@ -2097,7 +2111,7 @@ module.exports = {
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
-  bookJokeEmail, unbookJokeEmail, stopJokeEmails,
+  bookJokeEmail, getJokeSender, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,

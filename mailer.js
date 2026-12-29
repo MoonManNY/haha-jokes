@@ -179,13 +179,15 @@ async function sendLoginLink(email, base, token) {
 // A joke somebody sends to a friend. sender: the nickname of a logged-in visitor. Their address
 // stays private, so it is not in here either, and neither is anything else they typed.
 // Built from tables with plain colors behind the gradients, because Outlook knows little else.
-// pageUrl: the page with the jokes the sender liked, if they have one.
-async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
+// pageUrl: the page with the jokes the sender liked, if they have one. canAnswer: whether the friend
+// can send a joke back (a reply to the email itself reaches nobody).
+async function sendJokeToFriend(to, sender, joke, base, token, { pageUrl, canAnswer } = {}) {
   const safe  = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const lines = s => safe(String(s).trim()).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
   const stopUrl = `${base}/unsubscribe/friend/${token}`;
   const jokeUrl = `${base}/?joke=${joke.id}`;
   const joinUrl = `${base}/?join=1`;
+  const backUrl = `${base}/?back=${token}`;
   const setupSize = plain(joke.story).length < 160 ? 23 : 18;
   const button = (url, label, color) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr>
           <td bgcolor="${color}" style="border-radius:50px"><a href="${url}" style="display:inline-block;padding:15px 34px;color:#ffffff;font-size:17px;font-weight:800;text-decoration:none">${label}</a></td>
@@ -200,9 +202,10 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
     text: `${sender} thought this would make you laugh:\n\n` +
           `${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
           `Did it? Rate it and get another one: ${jokeUrl}\n\n` +
+          (canAnswer ? `Send a joke back to ${sender}: ${backUrl}\n\n` : '') +
           (pageUrl ? `See the jokes ${sender} likes: ${pageUrl}\n\n` : '') +
           `Join HaHa.com for free and get the 5 funniest jokes every week: ${joinUrl}\n\n` +
-          `You got this one email because ${sender} typed in your address. You are not signed up for anything.\n` +
+          `You got this one email because ${sender} typed in your address. You are not signed up for anything. Nobody reads replies to this email.\n` +
           `Never get jokes from friends through HaHa.com again: ${stopUrl}`,
     html: `<!DOCTYPE html>
 <html lang="en">
@@ -222,7 +225,9 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 30px"><tr>
         <td bgcolor="#ffb347" style="padding:20px 22px;border-radius:14px;color:#2a1600;font-size:20px;font-weight:800;line-height:1.5">${lines(joke.punchline)}</td>
       </tr></table>
-      ${button(jokeUrl, 'Rate it and get another', '#ff3c6e')}${pageUrl ? `
+      ${button(jokeUrl, 'Rate it and get another', '#ff3c6e')}${canAnswer ? `
+      <div style="height:14px;line-height:14px;font-size:0">&nbsp;</div>
+      ${button(backUrl, 'Send one back', '#3a3a66')}` : ''}${pageUrl ? `
       <div style="padding-top:22px;text-align:center"><a href="${pageUrl}" style="color:#b8a9ff;font-size:16px;font-weight:700">See the jokes ${safe(sender)} likes</a></div>` : ''}
     </td></tr>
     <tr><td align="center" style="padding:34px 16px 30px">
@@ -231,7 +236,7 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
       ${button(joinUrl, 'Join for free', '#6a4ff0')}
     </td></tr>
     <tr><td align="center" style="border-top:1px solid #2a2a44;padding:22px 10px 0;color:#8f8fae;font-size:13px;line-height:1.7">
-      You got this one email because ${safe(sender)} typed in your address. You are not signed up for anything.<br>
+      You got this one email because ${safe(sender)} typed in your address. You are not signed up for anything. Nobody reads replies to this email.<br>
       <a href="${stopUrl}" style="color:#a594ff">Don't send me jokes from friends</a>
     </td></tr>
   </table>
