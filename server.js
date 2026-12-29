@@ -12,7 +12,7 @@ const {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, createRestoreCode, redeemRestoreCode,
+  subscribeEmail, getSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
@@ -270,6 +270,26 @@ app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Unsubscribe link in the digest. Opening it only asks; mail scanners open links on their own.
+// Mail apps with a one-click unsubscribe button send the POST directly.
+const unsubscribePage = body => `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex"/>
+<title>Unsubscribe — HaHa.com</title>
+<style>body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;text-align:center;padding:20vh 24px}
+button{background:#ff3c6e;color:#fff;border:0;border-radius:50px;padding:14px 28px;font-size:1rem;font-weight:800;cursor:pointer}
+a{color:#b39ddb}</style></head><body>${body}</body></html>`;
+
+app.get('/unsubscribe/:token', (_req, res) => {
+  res.send(unsubscribePage('<h1>Stop the weekly jokes?</h1><br/><form method="post"><button>Unsubscribe</button></form>'));
+});
+
+app.post('/unsubscribe/:token', async (req, res) => {
+  try {
+    await unsubscribeByToken(req.params.token);
+    res.send(unsubscribePage('<h1>You\'re unsubscribed</h1><p>You won\'t get the weekly digest any more.</p><br/><a href="/">Back to HaHa.com</a>'));
+  } catch (e) { res.status(500).send(unsubscribePage('<h1>Something went wrong</h1><p>Please try again.</p>')); }
+});
+
 // Restore session by email, step 1: email a one-time code.
 // The reply is the same whether or not the email is known.
 app.post('/api/auth/restore', restoreLimiter, async (req, res) => {
@@ -316,11 +336,11 @@ app.get('/api/admin/subscribers', async (_req, res) => {
 });
 
 // Admin: send weekly digest
-app.post('/api/admin/digest', async (_req, res) => {
+app.post('/api/admin/digest', async (req, res) => {
   try {
     const [subs, top] = await Promise.all([getSubscribers(), getTopJokes(10)]);
     if (subs.length === 0) return res.json({ sent: 0, message: 'No subscribers' });
-    const results = await sendDigest(subs, top);
+    const results = await sendDigest(subs, top, process.env.APP_URL || `${req.protocol}://${req.get('host')}`);
     const sent = results.filter(r => r.ok).length;
     res.json({ sent, total: subs.length, results });
   } catch (e) { res.status(500).json({ error: e.message }); }

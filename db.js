@@ -76,6 +76,8 @@ async function initDb() {
     )
   `);
 
+  // Private token for each subscriber's unsubscribe link
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS unsub_token TEXT DEFAULT gen_random_uuid()::text`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS restore_codes (
       email      TEXT PRIMARY KEY,
@@ -527,9 +529,14 @@ async function getSubscribers() {
   return rows;
 }
 
+async function unsubscribeByToken(token) {
+  await pool.query('UPDATE email_subscribers SET active = 0 WHERE unsub_token = $1', [token]);
+}
+
+// Works for unsubscribed emails too, so opting out of the digest doesn't lose progress
 async function getSessionForEmail(email) {
   const { rows } = await pool.query(
-    'SELECT session_id FROM email_subscribers WHERE email = $1 AND active = 1',
+    'SELECT session_id FROM email_subscribers WHERE email = $1',
     [email]
   );
   return rows[0]?.session_id || null;
@@ -656,7 +663,7 @@ module.exports = {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, createRestoreCode, redeemRestoreCode,
+  subscribeEmail, getSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool

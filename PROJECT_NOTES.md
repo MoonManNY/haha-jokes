@@ -71,6 +71,9 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 | `DATABASE_URL` | PostgreSQL connection string (auto-set by Railway Postgres plugin) |
 | `ADMIN_PASSWORD` | Password for `/admin.html` Basic Auth |
 | `ANTHROPIC_API_KEY` | Enables AI duplicate review (Claude Haiku) — optional |
+| `RESEND_API_KEY` | Sends email through Resend (weekly digest, restore codes) — both are off without it |
+| `EMAIL_FROM` | Sender, default `HaHa.com <jokes@mail.haha.com>`; its domain must be verified in Resend — optional |
+| `APP_URL` | Site address used in email links, e.g. `https://haha.com` — optional |
 
 Admin username is: `admin`
 
