@@ -428,7 +428,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .owner-btn{background:transparent;border:1px solid rgba(255,82,82,.45);color:#ff8a8a;border-radius:50px;
   min-height:44px;padding:0 16px;font-size:14px;font-weight:700;cursor:pointer}
 .owner-btn:disabled{opacity:.5}
-.owner-bar{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px);transform:translateX(-50%);z-index:900;
+.skip-row.owner .swipe-hint{display:none}
+.owner-bar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:900;
   display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 24px);background:#22223a;color:#fff;
   border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px 8px 8px 16px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 .owner-bar[hidden]{display:none}
@@ -1020,7 +1021,6 @@ function renderCard(joke, isDaily = false) {
     card.classList.add('visible');
   }));
   attachSwipe(card);
-  addRemoveButtons();
   refreshStats();
   loadRelated(joke);
 }
@@ -1472,10 +1472,13 @@ function addRemoveButtons() {
     const btn = document.createElement('button');
     btn.className = 'owner-btn';
     btn.textContent = '🗑️ Remove';
-    btn.onclick = () => removeJoke(id, btn);
+    btn.onclick = () => { const joke = id || currentJoke?.id; if (joke) removeJoke(joke, btn); };
     foot.appendChild(btn);
   };
-  if (currentJoke) add(document.querySelector('#stage .card:last-of-type .card-foot'), currentJoke.id);
+  // Beside Skip, so it is in reach without scrolling through a long joke
+  const row = document.querySelector('.skip-row');
+  row.classList.add('owner');
+  add(row);
   document.querySelectorAll('.scard').forEach(c => add(c.querySelector('.scard-foot'), Number(c.id.slice(2))));
 }
 
@@ -1488,7 +1491,9 @@ async function changeJoke(id, action) {
 let ownerT;
 async function removeJoke(id, btn) {
   btn.disabled = true;
-  if (!await changeJoke(id, 'remove')) { btn.disabled = false; return; }
+  const ok = await changeJoke(id, 'remove');
+  btn.disabled = false;
+  if (!ok) return;
   const found = document.getElementById('sc' + id);
   if (found) found.style.display = 'none';
   if (currentJoke?.id === id) {
@@ -1500,7 +1505,6 @@ async function removeJoke(id, btn) {
   document.getElementById('ownerUndo').onclick = async () => {
     if (!await changeJoke(id, 'undo')) return;
     bar.hidden = true;
-    btn.disabled = false;
     const card = document.getElementById('sc' + id);
     if (card) card.style.display = '';
     showToast('The joke is back on the site');

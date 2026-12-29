@@ -22,7 +22,8 @@ const {
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
   getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
-  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict
+  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
+  getMatchStatus, acceptMatches, undoMatches
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
@@ -915,10 +916,20 @@ app.post('/api/admin/duplicates/:id/resolve', adminAuth, async (req, res) => {
 
 app.post('/api/admin/duplicates/:id(\\d+)/undo', async (req, res) => {
   try {
-    const removed = Array.isArray(req.body.removed) ? req.body.removed.map(Number) : [];
-    await undoDuplicate(Number(req.params.id), removed);
+    await undoDuplicate(Number(req.params.id));
     res.json({ ok: true });
   } catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: the recommendations for 100% matches: how many, accept them all, or undo that
+app.get('/api/admin/duplicates/matches', async (_req, res) => {
+  try { res.json(await getMatchStatus()); }
+  catch(e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/duplicates/matches/:action(accept|undo)', async (req, res) => {
+  try { res.json(await (req.params.action === 'accept' ? acceptMatches() : undoMatches())); }
+  catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 // Admin: AI review of pending duplicates
