@@ -21,14 +21,14 @@ test('the email to a friend has the joke, safely, and a way to stop', async () =
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   process.env.RESEND_API_KEY = 'x';
   process.env.RESEND_API_URL = `http://127.0.0.1:${server.address().port}`;
-  await sendJokeToFriend('friend@example.com', 'Sam', { id: 7, story: 'He said &quot;hi&quot;\n\n<b>', punchline: 'Bye & out' }, 'https://x.test', 'tok', { canAnswer: true });
+  await sendJokeToFriend('friend@example.com', 'Sam', { id: 7, story: 'He said &quot;hi&quot;\n\n<b>', punchline: 'Bye & out' }, 'https://x.test', 'tok');
   server.close();
   assert.deepStrictEqual(sent.to, ['friend@example.com']);
   assert.match(sent.subject, /^Sam sent you a joke/);
   assert.match(sent.html, /He said &quot;hi&quot;<br><br>&lt;b&gt;/);
   assert.match(sent.html, /Bye &amp; out/);
   assert.match(sent.text, /He said "hi"/);
-  for (const link of ['/?joke=7', '/?join=1', '/?back=tok', '/unsubscribe/friend/tok']) {
+  for (const link of ['/?felt=funny', '/?felt=not', '/?join=1', '/unsubscribe/friend/tok']) {
     assert.ok(sent.html.includes(`https://x.test${link}`) && sent.text.includes(`https://x.test${link}`), link);
   }
 });

@@ -16,7 +16,7 @@ const {
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
-  bookJokeEmail, getJokeSender, unbookJokeEmail, stopJokeEmails,
+  bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
@@ -387,24 +387,20 @@ const NOT_SENT = {
 app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
   try {
     const account = await getAccount(req.sid);
-    // Sending one back needs no login: it can only go to the person who emailed them a joke
-    const answer = req.body.back ? await getJokeSender(req.body.back) : null;
-    if (req.body.back && !answer) return res.status(404).json({ error: 'This link no longer works. You can copy the link and send it yourself.' });
-    if (!account && !answer) return res.status(401).json({ error: 'Please log in first.' });
-    const friend = answer ? answer.email : cleanEmail(req.body.email);
+    if (!account) return res.status(401).json({ error: 'Please log in first.' });
+    const friend = cleanEmail(req.body.email);
     if (!friend) return res.status(400).json({ error: "Check your friend's email address." });
     const { name, error } = checkNickname(req.body.name);
     if (error) return res.status(400).json({ error: `Your name: ${error.replace('nickname', 'name')}.` });
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke || joke.is_nsfw) return res.status(404).json({ error: "This joke can't be emailed." });
     if (!isEmailConfigured()) return res.status(503).json({ error: 'Email is not available right now. You can copy the link instead.' });
-    if (account && !await setNickname(req.sid, name)) return res.status(409).json({ error: 'Somebody already uses that name. Please pick another one.' });
-    const page = req.body.page === true && account ? await setPage(req.sid, true) : (await getPlayer(req.sid)).page;
-    const { token, refused } = await bookJokeEmail(account ? account.email : { hash: answer.me }, friend, joke.id);
+    if (!await setNickname(req.sid, name)) return res.status(409).json({ error: 'Somebody already uses that name. Please pick another one.' });
+    const page = req.body.page === true ? await setPage(req.sid, true) : (await getPlayer(req.sid)).page;
+    const { token, refused } = await bookJokeEmail(account.email, friend, joke.id);
     if (refused) return res.status(429).json({ error: NOT_SENT[refused] });
     try {
-      await sendJokeToFriend(friend, name, joke, siteUrl(req), token,
-        { pageUrl: page && `${siteUrl(req)}/likes/${page}`, canAnswer: !!account });
+      await sendJokeToFriend(friend, name, joke, siteUrl(req), token, page && `${siteUrl(req)}/likes/${page}`);
     } catch (e) {
       console.error('[Share] Could not send email:', e.message);
       await unbookJokeEmail(token);
@@ -495,12 +491,32 @@ app.post('/unsubscribe/:token', async (req, res) => {
   } catch (e) { res.status(500).send(emailLinkPage('Unsubscribe', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
-// Whose joke somebody is answering. Only the name: the address stays private.
-app.get('/api/answer/:token', async (req, res) => {
+// Funny and Not funny in a joke from a friend. Mail scanners open links and some even run the page,
+// so the link itself saves nothing: the page sends the answer once somebody touches it.
+app.get('/api/joke-emails/:token', async (req, res) => {
   try {
     const sender = await getJokeSender(req.params.token);
     if (!sender) return res.status(404).json({ error: 'Not found' });
-    res.json({ name: sender.name });
+    res.json({ sender });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/joke-emails/:token/answer', async (req, res) => {
+  try {
+    const { rating } = req.body;
+    if (!['funny', 'not'].includes(rating)) return res.status(400).json({ error: 'Invalid rating' });
+    const jokeId = await answerJokeEmail(req.params.token, rating);
+    if (!jokeId) return res.status(404).json({ error: 'Not found' });
+    await rateJoke(req.sid, jokeId, rating);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Jokes this person emailed that made the friend laugh, each told once
+app.post('/api/me/laughs', async (req, res) => {
+  try {
+    const account = await getAccount(req.sid);
+    res.json(account ? await takeNewLaughs(account.email) : []);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

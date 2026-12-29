@@ -170,6 +170,9 @@ async function initDb() {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_je_created ON joke_emails(created_at)`);
+  // What the friend thought of it ('funny' or 'not'), and whether the sender has heard about a laugh
+  await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS rating TEXT`);
+  await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS told   INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS joke_email_stops (
       friend     TEXT PRIMARY KEY,
@@ -1214,11 +1217,10 @@ async function unsubscribeByToken(token) {
 // friends may use only part of it. The other limits keep anybody from being flooded.
 const JOKE_EMAILS = { perSender: 10, perFriend: 3, everyone: 40 }; // in 24 hours
 
-// from: the sender's address, or { hash } of it for a friend who sends one back without logging in.
 // Books one email. Returns { token } for its "don't email me" link, or { refused } with the reason.
-async function bookJokeEmail(from, friendEmail, jokeId) {
+async function bookJokeEmail(senderEmail, friendEmail, jokeId) {
   const token  = crypto.randomBytes(24).toString('base64url');
-  const sender = from.hash || hashToken(from), friend = hashToken(friendEmail);
+  const sender = hashToken(senderEmail), friend = hashToken(friendEmail);
   return inTransaction(async client => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('joke_emails'))");
     // The links in old emails keep working for half a year
@@ -1246,17 +1248,32 @@ async function unbookJokeEmail(token) {
   await pool.query('DELETE FROM joke_emails WHERE stop_hash = $1', [hashToken(token)]);
 }
 
-// The person who sent an emailed joke, so the friend can send one back without ever seeing their
-// address. me: the friend, as a hash. Only accounts can be answered: for others we have no address.
+// The name of whoever sent an emailed joke
 async function getJokeSender(token) {
   const { rows: [row] } = await pool.query(`
-    SELECT s.email, s.session_id, p.nickname, e.friend AS me
-    FROM joke_emails e
+    SELECT s.session_id, p.nickname FROM joke_emails e
     JOIN email_subscribers s ON encode(sha256(convert_to(s.email, 'UTF8')), 'hex') = e.sender AND s.logged_in_at IS NOT NULL
     LEFT JOIN players p ON p.session_id = s.session_id
     WHERE e.stop_hash = $1
   `, [hashToken(token)]);
-  return row ? { email: row.email, name: row.nickname || madeUpName(row.session_id), me: row.me } : null;
+  return row ? row.nickname || madeUpName(row.session_id) : null;
+}
+
+// Saves what the friend thought. Returns the joke's id, or null if the link no longer works.
+async function answerJokeEmail(token, rating) {
+  const { rows: [row] } = await pool.query(
+    'UPDATE joke_emails SET rating = $2 WHERE stop_hash = $1 RETURNING joke_id', [hashToken(token), rating]);
+  return row ? row.joke_id : null;
+}
+
+// Laughs the sender hasn't heard about yet. Each one is told once.
+async function takeNewLaughs(senderEmail) {
+  const { rows } = await pool.query(`
+    UPDATE joke_emails e SET told = 1 FROM jokes j
+    WHERE j.id = e.joke_id AND e.sender = $1 AND e.rating = 'funny' AND e.told = 0
+    RETURNING COALESCE(j.title, j.category) AS title
+  `, [hashToken(senderEmail)]);
+  return rows.map(r => r.title);
 }
 
 async function stopJokeEmails(token) {
@@ -2111,7 +2128,7 @@ module.exports = {
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
-  bookJokeEmail, getJokeSender, unbookJokeEmail, stopJokeEmails,
+  bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,

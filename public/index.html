@@ -552,12 +552,13 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .reason-btn:hover{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
 .reason-btn:active{transform:scale(.98)}
 
-/* ── Sending a joke back ─────────────────────────────────── */
-.back-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 var(--pad) 8px;padding:8px 8px 8px 16px;
+/* ── News about jokes sent by email ──────────────────────── */
+.news-bar{flex-shrink:0;padding:0 var(--pad)}
+.news-bar div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;padding:8px 8px 8px 16px;
   border-radius:16px;background:#33245f;color:#fff;font-size:15px;line-height:1.4}
-.back-bar[hidden]{display:none}
-.back-bar span{min-width:0;overflow-wrap:anywhere}
-.back-bar button{flex:none}
+.news-bar div[hidden]{display:none}
+.news-bar span{min-width:0;overflow-wrap:anywhere}
+.news-bar button{flex:none;min-height:44px}
 
 /* ── Share pop-up ────────────────────────────────────────── */
 .share-row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:0 18px;border-radius:14px;
@@ -692,11 +693,11 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <button class="adult-leave" onclick="leaveAdult()">Back to all jokes</button>
   </div>
 
-  <!-- Shown to somebody who wants to send a joke back to the friend who emailed them one -->
-  <div class="back-bar" id="backBar" role="status" hidden>
-    <span id="backText"></span>
-    <button class="adult-leave" onclick="stopAnswering()">Not now</button>
-  </div>
+  <!-- News about jokes sent by email -->
+  <div class="news-bar" role="status"><div id="newsBar" hidden>
+    <span id="newsText"></span>
+    <button class="adult-leave" onclick="document.getElementById('newsBar').hidden = true">OK</button>
+  </div></div>
 
   <!-- Views -->
   <div class="views">
@@ -871,15 +872,14 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   <div class="modal-box" role="dialog" aria-labelledby="shareTitle" tabindex="-1">
     <div class="modal-title" id="shareTitle">Share this joke</div>
     <div id="sharePick">
-      <button class="share-row" id="shareBack" onclick="showShare('shareForm', true)" hidden><span>🎁</span><b id="shareBackText"></b></button>
       <button class="share-row" id="shareByEmail" onclick="showShare(loggedIn ? 'shareForm' : 'shareLogin')"><span>💌</span>Email it to a friend</button>
       <button class="share-row" id="shareByApp" onclick="shareInApp()"><span>💬</span>Text it or use another app</button>
       <button class="share-row" onclick="copyShareLink()"><span>🔗</span>Copy the link</button>
     </div>
     <form id="shareForm" onsubmit="event.preventDefault();emailJoke()" novalidate hidden>
-      <label id="shareToRow">Your friend's email<input class="modal-input" id="shareTo" type="email" autocomplete="off"/></label>
+      <label>Your friend's email<input class="modal-input" id="shareTo" type="email" autocomplete="off"/></label>
       <label>Your name on HaHa.com<input class="modal-input" id="shareName" maxlength="20" autocomplete="off"/></label>
-      <div class="modal-sub" id="shareNote">Your friend sees this name and never your email address, so pick one they'll recognize. It's also your name on the leaderboard. We won't sign your friend up for anything.</div>
+      <div class="modal-sub">Your friend sees this name and never your email address, so pick one they'll recognize. It's also your name on the leaderboard. We won't sign your friend up for anything.</div>
       <label class="share-check" id="sharePageRow"><input type="checkbox" id="sharePage"/>Also show my friend a page with the jokes I like, so they can follow me</label>
       <button class="modal-btn" id="shareSend">Send the joke</button>
       <div class="modal-msg" id="shareMsg" role="status"></div>
@@ -1748,21 +1748,6 @@ function setCategory(cat) {
 // SHARE
 // ═══════════════════════════════════════════════════════════
 let sharing = null; // the joke in the Share pop-up
-let answering = null; // { token, name } of the friend who emailed a joke, while picking one to send back
-let sendingBack = false;
-
-async function startAnswering(token) {
-  const sender = await GET('/api/answer/' + encodeURIComponent(token));
-  if (!sender.name) return showToast('That link no longer works');
-  answering = { token, name: sender.name };
-  document.getElementById('backText').textContent = `Find a joke for ${sender.name}, then tap Share.`;
-  document.getElementById('backBar').hidden = false;
-}
-
-function stopAnswering() {
-  answering = null;
-  document.getElementById('backBar').hidden = true;
-}
 
 function shareJoke(id, adult, e) {
   e.stopPropagation();
@@ -1773,30 +1758,23 @@ function openShare(id, adult) {
   sharing = { id, url: `${location.origin}/share/${id}${player?.page ? '?by=' + player.page : ''}` }; // this address has the preview picture
   document.getElementById('shareByEmail').hidden = adult;
   document.getElementById('shareByApp').hidden = !navigator.share;
-  document.getElementById('shareBack').hidden = adult || !answering;
-  document.getElementById('shareBackText').textContent = answering ? `Send it back to ${answering.name}` : '';
   showShare('sharePick');
   document.getElementById('shareModal').classList.add('open');
   document.querySelector('#shareModal .modal-box').focus();
 }
 
-function showShare(part, back = false) {
-  sendingBack = back;
+function showShare(part) {
   for (const id of ['sharePick', 'shareForm', 'shareLogin']) document.getElementById(id).hidden = id !== part;
-  document.getElementById('shareTitle').textContent = part === 'sharePick' ? 'Share this joke' : back ? `Send this joke to ${answering.name}` : 'Email this joke';
+  document.getElementById('shareTitle').textContent = part === 'sharePick' ? 'Share this joke' : 'Email this joke';
   if (part !== 'shareForm') return;
   document.getElementById('shareMsg').textContent = '';
   document.getElementById('shareTo').value = '';
   document.getElementById('sharePage').checked = false;
-  document.getElementById('sharePageRow').hidden = !!player?.page || !loggedIn; // with a page, the email has the link already
-  document.getElementById('shareToRow').hidden = back;
-  document.getElementById('shareNote').textContent = back
-    ? `${answering.name} sees this name and never your email address.`
-    : "Your friend sees this name and never your email address, so pick one they'll recognize. It's also your name on the leaderboard. We won't sign your friend up for anything.";
+  document.getElementById('sharePageRow').hidden = !!player?.page; // the email has the link already
   const name = document.getElementById('shareName');
   name.value = '';
   GET('/api/stats').then(s => { if (s.player?.hasNickname && !name.value) name.value = s.player.name; }).catch(() => {});
-  (back ? name : document.getElementById('shareTo')).focus();
+  document.getElementById('shareTo').focus();
 }
 
 async function shareInApp() {
@@ -1820,6 +1798,33 @@ function logInToShare() {
   openLogin('share');
 }
 
+function showNews(text) {
+  document.getElementById('newsText').textContent = text;
+  document.getElementById('newsBar').hidden = false;
+}
+
+// Somebody tapped Funny or Not funny in a joke from a friend. It counts at the first touch, key or
+// mouse movement: mail scanners open every link too, and must not laugh.
+async function answerFriend(token, rating) {
+  const url = '/api/joke-emails/' + encodeURIComponent(token);
+  const { sender } = await GET(url);
+  if (!sender) return;
+  showNews(rating === 'funny' ? `😂 ${sender} will hear that you laughed. Here's another one.` : "😐 Fair enough. Let's see if this one does better.");
+  const signs = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+  const save = e => {
+    if (!e.isTrusted) return;
+    signs.forEach(s => window.removeEventListener(s, save, true));
+    SAVE(url + '/answer', { rating }).then(refreshStats).catch(() => {});
+  };
+  signs.forEach(s => window.addEventListener(s, save, { capture: true, passive: true }));
+}
+
+async function tellLaughs() {
+  const titles = await POST('/api/me/laughs', {});
+  if (titles.length === 1) showNews(`😂 Your friend laughed at “${titles[0].replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&')}”.`);
+  else if (titles.length > 1) showNews(`😂 ${titles.length} of the jokes you emailed made a friend laugh.`);
+}
+
 async function emailJoke() {
   const msg  = document.getElementById('shareMsg');
   const btn  = document.getElementById('shareSend');
@@ -1829,17 +1834,15 @@ async function emailJoke() {
   btn.disabled = true;
   let error = 'Connection error. Please try again.';
   try {
-    const r = await POST(`/api/jokes/${sharing.id}/email`, { email: document.getElementById('shareTo').value, name, page: document.getElementById('sharePage').checked,
-      back: sendingBack ? answering.token : undefined });
+    const r = await POST(`/api/jokes/${sharing.id}/email`, { email: document.getElementById('shareTo').value, name, page: document.getElementById('sharePage').checked });
     error = r.ok ? null : r.error || 'Something went wrong. Please try again.';
   } catch(e) {}
   btn.disabled = false;
   if (error) { msg.className = 'modal-msg err'; msg.textContent = error; return; }
-  if (loggedIn) localStorage.setItem('haha_nick_asked', '1'); // it is their nickname now
+  localStorage.setItem('haha_nick_asked', '1');
   refreshStats();
   closeOverlay('shareModal');
-  showToast(sendingBack ? `Joke sent to ${answering.name}! 💌` : 'Joke sent! 💌');
-  if (sendingBack) stopAnswering();
+  showToast('Joke sent! 💌');
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -2360,7 +2363,12 @@ if (justLoggedIn) {
 } else if (params.has('join')) {
   account.then(() => openLogin('join'));
 }
-if (params.has('back')) startAnswering(params.get('back')).catch(() => {});
+if (params.has('from') && ['funny', 'not'].includes(params.get('felt'))) {
+  answerFriend(params.get('from'), params.get('felt')).catch(() => {});
+  history.replaceState(null, '', '/'); // reloading must not answer again
+} else {
+  account.then(() => loggedIn && tellLaughs()).catch(() => {});
+}
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
