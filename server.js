@@ -252,7 +252,7 @@ app.post('/api/jokes/submit', submitLimiter, async (req, res) => {
       title, story, punchline,
       is_hot: false, is_nsfw: false, is_pending: true
     });
-    if (!id) return res.status(409).json({ error: 'A similar joke already exists!' });
+    if (!id) return res.status(409).json({ error: 'We already know this joke. Got another one?' });
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

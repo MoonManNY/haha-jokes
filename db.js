@@ -17,7 +17,7 @@ const SCAN_SOURCES = {
   amjokes: 'reddit.com/r/3amjokes', riddles: 'reddit.com/r/riddles', wordplay: 'reddit.com/r/wordplay',
   darkjokes: 'reddit.com/r/darkjokes'
 };
-const { findSimilarPairs } = require('./similar');
+const { findSimilarPairs, KnownJokes } = require('./similar');
 const { lowQuality, pickBetter, MIN_VOTES } = require('./quality');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
 
@@ -99,6 +99,19 @@ async function initDb() {
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_held     INTEGER NOT NULL DEFAULT 0`);
   // When somebody on the admin side took the joke off the site. Only a person puts it back, never a bulk change.
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS removed_at  TIMESTAMPTZ`);
+  // When the joke came in, it looked a bit like this older one (see insertJoke)
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS similar_to  INTEGER`);
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS similarity  REAL`);
+  // Jokes deleted for good on the admin page. Nobody sees them, but they still have to be recognized.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS deleted_jokes (
+      id           SERIAL PRIMARY KEY,
+      external_id  TEXT, source TEXT,
+      story        TEXT NOT NULL, punchline TEXT NOT NULL,
+      content_hash TEXT, short_hash TEXT,
+      deleted_at   TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
   // Imported jokes wait here (is_waiting = 1, is_archived = 1) until a scan finds them good enough
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_waiting  INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_low      INTEGER NOT NULL DEFAULT 0`);
@@ -309,24 +322,55 @@ const dadJokeIds = new Set(dadJokes.map(j => j.id));
 // Every new joke comes through here, so this is where the text is cleaned up
 // and where a category such as "Animal" becomes "Animals".
 // The hashes use the text as it arrived, to keep matching jokes stored before that.
+//
+// A new joke is compared with every joke we have ever had, also hidden, removed and deleted ones, so a
+// joke that was taken off the site doesn't come back in other words. The score is the share of
+// three-letter pieces two texts have in common. In our collection, texts of 0.7 and up were the same
+// joke and are not used. From 0.5 up the joke is stored with a note for whoever checks it.
+const SAME_JOKE = 0.7, ALIKE = 0.5;
+const OPENING = 120; // letters of the setup that short_hash covers
+
+let knownJokes = null;
+function loadKnownJokes() {
+  knownJokes ??= (async () => {
+    const known = new KnownJokes();
+    const { rows } = await pool.query(`
+      SELECT id, story || ' ' || punchline AS text FROM jokes
+      UNION ALL SELECT NULL, story || ' ' || punchline FROM deleted_jokes`);
+    for (let i = 0; i < rows.length; i++) {
+      known.add(rows[i].id, rows[i].text);
+      if (i % 200 === 199) await new Promise(setImmediate); // lets the site answer visitors
+    }
+    return known;
+  })().catch(e => { knownJokes = null; throw e; });
+  return knownJokes;
+}
+
 async function insertJoke(joke) {
   if (joke.source === DAD_SOURCE && dadJokeIds.has(joke.external_id)) return null; // addDadJokes has it
   const ch = contentHash(joke.story, joke.punchline);
   const sh = shortHash(joke.story);
 
-  // Block near-identical setups
-  const { rows: similar } = await pool.query(
-    'SELECT id FROM jokes WHERE short_hash = $1', [sh]
-  );
-  if (similar.length > 0) return null;
+  // The same text, or the same long opening. Two riddles with the same short question can have
+  // different answers, so those are compared as a whole below.
+  const sameOpening = joke.source === 'builtin' || normalize(joke.story).length >= OPENING;
+  const { rows: same } = await pool.query(`
+    SELECT 1 FROM jokes WHERE content_hash = $1 OR ($3 AND short_hash = $2)
+    UNION ALL SELECT 1 FROM deleted_jokes WHERE content_hash = $1 OR ($3 AND short_hash = $2) LIMIT 1
+  `, [ch, sh, sameOpening]);
+  if (same.length > 0) return null;
   const { title, story, punchline } = cleanJoke(joke);
+  const known = await loadKnownJokes();
+  const like = known.closest(`${story} ${punchline}`, ALIKE);
+  if (like && like.similarity >= SAME_JOKE) return null;
   const check = checkAdult({ ...joke, category: categoryName(joke.category) });
 
   try {
     const { rows } = await pool.query(`
       INSERT INTO jokes (external_id, source, category, title, story, punchline,
-                         content_hash, short_hash, is_hot, is_nsfw, is_pending, is_waiting, is_archived, nsfw_by, is_held)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+                         content_hash, short_hash, is_hot, is_nsfw, is_pending, is_waiting, is_archived, nsfw_by, is_held,
+                         similar_to, similarity)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
       RETURNING id
     `, [
       joke.external_id || null,
@@ -340,8 +384,10 @@ async function insertJoke(joke) {
       joke.is_waiting ? 1 : 0,
       joke.is_pending || joke.is_waiting ? 1 : 0,
       joke.is_nsfw ? 'source' : 'rule',
-      check.held ? 1 : 0
+      check.held ? 1 : 0,
+      like?.id ?? null, like?.id ? like.similarity : null
     ]);
+    known.add(rows[0].id, `${story} ${punchline}`);
     return rows[0].id;
   } catch (e) {
     if (e.code === '23505') return null; // unique violation
@@ -656,7 +702,10 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
             not_count, funny_count, really_count, times_shown,
             LEFT(story, 120) AS story_preview,
             LEFT(punchline, 100) AS punchline_preview,
-            story, punchline, created_at
+            story, punchline, created_at, similarity,
+            (SELECT json_build_object('id', o.id, 'title', o.title, 'story', o.story, 'punchline', o.punchline,
+               'on_site', o.is_archived = 0 AND o.is_held = 0 AND o.is_low = 0)
+             FROM jokes o WHERE o.id = jokes.similar_to) AS similar_joke
      FROM jokes ${where}
      ORDER BY ${filter === 'removed' ? 'removed_at DESC, ' : ''}id DESC
      LIMIT ${limit} OFFSET ${offset}`,
@@ -752,9 +801,16 @@ async function markAdultJokes() {
 }
 
 // ── Admin: permanently delete a joke ─────────────────────────
+// Its text is kept apart, so the same joke isn't taken in again
 async function deleteJoke(id) {
-  await pool.query('DELETE FROM user_ratings WHERE joke_id = $1', [id]);
-  await pool.query('DELETE FROM jokes WHERE id = $1', [id]);
+  await inTransaction(async client => {
+    await client.query('DELETE FROM user_ratings WHERE joke_id = $1', [id]);
+    await client.query(`
+      WITH gone AS (DELETE FROM jokes WHERE id = $1 RETURNING *)
+      INSERT INTO deleted_jokes (external_id, source, story, punchline, content_hash, short_hash)
+      SELECT external_id, source, story, punchline, content_hash, short_hash FROM gone
+    `, [id]);
+  });
 }
 
 // ── Report a joke ─────────────────────────────────────────────
