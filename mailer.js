@@ -125,8 +125,9 @@ async function sendWelcome(email, base, token, joke) {
     text:    `Welcome to HaHa.com!\n\n` +
              `Please confirm that you'd like the 5 funniest jokes in your inbox every week:\n${confirmUrl}\n\n` +
              jokeText +
-             `Didn't sign up? Someone may have typed your address by mistake. ` +
-             `Ignore this email and you won't get the weekly jokes.`,
+             `Didn't sign up? Either someone mistyped their email, or a friend thinks you've been a little stiff ` +
+             `lately and could use some weekly humor. We're not taking sides.\n\n` +
+             `Ignore this email and we won't sign you up. Your friend may still have concerns.`,
     html: `<!DOCTYPE html>
 <html>
 <body style="background:#08080f;padding:32px 16px;margin:0">
@@ -138,8 +139,8 @@ async function sendWelcome(email, base, token, joke) {
     </p>
     <a href="${confirmUrl}" style="display:inline-block;background:#ff3c6e;color:#fff;text-decoration:none;padding:14px 32px;border-radius:50px;font-weight:800;font-size:16px">Confirm my email</a>${jokeHtml}
     <p style="color:#8888a8;font-size:13px;line-height:1.6;margin:32px 0 0">
-      Didn't sign up? Someone may have typed your address by mistake.<br>
-      Ignore this email and you won't get the weekly jokes.
+      Didn't sign up? Either someone mistyped their email, or a friend thinks you've been a little stiff lately and could use some weekly humor. We're not taking sides.<br><br>
+      Ignore this email and we won't sign you up. Your friend may still have concerns.
     </p>
   </div>
 </body>
