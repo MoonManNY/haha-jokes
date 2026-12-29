@@ -179,7 +179,8 @@ async function sendLoginLink(email, base, token) {
 // A joke somebody sends to a friend. sender: the nickname of a logged-in visitor. Their address
 // stays private, so it is not in here either, and neither is anything else they typed.
 // Built from tables with plain colors behind the gradients, because Outlook knows little else.
-async function sendJokeToFriend(to, sender, joke, base, token) {
+// pageUrl: the page with the jokes the sender liked, if they have one.
+async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
   const safe  = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const lines = s => safe(String(s).trim()).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
   const stopUrl = `${base}/unsubscribe/friend/${token}`;
@@ -199,6 +200,7 @@ async function sendJokeToFriend(to, sender, joke, base, token) {
     text: `${sender} thought this would make you laugh:\n\n` +
           `${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
           `Did it? Rate it and get another one: ${jokeUrl}\n\n` +
+          (pageUrl ? `See the jokes ${sender} likes: ${pageUrl}\n\n` : '') +
           `Join HaHa.com for free and get the 5 funniest jokes every week: ${joinUrl}\n\n` +
           `You got this one email because ${sender} typed in your address. You are not signed up for anything.\n` +
           `Never get jokes from friends through HaHa.com again: ${stopUrl}`,
@@ -220,7 +222,8 @@ async function sendJokeToFriend(to, sender, joke, base, token) {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 30px"><tr>
         <td bgcolor="#ffb347" style="padding:20px 22px;border-radius:14px;color:#2a1600;font-size:20px;font-weight:800;line-height:1.5">${lines(joke.punchline)}</td>
       </tr></table>
-      ${button(jokeUrl, 'Rate it and get another', '#ff3c6e')}
+      ${button(jokeUrl, 'Rate it and get another', '#ff3c6e')}${pageUrl ? `
+      <div style="padding-top:22px;text-align:center"><a href="${pageUrl}" style="color:#b8a9ff;font-size:16px;font-weight:700">See the jokes ${safe(sender)} likes</a></div>` : ''}
     </td></tr>
     <tr><td align="center" style="padding:34px 16px 30px">
       <div style="color:#ffffff;font-size:20px;font-weight:800;margin-bottom:8px">Want more where that came from?</div>

@@ -509,8 +509,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .card-foot{display:flex;justify-content:space-between;align-items:center}
 
 /* ── Trending / Top toggle ───────────────────────────────── */
-.top-toggle{flex-shrink:0;display:flex;gap:7px;padding:4px 0 8px}
-.ttgl{padding:0 16px;min-height:44px;border-radius:50px;border:1px solid var(--border);
+.top-toggle{flex-shrink:0;display:flex;flex-wrap:wrap;gap:7px;padding:4px 0 8px}
+.ttgl{white-space:nowrap;padding:0 16px;min-height:44px;border-radius:50px;border:1px solid var(--border);
   background:var(--surface);color:var(--muted);cursor:pointer;
   font-size:14px;font-weight:700;transition:all .15s}
 .ttgl.active{background:linear-gradient(135deg,var(--a3),var(--accent));
@@ -558,6 +558,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .share-row span{font-size:22px}
 #shareForm{display:flex;flex-direction:column;gap:12px}
 #shareForm label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+#shareForm .share-check{flex-direction:row;align-items:center;gap:12px;min-height:44px;color:var(--text);cursor:pointer}
+.share-check input{flex:none;width:22px;height:22px;accent-color:var(--accent)}
 #sharePick,#shareLogin{display:flex;flex-direction:column;gap:10px}
 #shareModal [hidden]{display:none}
 
@@ -735,6 +737,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
         <button class="ttgl active" id="tgAll"      onclick="switchTopTab('all')">🏆 Top jokes</button>
         <button class="ttgl"        id="tgTrending" onclick="switchTopTab('trending')">🔥 Trending</button>
         <button class="ttgl"        id="tgPeople"   onclick="switchTopTab('people')" hidden>👥 Leaderboard</button>
+        <button class="ttgl"        id="tgFollowing" onclick="switchTopTab('following')" hidden>❤️ Following</button>
       </div>
       <div id="topList"></div>
     </div>
@@ -839,6 +842,11 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <p role="status"><b id="meWeeklyTitle">Weekly jokes email</b><span id="meWeeklyText">Checking…</span></p>
       <button type="button" id="meWeeklyBtn" onclick="setWeekly()" hidden></button>
     </div>
+    <div class="me-weekly" id="mePage">
+      <span class="me-mark" aria-hidden="true"></span>
+      <p role="status"><b id="mePageTitle"></b><span id="mePageText"></span></p>
+      <button type="button" id="mePageBtn" onclick="setPage()"></button>
+    </div>
     <button class="modal-btn" onclick="closeOverlay('loginModal')">Keep laughing</button>
     <button class="modal-cancel" onclick="logOut()">Log out</button>
   </div>
@@ -857,6 +865,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <label>Your friend's email<input class="modal-input" id="shareTo" type="email" autocomplete="off"/></label>
       <label>Your name on HaHa.com<input class="modal-input" id="shareName" maxlength="20" autocomplete="off"/></label>
       <div class="modal-sub">Your friend sees this name and never your email address, so pick one they'll recognize. It's also your name on the leaderboard. We won't sign your friend up for anything.</div>
+      <label class="share-check" id="sharePageRow"><input type="checkbox" id="sharePage"/>Also show my friend a page with the jokes I like, so they can follow me</label>
       <button class="modal-btn" id="shareSend">Send the joke</button>
       <div class="modal-msg" id="shareMsg" role="status"></div>
     </form>
@@ -1730,7 +1739,7 @@ function shareJoke(id, adult, e) {
 }
 
 function openShare(id, adult) {
-  sharing = { id, url: `${location.origin}/share/${id}` }; // this address has the preview picture
+  sharing = { id, url: `${location.origin}/share/${id}${player?.page ? '?by=' + player.page : ''}` }; // this address has the preview picture
   document.getElementById('shareByEmail').hidden = adult;
   document.getElementById('shareByApp').hidden = !navigator.share;
   showShare('sharePick');
@@ -1744,6 +1753,8 @@ function showShare(part) {
   if (part !== 'shareForm') return;
   document.getElementById('shareMsg').textContent = '';
   document.getElementById('shareTo').value = '';
+  document.getElementById('sharePage').checked = false;
+  document.getElementById('sharePageRow').hidden = !!player?.page; // the email has the link already
   const name = document.getElementById('shareName');
   name.value = '';
   GET('/api/stats').then(s => { if (s.player?.hasNickname && !name.value) name.value = s.player.name; }).catch(() => {});
@@ -1780,7 +1791,7 @@ async function emailJoke() {
   btn.disabled = true;
   let error = 'Connection error. Please try again.';
   try {
-    const r = await POST(`/api/jokes/${sharing.id}/email`, { email: document.getElementById('shareTo').value, name });
+    const r = await POST(`/api/jokes/${sharing.id}/email`, { email: document.getElementById('shareTo').value, name, page: document.getElementById('sharePage').checked });
     error = r.ok ? null : r.error || 'Something went wrong. Please try again.';
   } catch(e) {}
   btn.disabled = false;
@@ -1883,6 +1894,7 @@ function switchTopTab(tab) {
   document.getElementById('tgAll').classList.toggle('active', tab === 'all');
   document.getElementById('tgTrending').classList.toggle('active', tab === 'trending');
   document.getElementById('tgPeople').classList.toggle('active', tab === 'people');
+  document.getElementById('tgFollowing').classList.toggle('active', tab === 'following');
   refreshTop();
 }
 
@@ -1922,7 +1934,7 @@ async function loadLeaderboard() {
     ${b.top.length ? `<ol class="lb-list">${b.top.map(p => `
       <li class="lb-row${p.me ? ' me' : ''}">
         <span class="lb-rank">${medal[p.rank] || p.rank}</span>
-        <span class="lb-who">${esc(p.name)}${p.me ? ' (you)' : ''}</span>
+        <span class="lb-who">${p.page ? `<a href="/likes/${p.page}" style="color:inherit">${esc(p.name)}</a>` : esc(p.name)}${p.me ? ' (you)' : ''}</span>
         <span class="lb-count">${jokes(p.count)}</span>
       </li>`).join('')}</ol>` : ''}`;
 }
@@ -1943,6 +1955,33 @@ function showPlayer(p, rated) {
   player = p;
   document.getElementById('laughsName').innerHTML = rated || p.hasNickname ? nameHtml(p) : '';
   document.getElementById('accountName').innerHTML = nameHtml(p);
+  showPage(p.page);
+  document.getElementById('tgFollowing').hidden = !p.follows;
+}
+
+// The page with the jokes this person likes, off until they switch it on
+function showPage(page) {
+  if (player) player.page = page;
+  document.getElementById('mePage').classList.toggle('on', !!page);
+  document.getElementById('mePageTitle').textContent = page ? 'Your page is open' : 'Your page is closed';
+  document.getElementById('mePageText').innerHTML = page
+    ? `Anyone with the link sees your nickname and the jokes you like, but no NSFW ones. <a href="/likes/${page}" style="color:#b39ddb">See it</a>`
+    : 'Open a page with the jokes you like, so friends can follow you. It shows your nickname, never your email.';
+  document.getElementById('mePageBtn').textContent = page ? 'Close it' : 'Open it';
+}
+
+async function setPage() {
+  if (!player?.page && !player?.hasNickname) return editNickname('Pick a nickname for your page');
+  const btn = document.getElementById('mePageBtn');
+  btn.disabled = true;
+  let error = 'Connection error. Please try again.';
+  try {
+    const r = await POST('/api/me/page', { on: !player.page });
+    if (r.ok) { showPage(r.page); error = null; }
+    else error = r.error || 'Something went wrong. Please try again.';
+  } catch(e) {}
+  if (error) document.getElementById('mePageText').textContent = error;
+  btn.disabled = false;
 }
 
 function editNickname(title = 'Your nickname') {
@@ -1986,6 +2025,22 @@ async function saveNickname() {
   btn.disabled = false;
 }
 
+// Jokes liked by the people this visitor follows
+function renderFollowing({ people, jokes }) {
+  document.getElementById('topList').innerHTML = `
+    <p class="lb-line">You follow ${people.length
+      ? people.map(p => `<a href="/likes/${p.page}" style="color:#b39ddb">${esc(p.name)}</a>`).join(', ')
+      : 'nobody right now'}.</p>
+    ${jokes.length ? jokes.map(j => `
+      <div class="lcard">
+        <div class="lcard-title">${esc(j.title || j.category)}</div>
+        <div class="card-story" style="margin:8px 0">${storyHtml(j.story)}</div>
+        <div class="punchline">${esc(j.punchline)}</div>
+        <div class="lcard-foot"><span class="lcard-date">Liked by ${j.liked_by.map(esc).join(', ')}${j.likes > j.liked_by.length ? ' and others' : ''}</span>
+          <a class="expand-btn" href="/?joke=${j.id}">Rate it yourself</a></div>
+      </div>`).join('') : '<div class="laughs-empty"><p>The jokes they like will show up here.</p></div>'}`;
+}
+
 async function refreshTop() {
   const tab  = topTab, adult = adultMode;
   // ignore answers for a tab or section that was left
@@ -1993,6 +2048,9 @@ async function refreshTop() {
   try {
     if (tab === 'people') {
       await loadLeaderboard();
+    } else if (tab === 'following') {
+      const f = await GET('/api/following');
+      if (tab === topTab && !f.error) renderFollowing(f);
     } else if (tab === 'trending') {
       const jokes = await GET(inSection('/api/jokes/trending'));
       if (jokes.length === 0) {

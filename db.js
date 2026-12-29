@@ -187,6 +187,20 @@ async function initDb() {
   `);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_players_nickname ON players(LOWER(nickname))`);
 
+  // The page with the jokes somebody liked. It has its own address, because a session id works like
+  // a password, and it exists only for people who switched it on.
+  await pool.query(`ALTER TABLE players ADD COLUMN IF NOT EXISTS page_id TEXT`);
+  await pool.query(`ALTER TABLE players ADD COLUMN IF NOT EXISTS page_on INTEGER NOT NULL DEFAULT 0`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_players_page ON players(page_id)`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS follows (
+      session_id TEXT NOT NULL,
+      page_id    TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (session_id, page_id)
+    )
+  `);
+
   // When each subscriber last got the weekly email, and their place on the leaderboard then
   await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS last_digest_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS last_rank      INTEGER`);
@@ -1062,8 +1076,12 @@ async function isLeaderboardOpen() {
 
 // The name other people see for this session
 async function getPlayer(sessionId) {
-  const { rows: [player] } = await pool.query('SELECT nickname FROM players WHERE session_id = $1', [sessionId]);
-  return { name: player?.nickname || madeUpName(sessionId), hasNickname: !!player };
+  const { rows: [player] } = await pool.query(`
+    SELECT (SELECT nickname FROM players WHERE session_id = $1) AS nickname,
+           (SELECT page_id FROM players WHERE session_id = $1 AND page_on = 1) AS page,
+           EXISTS (SELECT 1 FROM follows WHERE session_id = $1) AS follows
+  `, [sessionId]);
+  return { name: player.nickname || madeUpName(sessionId), hasNickname: !!player.nickname, page: player.page, follows: player.follows };
 }
 
 async function getLeaderboard(sessionId, period, limit = 20) {
@@ -1073,7 +1091,7 @@ async function getLeaderboard(sessionId, period, limit = 20) {
       WHERE rating <> 'skip' ${period === 'week' ? "AND rated_at > NOW() - INTERVAL '7 days'" : ''}
       GROUP BY session_id
     ), ranked AS (${RANKED})
-    SELECT r.*, p.nickname FROM ranked r LEFT JOIN players p ON p.session_id = r.session_id
+    SELECT r.*, p.nickname, CASE WHEN p.page_on = 1 THEN p.page_id END AS page FROM ranked r LEFT JOIN players p ON p.session_id = r.session_id
     WHERE r.pos <= $2 OR r.session_id = $1
     ORDER BY r.pos
   `, [sessionId, limit]);
@@ -1081,7 +1099,7 @@ async function getLeaderboard(sessionId, period, limit = 20) {
   return {
     people: rows[0]?.people || 0,
     top: rows.filter(r => r.pos <= limit).map(r => ({
-      rank: r.rank, name: r.nickname || madeUpName(r.session_id), count: r.n, me: r === mine
+      rank: r.rank, name: r.nickname || madeUpName(r.session_id), count: r.n, me: r === mine, page: r.page
     })),
     me: {
       ...await getPlayer(sessionId),
@@ -1118,6 +1136,59 @@ async function setNickname(sessionId, nickname) {
     if (e.code === '23505') return false;
     throw e;
   }
+}
+
+// ── Pages with the jokes somebody liked, and following them ───
+// Returns the page's id, null after switching it off, or undefined without a nickname
+async function setPage(sessionId, on) {
+  const { rows: [player] } = await pool.query(`
+    UPDATE players SET page_on = $2, page_id = COALESCE(page_id, $3) WHERE session_id = $1 RETURNING page_id
+  `, [sessionId, on ? 1 : 0, crypto.randomBytes(6).toString('hex')]);
+  return player && (on ? player.page_id : null);
+}
+
+async function getPage(pageId) {
+  const { rows: [page] } = await pool.query('SELECT nickname AS name, page_id AS id, session_id FROM players WHERE page_id = $1 AND page_on = 1', [pageId]);
+  return page || null;
+}
+
+// What they liked, newest first. 18+ jokes are never on the page.
+async function getPageJokes(page, limit = 50) {
+  const { rows } = await pool.query(`
+    SELECT j.id, j.title, j.category, j.story, j.punchline, ur.rating, COUNT(*) OVER ()::int AS total
+    FROM user_ratings ur JOIN jokes j ON j.id = ur.joke_id
+    WHERE ur.session_id = $1 AND ur.rating IN ('funny', 'really') AND ${LIVE} AND is_nsfw = 0
+    ORDER BY ur.rated_at DESC LIMIT $2
+  `, [page.session_id, limit]);
+  return rows;
+}
+
+async function isFollowing(sessionId, pageId) {
+  return (await pool.query('SELECT 1 FROM follows WHERE session_id = $1 AND page_id = $2', [sessionId, pageId])).rowCount > 0;
+}
+
+async function setFollow(sessionId, pageId, on) {
+  await pool.query(on
+    ? 'INSERT INTO follows (session_id, page_id) VALUES ($1, $2) ON CONFLICT DO NOTHING'
+    : 'DELETE FROM follows WHERE session_id = $1 AND page_id = $2', [sessionId, pageId]);
+}
+
+// The people somebody follows and the jokes those people liked lately
+async function getFollowing(sessionId) {
+  const { rows: people } = await pool.query(`
+    SELECT p.nickname AS name, p.page_id AS page FROM follows f JOIN players p ON p.page_id = f.page_id AND p.page_on = 1
+    WHERE f.session_id = $1 ORDER BY LOWER(p.nickname)
+  `, [sessionId]);
+  const { rows: jokes } = await pool.query(`
+    SELECT j.id, j.title, j.category, j.story, j.punchline,
+           (ARRAY_AGG(p.nickname ORDER BY ur.rated_at DESC))[1:3] AS liked_by, COUNT(*)::int AS likes
+    FROM follows f JOIN players p ON p.page_id = f.page_id AND p.page_on = 1
+    JOIN user_ratings ur ON ur.session_id = p.session_id AND ur.rating IN ('funny', 'really')
+    JOIN jokes j ON j.id = ur.joke_id
+    WHERE f.session_id = $1 AND ${LIVE} AND is_nsfw = 0
+    GROUP BY j.id ORDER BY MAX(ur.rated_at) DESC LIMIT 50
+  `, [sessionId]);
+  return { people, jokes };
 }
 
 async function getNicknames() {
@@ -1273,6 +1344,11 @@ async function redeemLoginLink(token, browserSid) {
         DELETE FROM players WHERE session_id = $1 AND EXISTS (SELECT 1 FROM players WHERE session_id = $2)
       `, [browserSid, sid]);
       await client.query('UPDATE players SET session_id = $2 WHERE session_id = $1', [browserSid, sid]);
+      await client.query(`
+        INSERT INTO follows (session_id, page_id, created_at) SELECT $2, page_id, created_at FROM follows WHERE session_id = $1
+        ON CONFLICT DO NOTHING
+      `, [browserSid, sid]);
+      await client.query('DELETE FROM follows WHERE session_id = $1', [browserSid]);
     }
     return sid;
   });
@@ -2005,6 +2081,7 @@ module.exports = {
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
+  setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
   bookJokeEmail, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,

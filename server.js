@@ -15,6 +15,7 @@ const {
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
+  setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
   bookJokeEmail, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
@@ -117,6 +118,7 @@ const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const loginLimiter     = rateLimit({ windowMs: 60*60*1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const friendLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many emails — try again later' } });
+const followLimiter    = rateLimit({ windowMs: 60*60*1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
 
 const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
@@ -382,10 +384,11 @@ app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
     if (!joke || joke.is_nsfw) return res.status(404).json({ error: "This joke can't be emailed." });
     if (!isEmailConfigured()) return res.status(503).json({ error: 'Email is not available right now. You can copy the link instead.' });
     if (!await setNickname(req.sid, name)) return res.status(409).json({ error: 'Somebody already uses that name. Please pick another one.' });
+    const page = req.body.page === true ? await setPage(req.sid, true) : (await getPlayer(req.sid)).page;
     const { token, refused } = await bookJokeEmail(account.email, friend, joke.id);
     if (refused) return res.status(429).json({ error: NOT_SENT[refused] });
     try {
-      await sendJokeToFriend(friend, name, joke, siteUrl(req), token);
+      await sendJokeToFriend(friend, name, joke, siteUrl(req), token, page && `${siteUrl(req)}/likes/${page}`);
     } catch (e) {
       console.error('[Share] Could not send email:', e.message);
       await unbookJokeEmail(token);
@@ -584,6 +587,134 @@ app.post('/api/me/weekly', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// The switch for the page with the jokes somebody liked
+app.post('/api/me/page', async (req, res) => {
+  try {
+    const { on } = req.body;
+    if (typeof on !== 'boolean') return res.status(400).json({ error: 'Say on or off' });
+    if (!await getAccount(req.sid)) return res.status(401).json({ error: 'Please log in again.' });
+    const page = await setPage(req.sid, on);
+    if (page === undefined) return res.status(400).json({ error: 'Pick a nickname first.' });
+    res.json({ ok: true, page });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/following', async (req, res) => {
+  try { res.json(await getFollowing(req.sid)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/pages/:id/follow', async (req, res) => {
+  try {
+    const page = await getPage(req.params.id);
+    if (!page) return res.status(404).json({ error: 'Not found' });
+    res.json({ following: await isFollowing(req.sid, page.id), mine: page.session_id === req.sid });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/pages/:id/follow', followLimiter, async (req, res) => {
+  try {
+    const page = await getPage(req.params.id);
+    if (!page || page.session_id === req.sid) return res.status(404).json({ error: 'Not found' });
+    if (!req.headers['x-session-id']) return res.status(400).json({ error: 'No session' });
+    await setFollow(req.sid, page.id, req.body.on === true);
+    res.json({ ok: true, following: req.body.on === true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The page with the jokes somebody liked. Only their nickname is on it.
+app.get('/likes/:id', async (req, res) => {
+  try {
+    const page = await getPage(req.params.id);
+    if (!page) return res.status(404).send(emailLinkPage('Page not found', '<h1>This page is closed</h1><p>Its owner may have switched it off.</p><br/><a href="/">Go to HaHa.com</a>'));
+    const jokes = await getPageJokes(page);
+    const name  = escHtml(page.name);
+    const total = jokes[0]?.total || 0;
+    res.set('Cache-Control', 'no-store').send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex"/>
+<title>Jokes ${name} likes — HaHa.com</title>
+<meta property="og:title" content="The jokes ${name} likes"/>
+<meta property="og:description" content="Follow people with good taste in jokes on HaHa.com."/>
+<meta property="og:site_name" content="HaHa.com"/>
+<meta name="theme-color" content="#ff3c6e"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;padding:24px 16px 48px;line-height:1.6}
+main{max-width:600px;margin:0 auto}
+a{color:#b39ddb}
+.home{font-weight:900;font-size:1.2rem;color:#fff;text-decoration:none}
+header{text-align:center;padding:32px 0 28px}
+h1{font-size:1.7rem;line-height:1.25;overflow-wrap:anywhere}
+header p{color:#b8b8cc;margin:8px 0 20px}
+button,.cta{display:inline-block;min-height:48px;padding:11px 32px;border-radius:50px;border:1px solid transparent;background:#ff3c6e;color:#fff;
+  font:800 1rem/1.5 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+button.on{background:transparent;border-color:#77779a}
+#msg{min-height:1.6em;margin:10px 0 0}
+article{background:#15152a;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:22px;margin-bottom:14px;overflow-wrap:anywhere}
+.mark{color:#ffb347;font-size:.9rem;font-weight:700;margin-bottom:8px}
+.story{white-space:pre-line;color:#e4e4f0}
+.punch{white-space:pre-line;color:#ffb347;font-weight:700;margin:12px 0}
+footer{text-align:center;padding-top:24px}
+</style>
+</head>
+<body>
+<main>
+  <a class="home" href="/">😂 HaHa.com</a>
+  <header>
+    <h1>Jokes ${name} likes</h1>
+    <p>${total ? `${total.toLocaleString('en-US')} joke${total === 1 ? '' : 's'} made ${name} laugh.${total > jokes.length ? ` Here are the newest ${jokes.length}.` : ''}` : 'Nothing here yet.'}</p>
+    <button id="follow" hidden></button>
+    <p id="msg" role="status"></p>
+  </header>
+  ${jokes.map(j => `<article>
+    <div class="mark">${EMAIL_RATINGS[j.rating]}</div>
+    <div class="story">${escHtml(j.story)}</div>
+    <div class="punch">${escHtml(j.punchline)}</div>
+    <a href="/?joke=${j.id}">Rate it yourself</a>
+  </article>`).join('')}
+  <footer><a class="cta" href="/">Get more jokes</a></footer>
+</main>
+<script>
+let sid = localStorage.getItem('haha_sid');
+if (!sid) {
+  sid = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+  localStorage.setItem('haha_sid', sid);
+}
+const btn = document.getElementById('follow'), msg = document.getElementById('msg');
+const name = ${jsonForScript(page.name)}, url = '/api/pages/${page.id}/follow';
+let following = false;
+const headers = { 'X-Session-ID': sid, 'Content-Type': 'application/json' };
+function show(on) {
+  following = on;
+  btn.textContent = on ? 'Following ✓' : 'Follow ' + name;
+  btn.classList.toggle('on', on);
+  btn.title = on ? 'Click to stop following' : '';
+  btn.hidden = false;
+}
+fetch(url, { headers }).then(r => r.json()).then(d => {
+  if (d.mine) msg.textContent = 'This is your page. Send its address to anyone.';
+  else if (!d.error) show(d.following);
+}).catch(() => {});
+btn.onclick = async () => {
+  btn.disabled = true;
+  try {
+    const d = await (await fetch(url, { method: 'POST', headers, body: JSON.stringify({ on: !following }) })).json();
+    if (!d.ok) throw new Error(d.error);
+    show(d.following);
+    msg.textContent = d.following ? 'The jokes ' + name + ' likes are now in Top, under Following.' : 'You stopped following ' + name + '.';
+  } catch (e) { msg.textContent = 'That didn\\'t work. Please try again.'; }
+  btn.disabled = false;
+};
+</script>
+</body>
+</html>`);
+  } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+});
+
 // Admin: view reports
 app.get('/api/admin/reports', async (_req, res) => {
   try { res.json(await getReports()); }
@@ -654,6 +785,8 @@ app.get('/share/:id(\\d+)', async (req, res) => {
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
     const desc    = escHtml((preview + ' …' + joke.punchline).substring(0, 300));
     const url     = `${req.protocol}://${req.get('host')}/share/${joke.id}`;
+    // ?by= names the person who shared it, if they have a page
+    const by      = req.query.by ? await getPage(String(req.query.by)) : null;
     const image   = `${req.protocol}://${req.get('host')}/api/jokes/${joke.id}/og-image?v=2`; // new number = apps fetch it again
     const schema  = jsonForScript({
       '@context': 'https://schema.org', '@type': 'Joke',
@@ -669,7 +802,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${title} — HaHa.com</title>
 <meta name="description" content="${desc}"/>
-<meta property="og:title" content="Somebody thinks you'll laugh at this"/>
+<meta property="og:title" content="${by ? escHtml(by.name) : 'Somebody'} thinks you'll laugh at this"/>
 <meta property="og:description" content="Tap for the punchline. There are thousands more jokes on HaHa.com."/>
 <meta property="og:url" content="${url}"/>
 <meta property="og:site_name" content="HaHa.com"/>
@@ -703,10 +836,11 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
 </head>
 <body>
 <div>
+  ${by ? `<p class="brand" style="padding:0 0 14px">Shared by ${escHtml(by.name)}. <a href="/likes/${by.id}">See the jokes they like</a></p>` : ''}
   <div class="card">
     <div class="cat">${escHtml(joke.category)}</div>
     <h1>${title}</h1>
-    <div class="story">${escHtml(joke.story.split('\n\n')[0]).replace(/\n/g,'<br>')}</div>
+    <div class="story">${escHtml(joke.story).replace(/\n/g,'<br>')}</div>
     <div class="punch">${escHtml(joke.punchline)}</div>
     <a class="cta" href="/?joke=${joke.id}">Rate it and get another &#8594;</a>
   </div>
@@ -799,7 +933,7 @@ h1{font-size:1.2rem;font-weight:900;color:#fff;margin-bottom:14px;line-height:1.
     <div class="date">${dateStr}</div>
     <div class="cat">${escHtml(joke.category)}</div>
     <h1>${title}</h1>
-    <div class="story">${escHtml(joke.story.split('\n\n')[0]).replace(/\n/g,'<br>')}</div>
+    <div class="story">${escHtml(joke.story).replace(/\n/g,'<br>')}</div>
     <div class="punch">${escHtml(joke.punchline)}</div>
     <div class="countdown">Next joke in <span id="timer">…</span></div>
     <a class="cta" href="/?joke=${joke.id}">Read & Rate on HaHa.com &#8594;</a>
