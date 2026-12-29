@@ -16,6 +16,7 @@ const {
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
+  saveFriend, getFriends, forgetFriend,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
@@ -406,6 +407,8 @@ app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
       await unbookJokeEmail(token);
       return res.status(502).json({ error: "We couldn't send the email. Please try again." });
     }
+    // The joke is on its way, so a problem here must not look like it failed
+    await saveFriend(req.sid, friend).catch(e => console.error('[Share] Could not save the friend:', e.message));
     res.json({ ok: true });
   } catch (e) {
     console.error('[Share]', e.message);
@@ -489,6 +492,21 @@ app.post('/unsubscribe/:token', async (req, res) => {
     await unsubscribeByToken(req.params.token);
     res.send(emailLinkPage('Unsubscribe', '<h1>You\'re unsubscribed</h1><p>You won\'t get the weekly digest any more.</p><br/><a href="/">Back to HaHa.com</a>'));
   } catch (e) { res.status(500).send(emailLinkPage('Unsubscribe', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+});
+
+// The addresses this person emailed jokes to, for their eyes only
+app.get('/api/me/friends', async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await getFriends(req.sid)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/me/friends/forget', async (req, res) => {
+  try {
+    const { email, all } = req.body;
+    if (all !== true && typeof email !== 'string') return res.status(400).json({ error: 'Say which one' });
+    await forgetFriend(req.sid, all === true ? null : email);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Funny and Not funny in a joke from a friend. Mail scanners open links and some even run the page,

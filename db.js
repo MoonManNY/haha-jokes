@@ -158,8 +158,8 @@ async function initDb() {
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
 
-  // Jokes emailed to a friend. The friend never signed up for anything, so only a hash of their
-  // address is kept: enough for the limits and to remember who doesn't want these emails.
+  // Jokes emailed to a friend. The friend never signed up for anything, so this has only a hash of
+  // their address: enough for the limits and to remember who doesn't want these emails.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS joke_emails (
       stop_hash  TEXT PRIMARY KEY,
@@ -170,6 +170,16 @@ async function initDb() {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_je_created ON joke_emails(created_at)`);
+  // The friends somebody has emailed, so they needn't type the address again. Only for that person's
+  // own list: never send anything else to these addresses or show them to anybody else.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS saved_friends (
+      owner_id INTEGER NOT NULL,
+      email    TEXT NOT NULL,
+      used_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (owner_id, email)
+    )
+  `);
   // What the friend thought of it ('funny' or 'not'), and whether the sender has heard about a laugh
   await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS rating TEXT`);
   await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS told   INTEGER NOT NULL DEFAULT 0`);
@@ -1276,10 +1286,36 @@ async function takeNewLaughs(senderEmail) {
   return rows.map(r => r.title);
 }
 
+// ── The sender's own list of friends ─────────────────────────
+// Everything here goes by the logged-in account of the session
+const OWNER = '(SELECT id FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL)';
+
+async function saveFriend(sessionId, email) {
+  await pool.query(`
+    INSERT INTO saved_friends (owner_id, email) SELECT id, $2 FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL
+    ON CONFLICT (owner_id, email) DO UPDATE SET used_at = NOW()
+  `, [sessionId, email]);
+}
+
+async function getFriends(sessionId) {
+  const { rows } = await pool.query(`SELECT email FROM saved_friends WHERE owner_id = ${OWNER} ORDER BY used_at DESC LIMIT 100`, [sessionId]);
+  return rows.map(r => r.email);
+}
+
+// Without an email it forgets all of them
+async function forgetFriend(sessionId, email = null) {
+  await pool.query(`DELETE FROM saved_friends WHERE owner_id = ${OWNER} AND ($2::text IS NULL OR email = $2)`, [sessionId, email]);
+}
+
 async function stopJokeEmails(token) {
   const { rowCount } = await pool.query(`
     INSERT INTO joke_email_stops (friend) SELECT friend FROM joke_emails WHERE stop_hash = $1
     ON CONFLICT (friend) DO UPDATE SET friend = EXCLUDED.friend
+  `, [hashToken(token)]);
+  // Somebody who doesn't want these emails shouldn't stay on anybody's list either
+  await pool.query(`
+    DELETE FROM saved_friends WHERE encode(sha256(convert_to(email, 'UTF8')), 'hex') =
+      (SELECT friend FROM joke_emails WHERE stop_hash = $1)
   `, [hashToken(token)]);
   return rowCount > 0;
 }
@@ -2128,6 +2164,7 @@ module.exports = {
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
+  saveFriend, getFriends, forgetFriend,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
