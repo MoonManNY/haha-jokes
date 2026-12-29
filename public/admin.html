@@ -199,6 +199,17 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
   <div id="catList"><div class="spinner"></div></div>
 
+  <!-- Chuck Norris -->
+  <div class="section-h">
+    <h2>Chuck Norris</h2>
+    <span class="count-badge" id="cnCount">…</span>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-sm btn-archive" id="cnUndo" onclick="changeChuckNorris('undo')" style="display:none">↩ Bring them all back</button>
+    <button class="btn btn-primary" id="cnHide" onclick="changeChuckNorris('hide')" style="display:none">Keep only the best</button>
+    <span class="msg" id="cnMsg"></span>
+  </div>
+
   <!-- Line breaks -->
   <div class="section-h">
     <h2>Line Breaks</h2>
@@ -601,6 +612,26 @@ function undoCategories() {
   changeCategories('undo', r => `Put ${r.restored.toLocaleString()} jokes back`);
 }
 
+// ── Chuck Norris ──────────────────────────────────────────────
+async function loadChuckNorris() {
+  const d = await api('GET', '/api/admin/chuck-norris');
+  if (d.error) { document.getElementById('cnCount').textContent = '!'; return; }
+  document.getElementById('cnCount').textContent = `${d.shown.toLocaleString()} shown, ${d.hidden.toLocaleString()} hidden`;
+  document.getElementById('cnUndo').style.display = d.hidden ? '' : 'none';
+  document.getElementById('cnHide').style.display = !d.hidden && d.shown ? '' : 'none';
+}
+async function changeChuckNorris(action) {
+  if (!confirm(action === 'undo' ? 'Show all the hidden Chuck Norris jokes again?' : 'Hide all but the best Chuck Norris jokes? You can bring them back.')) return;
+  const msg = document.getElementById('cnMsg');
+  msg.textContent = 'Working…';
+  try {
+    const r = await api('POST', `/api/admin/chuck-norris/${action}`);
+    if (r.error) throw new Error(r.error);
+    msg.textContent = 'Done';
+  } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
+  loadChuckNorris(); loadJokes();
+}
+
 // ── Line breaks ───────────────────────────────────────────────
 // Marks each break in the old text that the fix takes out
 function markStray(before, after) {
@@ -734,6 +765,7 @@ loadNicknames();
 loadDuplicates();
 loadLineBreaks();
 loadCategories();
+loadChuckNorris();
 </script>
 </body>
 </html>

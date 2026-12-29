@@ -19,6 +19,7 @@ const {
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
+  trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
@@ -750,6 +751,22 @@ app.post('/api/admin/categories/combine', async (_req, res) => {
 
 app.post('/api/admin/categories/undo', async (_req, res) => {
   try { res.json(await undoCombineCategories()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: most Chuck Norris jokes are hidden; this shows how many, brings them back or hides them again
+app.get('/api/admin/chuck-norris', async (_req, res) => {
+  try { res.json(await getChuckNorrisStatus()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/chuck-norris/hide', async (_req, res) => {
+  try { res.json(await trimChuckNorris()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/chuck-norris/undo', async (_req, res) => {
+  try { res.json(await undoTrimChuckNorris()); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 

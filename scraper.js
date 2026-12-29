@@ -146,47 +146,6 @@ const SOURCES = [
         .filter(Boolean);
     }
   },
-  {
-    name: 'ChuckNorris',
-    async fetch() {
-      const results = await Promise.allSettled(
-        Array.from({ length: 15 }, () =>
-          fetch('https://api.chucknorris.io/jokes/random',
-            { signal: AbortSignal.timeout(8000) }).then(r => r.json())
-        )
-      );
-      return results
-        .filter(r => r.status === 'fulfilled' && r.value?.value)
-        .map(r => {
-          const joke = r.value;
-          const text = joke.value;
-          if (text.length < 40) return null;
-          const sentences = text.match(/[^.!?]+[.!?]+/g) || [];
-          let story, punchline;
-          if (sentences.length >= 2) {
-            punchline = sentences.pop().trim();
-            story     = sentences.join(' ').trim();
-          } else {
-            const cut = text.lastIndexOf(' ', Math.floor(text.length * 0.6));
-            story     = text.slice(0, cut).trim();
-            punchline = text.slice(cut).trim();
-          }
-          if (!story || !punchline || punchline.length < 8) return null;
-          return {
-            external_id: `chuck_${joke.id}`,
-            source:   'api.chucknorris.io',
-            category: 'Chuck Norris',
-            title:    words(story, 9),
-            story,
-            punchline,
-            is_hot:   false,
-            is_nsfw:  false
-          };
-        })
-        .filter(Boolean);
-    }
-  },
-
   // ── Reddit Sources ────────────────────────────────────────
   {
     name: 'Reddit r/Jokes',
