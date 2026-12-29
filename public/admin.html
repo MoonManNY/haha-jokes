@@ -139,6 +139,8 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .lb-text{white-space:pre-wrap;max-height:260px;overflow-y:auto}
 .lb-old{background:rgba(255,82,82,.4);border-radius:3px}
 .lb-new{background:rgba(0,230,118,.4);border-radius:3px}
+.cat-merge{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.05);font-size:.86rem;color:#aaa}
+.cat-merge strong{color:#fff}
 .sim-badge{font-size:.72rem;color:#7b61ff;font-weight:700;grid-column:1/-1;margin-bottom:6px}
 </style>
 </head>
@@ -185,6 +187,18 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="jokeList"><div class="spinner"></div></div>
 
   <div class="pager" id="pager"></div>
+
+  <!-- Categories -->
+  <div class="section-h">
+    <h2>Categories</h2>
+    <span class="count-badge" id="catCount">…</span>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="catFix" onclick="combineCategories()" style="display:none">🧩 Combine all</button>
+    <button class="btn btn-sm btn-archive" id="catUndo" onclick="undoCategories()" style="display:none">↩ Undo combining</button>
+    <span class="msg" id="catMsg"></span>
+  </div>
+  <div id="catList"><div class="spinner"></div></div>
 
   <!-- Joke clean-up -->
   <div class="section-h">
@@ -558,6 +572,37 @@ async function removeNickname(i) {
   loadNicknames();
 }
 
+// ── Categories ────────────────────────────────────────────────
+async function loadCategories() {
+  const d = await api('GET', '/api/admin/categories');
+  const show = (id, on) => document.getElementById(id).style.display = on ? '' : 'none';
+  if (d.error) { document.getElementById('catCount').textContent = '!'; document.getElementById('catList').innerHTML = '<div class="empty">Could not check the categories</div>'; return; }
+  document.getElementById('catCount').textContent = `${d.groups.length} to combine`;
+  show('catFix', d.groups.length); show('catUndo', d.moved);
+  document.getElementById('catList').innerHTML = d.groups.map(g => `
+    <div class="cat-merge">${g.from.map(f => `${esc(f.name)} (${f.jokes.toLocaleString()})`).join(' + ')}
+      → <strong>${esc(g.to)} (${g.from.reduce((n, f) => n + f.jokes, 0).toLocaleString()})</strong></div>`).join('')
+    || '<div class="empty">No categories that mean the same</div>';
+}
+async function changeCategories(action, done) {
+  const msg = document.getElementById('catMsg');
+  msg.textContent = 'Working…';
+  try {
+    const r = await api('POST', `/api/admin/categories/${action}`);
+    if (r.error) throw new Error(r.error);
+    msg.textContent = done(r);
+  } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
+  loadCategories(); loadJokes();
+}
+function combineCategories() {
+  if (!confirm('Combine all the categories in this list? You can undo it.')) return;
+  changeCategories('combine', r => `Moved ${r.moved.toLocaleString()} jokes`);
+}
+function undoCategories() {
+  if (!confirm('Put the jokes back in their old categories?')) return;
+  changeCategories('undo', r => `Put ${r.restored.toLocaleString()} jokes back`);
+}
+
 // ── Joke clean-up ───────────────────────────────────────────────
 // Both texts have the same letters in the same order, so what differs is between them:
 // marks the spaces, breaks and quotation marks that the other text doesn't have.
@@ -690,6 +735,7 @@ api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() =>
 loadNicknames();
 loadDuplicates();
 loadLineBreaks();
+loadCategories();
 </script>
 </body>
 </html>

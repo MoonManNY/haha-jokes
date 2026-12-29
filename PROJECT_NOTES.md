@@ -19,7 +19,8 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] Joke feed with swipe/tap to cycle jokes
 - [x] 3-tier rating system: Meh / Funny / Really Funny
 - [x] Wilson score ranking (statistically sound, not just raw upvotes)
-- [x] Category filtering (pills at top)
+- [x] Category filtering (one row of the biggest, the rest under More; hidden below 50 jokes,
+      see `MIN_CATEGORY_JOKES` in `db.js`)
 - [x] Collection filtering (separate pill row)
 - [x] Submit a joke form with rate limiting (5/hr per IP)
 - [x] Toast notifications (pinned to bottom of screen)
@@ -39,6 +40,9 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] Duplicates section — scan DB for similar jokes, AI review via Claude
 - [x] Joke Clean-up section — before/after of jokes with damaged text, Fix all, Undo
       (new jokes are cleaned on the way in; `cleanup.js` runs the rules, tests: `npm test`)
+
+- [x] Categories section — combine categories that mean the same (Animal + Animals), Undo
+      (new jokes get the combined name on the way in; names in `categories.js`)
 
 ### Scraper (`scraper.js`)
 - [x] Reddit sources: r/jokes, r/dadjokes, r/darkhumor, r/ProgrammerHumor,
@@ -134,6 +138,7 @@ jokes-app/
   db.js              — PostgreSQL pool, all DB functions, schema init
   scraper.js         — Reddit + API scraping, dataset import, hate filter
   deduplicator.js    — Claude Haiku AI duplicate detection
+  categories.js      — One name for categories that mean the same
   cleanup.js         — Cleans up joke text using the three files below
   linebreaks.js      — Repairs line breaks in the middle of sentences
   quotes.js          — Repairs quotation marks and lost paragraphs

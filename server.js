@@ -18,9 +18,11 @@ const {
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
+  getCategoryStatus, combineCategories, undoCombineCategories,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
+const { categoryName } = require('./categories');
 const { sendWelcome, sendLoginLink, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -60,7 +62,7 @@ function siteUrl(req) {
   return req ? `${req.protocol}://${req.get('host')}` : null;
 }
 
-const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Pun', 'Dark', 'Reddit'];
+const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Puns', 'Dark', 'Reddit'];
 
 // Fonts for the share image, bundled because the server has none we can rely on
 const OG_FONTS = ['Lato_400Regular.ttf', 'Lato_700Bold.ttf', 'Lato_700Bold_Italic.ttf']
@@ -163,8 +165,8 @@ app.post('/api/nickname', nicknameLimiter, async (req, res) => {
 });
 
 // Category list
-app.get('/api/categories', async (_req, res) => {
-  try { res.json(await getCategories()); }
+app.get('/api/categories', async (req, res) => {
+  try { res.json(await getCategories(req.query.nsfw === '1')); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -194,7 +196,7 @@ app.post('/api/jokes/submit', submitLimiter, async (req, res) => {
   try {
     const story     = String(req.body.story     || '').trim();
     const punchline = String(req.body.punchline || '').trim();
-    const category  = SUBMIT_CATEGORIES.includes(req.body.category) ? req.body.category : 'Misc';
+    const category  = SUBMIT_CATEGORIES.includes(categoryName(req.body.category)) ? categoryName(req.body.category) : 'Misc';
     if (story.length < 20) return res.status(400).json({ error: 'Story must be at least 20 characters' });
     if (punchline.length < 5) return res.status(400).json({ error: 'Punchline too short' });
     if (story.length > 5000 || punchline.length > 1000) return res.status(400).json({ error: 'That joke is too long' });
@@ -732,6 +734,22 @@ app.post('/api/admin/line-breaks/fix', async (_req, res) => {
 
 app.post('/api/admin/line-breaks/undo', async (_req, res) => {
   try { res.json(await undoLineBreakFixes()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: categories that mean the same, combined under one name
+app.get('/api/admin/categories', async (_req, res) => {
+  try { res.json(await getCategoryStatus()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/categories/combine', async (_req, res) => {
+  try { res.json(await combineCategories()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/categories/undo', async (_req, res) => {
+  try { res.json(await undoCombineCategories()); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
