@@ -1,7 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { fixJoke, fixLineBreaks } = require('../linebreaks');
-const { cleanJoke, isVisible } = require('../cleanup');
+const { fixJoke, fixLineBreaks, hasStrayBreaks } = require('../linebreaks');
 const classics = require('../classics');
 
 const same = text => assert.strictEqual(fixLineBreaks(text), text);
@@ -42,10 +41,10 @@ test('keeps setup and punchline apart', () => {
 test('cleans the title too, and notices which jokes need it', () => {
   const joke = { title: 'Calling in sick because\nno…', story: 'I had just come home from work and sat down in the\nkitchen.', punchline: 'So I left.' };
   assert.strictEqual(fixJoke(joke).title, 'Calling in sick because no…');
-  assert.ok(isVisible(joke, cleanJoke(joke)));
-  assert.ok(!isVisible(cleanJoke(joke), cleanJoke(cleanJoke(joke))));
+  assert.ok(hasStrayBreaks(joke));
+  assert.ok(!hasStrayBreaks(fixJoke(joke)));
 });
 
 test('leaves our own classics alone', () => {
-  for (const j of classics) assert.ok(!isVisible(j, cleanJoke(j)), j.title);
+  for (const j of classics) assert.ok(!hasStrayBreaks(j), j.title);
 });
