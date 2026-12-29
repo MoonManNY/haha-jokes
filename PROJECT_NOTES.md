@@ -9,6 +9,7 @@ A joke web app live at **haha.com** (deployed on Railway via GitHub auto-deploy)
 Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 
 **GitHub repo:** push to main → Railway auto-deploys.
+**Railway settings:** start command, health check (`/api/count`) and website type (Server) are set in Railway → haha-jokes → Settings, not in a file. The Node version comes from `engines` in `package.json`.
 **Admin panel:** `/admin.html` — requires HTTP Basic Auth (password set in Railway env vars).
 
 ---
