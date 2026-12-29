@@ -4,6 +4,8 @@
 //   EMAIL_FROM      optional — sender; its domain must be verified in Resend
 //   APP_URL         optional — e.g. https://haha.com (used in email links)
 
+const { plain } = require('./share-image');
+
 const DEFAULT_FROM = 'HaHa.com <jokes@mail.haha.com>';
 
 function isEmailConfigured() {
@@ -114,9 +116,6 @@ async function sendDigestEmail(sub, jokes, base, climb) {
 // base: the site's address. joke may be null.
 async function sendWelcome(email, base, token, joke) {
   const confirmUrl = `${base}/confirm/${token}`;
-  // Imported jokes can contain entities, which plain text would show as they are
-  const plain = s => String(s).replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   const jokeText = joke ? `Here's one to start with:\n\n${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
     `Rate it:\nReally funny: ${rateUrl(base, token, joke, 'really')}\nFunny: ${rateUrl(base, token, joke, 'funny')}\nNot funny: ${rateUrl(base, token, joke, 'not')}\n\n` : '';
   const jokeHtml = joke ? rateableJoke(joke, base, token, "Here's one to start with") : '';
@@ -177,4 +176,69 @@ async function sendLoginLink(email, base, token) {
   });
 }
 
-module.exports = { sendDigestEmail, sendWelcome, sendLoginLink, isEmailConfigured };
+// A joke somebody sends to a friend. sender: the nickname of a logged-in visitor. Their address
+// stays private, so it is not in here either, and neither is anything else they typed.
+// Built from tables with plain colors behind the gradients, because Outlook knows little else.
+// pageUrl: the page with the jokes the sender liked, if they have one.
+async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
+  const safe  = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const lines = s => safe(String(s).trim()).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
+  const stopUrl = `${base}/unsubscribe/friend/${token}`;
+  const jokeUrl = `${base}/?joke=${joke.id}`;
+  const joinUrl = `${base}/?join=1`;
+  const setupSize = plain(joke.story).length < 160 ? 23 : 18;
+  const button = (url, label, color) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td bgcolor="${color}" style="border-radius:50px"><a href="${url}" style="display:inline-block;padding:15px 34px;color:#ffffff;font-size:17px;font-weight:800;text-decoration:none">${label}</a></td>
+        </tr></table>`;
+  await sendEmail({
+    to:      [to],
+    subject: `${sender} sent you a joke 😂`,
+    headers: {
+      'List-Unsubscribe':      `<${stopUrl}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+    },
+    text: `${sender} thought this would make you laugh:\n\n` +
+          `${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
+          `Did it? Rate it and get another one: ${jokeUrl}\n\n` +
+          (pageUrl ? `See the jokes ${sender} likes: ${pageUrl}\n\n` : '') +
+          `Join HaHa.com for free and get the 5 funniest jokes every week: ${joinUrl}\n\n` +
+          `You got this one email because ${sender} typed in your address. You are not signed up for anything.\n` +
+          `Never get jokes from friends through HaHa.com again: ${stopUrl}`,
+    html: `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"></head>
+<body style="margin:0;padding:0;background:#08080f">
+<div style="display:none;max-height:0;overflow:hidden">Careful if you're drinking something.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#08080f" style="font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif"><tr><td align="center" style="padding:32px 14px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px">
+    <tr><td align="center" style="padding-bottom:26px">
+      <div style="font-size:54px;line-height:1.2">&#x1F602;</div>
+      <h1 style="margin:10px 0 6px;color:#ffffff;font-size:27px;line-height:1.3">${safe(sender)} sent you a joke</h1>
+      <div style="color:#b8b8cc;font-size:16px">through HaHa.com, because you should laugh today.</div>
+    </td></tr>
+    <tr><td bgcolor="#ff3c6e" style="height:6px;line-height:6px;font-size:0;border-radius:20px 20px 0 0;background-image:linear-gradient(90deg,#7b61ff,#ff3c6e,#ffb347)">&nbsp;</td></tr>
+    <tr><td bgcolor="#1a1a34" style="padding:32px 28px 34px;border-radius:0 0 20px 20px">
+      <div style="color:#ffffff;font-size:${setupSize}px;line-height:1.6">${lines(joke.story)}</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 30px"><tr>
+        <td bgcolor="#ffb347" style="padding:20px 22px;border-radius:14px;color:#2a1600;font-size:20px;font-weight:800;line-height:1.5">${lines(joke.punchline)}</td>
+      </tr></table>
+      ${button(jokeUrl, 'Rate it and get another', '#ff3c6e')}${pageUrl ? `
+      <div style="padding-top:22px;text-align:center"><a href="${pageUrl}" style="color:#b8a9ff;font-size:16px;font-weight:700">See the jokes ${safe(sender)} likes</a></div>` : ''}
+    </td></tr>
+    <tr><td align="center" style="padding:34px 16px 30px">
+      <div style="color:#ffffff;font-size:20px;font-weight:800;margin-bottom:8px">Want more where that came from?</div>
+      <div style="color:#b8b8cc;font-size:16px;line-height:1.6;margin-bottom:20px">Join HaHa.com for free and get the 5 funniest jokes in your inbox every week.</div>
+      ${button(joinUrl, 'Join for free', '#6a4ff0')}
+    </td></tr>
+    <tr><td align="center" style="border-top:1px solid #2a2a44;padding:22px 10px 0;color:#8f8fae;font-size:13px;line-height:1.7">
+      You got this one email because ${safe(sender)} typed in your address. You are not signed up for anything.<br>
+      <a href="${stopUrl}" style="color:#a594ff">Don't send me jokes from friends</a>
+    </td></tr>
+  </table>
+</td></tr></table>
+</body>
+</html>`
+  });
+}
+
+module.exports = { sendJokeToFriend, sendDigestEmail, sendWelcome, sendLoginLink, isEmailConfigured };
