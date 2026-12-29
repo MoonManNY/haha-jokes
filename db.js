@@ -1,6 +1,7 @@
 const { Pool } = require('pg');
 const crypto   = require('crypto');
 const classics = require('./classics');
+const { madeUpName } = require('./leaderboard');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -78,14 +79,47 @@ async function initDb() {
 
   // Private token for each subscriber's unsubscribe link
   await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS unsub_token TEXT DEFAULT gen_random_uuid()::text`);
+  // The digest only goes to people who clicked the link in their welcome email (confirmed_at is set)
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirmed_at    TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_token   TEXT`);
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_sent_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_sends   INTEGER DEFAULT 0`);
+  // Set the first time someone logs in with this email. Until then session_id is only a claim,
+  // because anyone can type in any address.
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS logged_in_at    TIMESTAMPTZ`);
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS restore_codes (
-      email      TEXT PRIMARY KEY,
-      code_hash  TEXT NOT NULL,
-      attempts   INTEGER DEFAULT 0,
+    CREATE TABLE IF NOT EXISTS login_links (
+      token_hash TEXT PRIMARY KEY,
+      email      TEXT NOT NULL,
+      used_at    TIMESTAMPTZ,
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
+
+  // Nicknames people picked for the leaderboard
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS players (
+      session_id TEXT PRIMARY KEY,
+      nickname   TEXT NOT NULL,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_players_nickname ON players(LOWER(nickname))`);
+
+  // When each subscriber last got the weekly email, and their place on the leaderboard then
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS last_digest_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS last_rank      INTEGER`);
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS last_count     INTEGER`);
+  // Jokes already used in a weekly email, so the next one has new jokes
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS digest_jokes (
+      joke_id  INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      slot     TIMESTAMPTZ NOT NULL,
+      position INTEGER NOT NULL
+    )
+  `);
+  await pool.query(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)`);
 
   await pool.query(`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
   await pool.query(`
@@ -221,25 +255,43 @@ async function getNextJoke(sessionId, category, showNsfw = false, categories = n
 }
 
 // ── Rate a joke ───────────────────────────────────────────────
-async function rateJoke(sessionId, jokeId, rating) {
-  await pool.query(`
-    INSERT INTO user_ratings (session_id, joke_id, rating)
-    VALUES ($1,$2,$3)
-    ON CONFLICT(session_id, joke_id)
-    DO UPDATE SET rating = EXCLUDED.rating, rated_at = CURRENT_TIMESTAMP
-  `, [sessionId, jokeId, rating]);
+const RATING_COLUMN = { not: 'not_count', funny: 'funny_count', really: 'really_count' };
 
-  if (rating !== 'skip') {
-    const col = { not: 'not_count', funny: 'funny_count', really: 'really_count' }[rating];
-    await pool.query(
-      `UPDATE jokes SET ${col} = ${col}+1, times_shown = times_shown+1 WHERE id=$1`,
-      [jokeId]
-    );
-  } else {
-    await pool.query(
-      `UPDATE jokes SET times_shown = times_shown+1 WHERE id=$1`,
-      [jokeId]
-    );
+// Each session counts once per joke. Rating again moves the vote instead of adding another.
+async function rateJoke(sessionId, jokeId, rating) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rowCount: isNew } = await client.query(`
+      INSERT INTO user_ratings (session_id, joke_id, rating) VALUES ($1,$2,$3)
+      ON CONFLICT (session_id, joke_id) DO NOTHING
+    `, [sessionId, jokeId, rating]);
+    let previous = null;
+    if (!isNew) {
+      const { rows } = await client.query(
+        'SELECT rating FROM user_ratings WHERE session_id = $1 AND joke_id = $2 FOR UPDATE',
+        [sessionId, jokeId]
+      );
+      previous = rows[0]?.rating;
+      await client.query(
+        'UPDATE user_ratings SET rating = $3, rated_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND joke_id = $2',
+        [sessionId, jokeId, rating]
+      );
+    }
+    const sets = [];
+    if (isNew) sets.push('times_shown = times_shown + 1');
+    if (previous !== rating) {
+      const from = RATING_COLUMN[previous], to = RATING_COLUMN[rating];
+      if (from) sets.push(`${from} = GREATEST(${from} - 1, 0)`);
+      if (to)   sets.push(`${to} = ${to} + 1`);
+    }
+    if (sets.length) await client.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $1`, [jokeId]);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
   }
 
   // Auto-archive: if 70%+ of votes are "not funny" with at least 5 votes
@@ -289,6 +341,22 @@ async function getTopJokes(limit) {
     LIMIT $1
   `, [limit || 50]);
   return rows;
+}
+
+// ── Joke for the welcome email ────────────────────────────────
+// A random pick from the 20 best-rated short jokes. The address isn't confirmed yet, so 18+ and
+// dark jokes are left out. Falls back to our own classics until enough jokes have votes.
+// Skips jokes this session has already rated. Also used as the prize for moving up the leaderboard.
+async function getWelcomeJoke(sessionId, excludeIds = []) {
+  const { rows: rated } = await pool.query('SELECT joke_id FROM user_ratings WHERE session_id = $1', [sessionId]);
+  const seen = new Set(rated.map(r => r.joke_id).concat(excludeIds));
+  const ok = j => !seen.has(j.id) && !j.is_nsfw && j.category !== 'Dark' && (j.story + j.punchline).length <= 1000;
+  let picks = (await getTopJokes(200)).filter(j => Number(j.wilson) > 0 && ok(j)).slice(0, 20);
+  if (picks.length < 5) {
+    const { rows } = await pool.query("SELECT * FROM jokes WHERE source = 'builtin' AND is_archived = 0");
+    picks = picks.concat(rows.filter(ok));
+  }
+  return picks.length ? picks[crypto.randomInt(picks.length)] : null;
 }
 
 // ── Stats ─────────────────────────────────────────────────────
@@ -512,66 +580,351 @@ async function getRelatedJokes(jokeId, category, sessionId, limit = 3) {
 }
 
 // ── Email subscribers ─────────────────────────────────────────
+// active = 1 means the digest was asked for; it is only sent once confirmed_at is set too.
 // An email keeps the session it was first linked to, so nobody else can re-point it.
-async function subscribeEmail(email, sessionId) {
+
+// Asks for the digest. Returns the token for the links in the welcome email, or null if no
+// email should go out: already confirmed, or this address was sent one too recently.
+// An address gets at most 3 welcome emails a day, 2 minutes apart, so nobody can be flooded.
+async function requestDigest(email, sessionId) {
   await pool.query(`
     INSERT INTO email_subscribers (email, session_id)
     VALUES ($1, $2)
     ON CONFLICT (email) DO UPDATE
       SET session_id = COALESCE(email_subscribers.session_id, EXCLUDED.session_id), active = 1
   `, [email, sessionId]);
+  const { rows } = await pool.query(`
+    UPDATE email_subscribers
+    SET confirm_token   = COALESCE(confirm_token, $2),
+        confirm_sends   = CASE WHEN confirm_sent_at > NOW() - INTERVAL '1 day' THEN confirm_sends + 1 ELSE 1 END,
+        confirm_sent_at = NOW()
+    WHERE email = $1 AND confirmed_at IS NULL
+      AND (confirm_sent_at IS NULL
+        OR confirm_sent_at < NOW() - INTERVAL '1 day'
+        OR (confirm_sends < 3 AND confirm_sent_at < NOW() - INTERVAL '2 minutes'))
+    RETURNING confirm_token
+  `, [email, crypto.randomUUID()]);
+  return rows[0]?.confirm_token || null;
 }
 
+// The welcome email could not be sent, so let the person try again straight away
+async function allowConfirmResend(email) {
+  await pool.query('UPDATE email_subscribers SET confirm_sent_at = NULL WHERE email = $1', [email]);
+}
+
+// Returns false if the link is unknown or was cancelled by unsubscribing
+async function confirmByToken(token) {
+  const { rowCount } = await pool.query(
+    'UPDATE email_subscribers SET confirmed_at = COALESCE(confirmed_at, NOW()) WHERE confirm_token = $1 AND active = 1',
+    [token]
+  );
+  return rowCount > 0;
+}
+
+// Rates a joke from the buttons in the welcome email, in the subscriber's own history.
+// Returns null if the link no longer works, otherwise whether the digest is confirmed yet.
+async function rateByToken(token, jokeId, rating) {
+  const { rows: [sub] } = await pool.query(
+    'SELECT session_id, confirmed_at FROM email_subscribers WHERE confirm_token = $1 AND active = 1', [token]
+  );
+  if (!sub?.session_id || !await getPublicJokeById(jokeId)) return null;
+  await rateJoke(sub.session_id, jokeId, rating);
+  return { confirmed: !!sub.confirmed_at };
+}
+
+// Everyone who asked for the digest, including people who haven't confirmed yet
 async function getSubscribers() {
   const { rows } = await pool.query(
-    'SELECT * FROM email_subscribers WHERE active = 1 ORDER BY created_at DESC'
+    `SELECT id, email, created_at, confirmed_at FROM email_subscribers
+     WHERE active = 1 ORDER BY created_at DESC`
   );
   return rows;
 }
 
-async function unsubscribeByToken(token) {
-  await pool.query('UPDATE email_subscribers SET active = 0 WHERE unsub_token = $1', [token]);
-}
-
-// Works for unsubscribed emails too, so opting out of the digest doesn't lose progress
-async function getSessionForEmail(email) {
+// The only people the digest may be sent to: confirmed before it was due, and not sent one since
+async function getDigestRecipients(slot, skipIfSince) {
   const { rows } = await pool.query(
-    'SELECT session_id FROM email_subscribers WHERE email = $1',
-    [email]
+    `SELECT id, email, session_id, unsub_token, confirm_token, last_digest_at, last_rank, last_count
+     FROM email_subscribers
+     WHERE active = 1 AND confirmed_at <= $1 AND (last_digest_at IS NULL OR last_digest_at < $2)
+     ORDER BY created_at DESC`, [slot, skipIfSince]
   );
-  return rows[0]?.session_id || null;
+  return rows;
 }
 
-// ── Restore codes (prove you own the email before getting its session) ──
-const hashCode = code => crypto.createHash('sha256').update(code).digest('hex');
-
-// Returns a new code, or null if the email is unknown or got a code in the last 2 minutes.
-async function createRestoreCode(email) {
-  if (!await getSessionForEmail(email)) return null;
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alike characters
-  const code = Array.from({ length: 8 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
-  const { rowCount } = await pool.query(`
-    INSERT INTO restore_codes (email, code_hash) VALUES ($1, $2)
-    ON CONFLICT (email) DO UPDATE
-      SET code_hash = EXCLUDED.code_hash, attempts = 0, created_at = NOW()
-      WHERE restore_codes.created_at < NOW() - INTERVAL '2 minutes'
-  `, [email, hashCode(code)]);
-  return rowCount ? code : null;
+// Marks the email as sent just before sending it. False if someone else did, or they unsubscribed.
+async function claimDigest(id, skipIfSince) {
+  const { rowCount } = await pool.query(
+    `UPDATE email_subscribers SET last_digest_at = NOW()
+     WHERE id = $1 AND active = 1 AND confirmed_at IS NOT NULL
+       AND (last_digest_at IS NULL OR last_digest_at < $2)`, [id, skipIfSince]
+  );
+  return rowCount > 0;
 }
 
-// Codes last 15 minutes, allow 5 tries, and work once. Returns the session id or null.
-async function redeemRestoreCode(email, code) {
-  const { rowCount: tried } = await pool.query(`
-    UPDATE restore_codes SET attempts = attempts + 1
-    WHERE email = $1 AND attempts < 5 AND created_at > NOW() - INTERVAL '15 minutes'
-  `, [email]);
-  if (!tried) return null;
-  // The code is spent but the row stays, so the 2-minute resend limit still applies.
-  const { rowCount: matched } = await pool.query(
-    `UPDATE restore_codes SET attempts = 5, code_hash = '' WHERE email = $1 AND code_hash = $2`,
-    [email, hashCode(code)]
+async function releaseDigest(id, previous) {
+  await pool.query('UPDATE email_subscribers SET last_digest_at = $2 WHERE id = $1', [id, previous]);
+}
+
+async function saveDigestStanding(id, standing) {
+  await pool.query('UPDATE email_subscribers SET last_rank = $2, last_count = $3 WHERE id = $1',
+    [id, standing?.rank ?? null, standing?.count ?? null]);
+}
+
+// Five jokes not used in an earlier weekly email: this week's favorites, then the best of all time,
+// then our own classics. A send that is picked up again gets the same five.
+async function getDigestJokes(slot) {
+  const { rows: chosen } = await pool.query(
+    'SELECT j.* FROM digest_jokes d JOIN jokes j ON j.id = d.joke_id WHERE d.slot = $1 ORDER BY d.position', [slot]
   );
-  return matched ? getSessionForEmail(email) : null;
+  if (chosen.length) return chosen;
+  const { rows: used } = await pool.query('SELECT joke_id FROM digest_jokes');
+  const skip = new Set(used.map(r => r.joke_id));
+  const { rows: ours } = await pool.query(
+    "SELECT * FROM jokes WHERE source = 'builtin' AND is_archived = 0 ORDER BY RANDOM()"
+  );
+  const picks = [];
+  for (const j of [...await getTrendingJokes(7 * 24, 100), ...await getTopJokes(1000), ...ours]) {
+    if (skip.has(j.id) || j.is_nsfw) continue;
+    skip.add(j.id);
+    if (picks.push(j) === 5) break;
+  }
+  for (const [i, j] of picks.entries()) {
+    await pool.query('INSERT INTO digest_jokes (joke_id, slot, position) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [j.id, slot, i]);
+  }
+  return picks;
+}
+
+// ── Weekly email schedule ─────────────────────────────────────
+// Off until switched on from the admin page. The setting holds the time it was switched on.
+async function getAutoDigest() {
+  const { rows } = await pool.query("SELECT 1 FROM app_settings WHERE key = 'auto_digest_since'");
+  return rows.length > 0;
+}
+
+async function setAutoDigest(on) {
+  if (on) {
+    await pool.query("INSERT INTO app_settings (key, value) VALUES ('auto_digest_since', NOW()::text) ON CONFLICT DO NOTHING");
+  } else {
+    await pool.query("DELETE FROM app_settings WHERE key = 'auto_digest_since'");
+  }
+}
+
+// The Monday 9 AM (New York) send that is due now, or null. A send can be late by up to 12 hours,
+// and one from before the schedule was switched on never counts.
+async function getAutoDigestSlot() {
+  const { rows } = await pool.query(`
+    SELECT slot FROM (
+      SELECT (date_trunc('week', NOW() AT TIME ZONE 'America/New_York') + INTERVAL '9 hours')
+             AT TIME ZONE 'America/New_York' AS slot
+    ) s, app_settings a
+    WHERE a.key = 'auto_digest_since' AND a.value::timestamptz <= slot
+      AND NOW() >= slot AND NOW() < slot + INTERVAL '12 hours'
+  `);
+  return rows[0]?.slot || null;
+}
+
+// ── Leaderboard ───────────────────────────────────────────────
+// Ranks people by how many jokes they rated. Skips don't count, and equal counts share a place.
+const RANKED = `
+  SELECT session_id, n,
+    RANK()       OVER (ORDER BY n DESC)::int             AS rank,
+    ROW_NUMBER() OVER (ORDER BY n DESC, session_id)::int AS pos,
+    COUNT(*)     OVER ()::int                            AS people,
+    COUNT(*)     OVER (ORDER BY n RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)::int AS below,
+    MIN(n)       OVER (ORDER BY n RANGE BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)      AS next_n
+  FROM counts`;
+
+async function getLeaderboard(sessionId, period, limit = 20) {
+  const { rows } = await pool.query(`
+    WITH counts AS (
+      SELECT session_id, COUNT(*)::int AS n FROM user_ratings
+      WHERE rating <> 'skip' ${period === 'week' ? "AND rated_at > NOW() - INTERVAL '7 days'" : ''}
+      GROUP BY session_id
+    ), ranked AS (${RANKED})
+    SELECT r.*, p.nickname FROM ranked r LEFT JOIN players p ON p.session_id = r.session_id
+    WHERE r.pos <= $2 OR r.session_id = $1
+    ORDER BY r.pos
+  `, [sessionId, limit]);
+  const { rows: [player] } = await pool.query('SELECT nickname FROM players WHERE session_id = $1', [sessionId]);
+  const mine = rows.find(r => r.session_id === sessionId);
+  return {
+    people: rows[0]?.people || 0,
+    top: rows.filter(r => r.pos <= limit).map(r => ({
+      rank: r.rank, name: r.nickname || madeUpName(r.session_id), count: r.n, me: r === mine
+    })),
+    me: {
+      name: player?.nickname || madeUpName(sessionId),
+      hasNickname: !!player,
+      count: mine?.n || 0,
+      rank: mine?.rank || null,
+      // Share of the other people who rated fewer jokes
+      beats: mine && mine.people > 1 ? Math.floor(mine.below / (mine.people - 1) * 100) : null,
+      // Jokes to rate to draw level with the next place up
+      toNext: mine?.next_n ? mine.next_n - mine.n : null
+    }
+  };
+}
+
+// All-time place and count for these sessions
+async function getStandings(sessionIds) {
+  const { rows } = await pool.query(`
+    WITH counts AS (
+      SELECT session_id, COUNT(*)::int AS n FROM user_ratings WHERE rating <> 'skip' GROUP BY session_id
+    ), ranked AS (${RANKED})
+    SELECT session_id, rank, n FROM ranked WHERE session_id = ANY($1)
+  `, [sessionIds]);
+  return new Map(rows.map(r => [r.session_id, { rank: r.rank, count: r.n }]));
+}
+
+// Returns false if somebody else has the nickname
+async function setNickname(sessionId, nickname) {
+  try {
+    await pool.query(`
+      INSERT INTO players (session_id, nickname) VALUES ($1, $2)
+      ON CONFLICT (session_id) DO UPDATE SET nickname = EXCLUDED.nickname, updated_at = NOW()
+    `, [sessionId, nickname]);
+    return true;
+  } catch (e) {
+    if (e.code === '23505') return false;
+    throw e;
+  }
+}
+
+async function getNicknames() {
+  const { rows } = await pool.query('SELECT nickname, updated_at FROM players ORDER BY updated_at DESC LIMIT 200');
+  return rows;
+}
+
+// The person goes back to a made-up name
+async function removeNickname(nickname) {
+  await pool.query('DELETE FROM players WHERE nickname = $1', [nickname]);
+}
+
+// Signing up again after this needs a new confirmation
+async function unsubscribeByToken(token) {
+  await pool.query(
+    'UPDATE email_subscribers SET active = 0, confirmed_at = NULL, confirm_token = NULL WHERE unsub_token = $1',
+    [token]
+  );
+}
+
+// ── Login by emailed link ─────────────────────────────────────
+// Logging in puts the account's session id in the browser, so every device shares one history.
+const hashToken = token => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+async function inTransaction(work) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+// Returns a token for the login email, or null if this address got one in the last minute or
+// 10 in the last day, so nobody can be flooded. Earlier links keep working until they expire.
+async function createLoginLink(email) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  return inTransaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
+    await client.query(`DELETE FROM login_links WHERE created_at < NOW() - INTERVAL '1 day'`);
+    const { rowCount } = await client.query(`
+      INSERT INTO login_links (token_hash, email)
+      SELECT $1, $2
+      WHERE (SELECT COUNT(*) FROM login_links WHERE email = $2) < 10
+        AND NOT EXISTS (SELECT 1 FROM login_links WHERE email = $2 AND created_at > NOW() - INTERVAL '1 minute')
+    `, [hashToken(token), email]);
+    return rowCount ? token : null;
+  });
+}
+
+// The email could not be sent, so let the person try again straight away
+async function deleteLoginLink(token) {
+  await pool.query('DELETE FROM login_links WHERE token_hash = $1', [hashToken(token)]);
+}
+
+// Links last an hour and work once. Adds what this browser has rated so far to the account.
+// Returns the account's session id, or null if the link no longer works.
+async function redeemLoginLink(token, browserSid) {
+  return inTransaction(async client => {
+    const { rows: [link] } = await client.query(`
+      UPDATE login_links SET used_at = NOW()
+      WHERE token_hash = $1 AND used_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
+      RETURNING email
+    `, [hashToken(token)]);
+    if (!link) return null;
+
+    await client.query(
+      'INSERT INTO email_subscribers (email, active) VALUES ($1, 0) ON CONFLICT (email) DO NOTHING', [link.email]
+    );
+    const { rows: [account] } = await client.query(
+      'SELECT session_id, logged_in_at FROM email_subscribers WHERE email = $1 FOR UPDATE', [link.email]
+    );
+
+    let sid = account.session_id;
+    if (!account.logged_in_at) {
+      // First login: start a private session id, since whoever typed this address in before may
+      // know the old one. Progress saved under the old one is copied over.
+      const claimed = account.session_id;
+      sid = crypto.randomUUID();
+      if (claimed && claimed !== browserSid) {
+        await client.query(`
+          INSERT INTO user_ratings (session_id, joke_id, rating, rated_at)
+          SELECT $2, joke_id, rating, rated_at FROM user_ratings WHERE session_id = $1
+        `, [claimed, sid]);
+      }
+      await client.query(
+        'UPDATE email_subscribers SET session_id = $2, logged_in_at = NOW() WHERE email = $1', [link.email, sid]
+      );
+    }
+
+    // Leave the browser's ratings alone if they belong to somebody else's account
+    const { rowCount: otherAccount } = await client.query(
+      'SELECT 1 FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL', [browserSid]
+    );
+    if (browserSid !== sid && !otherAccount) {
+      await client.query(`
+        DELETE FROM user_ratings a USING user_ratings b
+        WHERE a.session_id = $1 AND b.session_id = $2 AND a.joke_id = b.joke_id
+      `, [browserSid, sid]);
+      await client.query('UPDATE user_ratings SET session_id = $2 WHERE session_id = $1', [browserSid, sid]);
+      // The nickname comes along too, unless the account already has one
+      await client.query(`
+        DELETE FROM players WHERE session_id = $1 AND EXISTS (SELECT 1 FROM players WHERE session_id = $2)
+      `, [browserSid, sid]);
+      await client.query('UPDATE players SET session_id = $2 WHERE session_id = $1', [browserSid, sid]);
+    }
+    return sid;
+  });
+}
+
+// The email this session is logged in with, or null
+async function getAccountEmail(sessionId) {
+  const { rows } = await pool.query(
+    'SELECT email FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL', [sessionId]
+  );
+  return rows[0]?.email || null;
+}
+
+// Days in a row with a rating, up to today or yesterday in the visitor's time zone
+async function getStreak(sessionId, timeZone) {
+  const { rows } = await pool.query(`
+    SELECT DISTINCT (NOW() AT TIME ZONE $2)::date - (rated_at::timestamptz AT TIME ZONE $2)::date AS days_ago
+    FROM user_ratings WHERE session_id = $1 AND rating <> 'skip'
+    ORDER BY days_ago
+  `, [sessionId, timeZone]);
+  const ago = rows.map(r => r.days_ago);
+  if (!ago.length || ago[0] > 1) return { days: 0, ratedToday: false };
+  let days = 1;
+  while (ago[days] === ago[0] + days) days++;
+  return { days, ratedToday: ago[0] === 0 };
 }
 
 async function getAllJokeIds() {
@@ -657,13 +1010,18 @@ async function updateDuplicateVerdict(id, verdict) {
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
-  getRatedJokes, getTopJokes,
+  getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken,
+  getSubscribers, unsubscribeByToken,
+  getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
+  getAutoDigest, setAutoDigest, getAutoDigestSlot,
+  getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
+  createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool

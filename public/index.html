@@ -258,6 +258,30 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 .score-pct{font-size:11px;color:var(--muted)}
 .vote-counts{font-size:11px;color:var(--muted)}
 
+/* ── Leaderboard ─────────────────────────────────────────── */
+#topList{display:flex;flex-direction:column;gap:14px}
+.lb-me{background:var(--card);border:1px solid rgba(255,179,71,.45);border-radius:var(--r);
+  padding:var(--pad);display:flex;flex-direction:column;gap:10px}
+.lb-place{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.lb-place strong{font-size:clamp(1.9rem,8vw,2.6rem);font-weight:900;line-height:1;color:var(--a2)}
+.lb-place span,.lb-line{color:#c4c4d8;font-size:clamp(.88rem,3.2vw,.98rem);line-height:1.5}
+.lb-name{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#c4c4d8;font-size:.9rem}
+.lb-name b{color:#fff;overflow-wrap:anywhere}
+.lb-edit{background:transparent;border:1px solid rgba(255,255,255,.2);color:#d0d0e0;padding:6px 14px;
+  border-radius:50px;font-size:12px;font-weight:700;cursor:pointer}
+.lb-form{display:flex;gap:8px}
+.lb-form .sub-input{min-width:0}
+.lb-msg{color:#ff8fa8;font-size:13px}
+.lb-msg:empty{display:none}
+.lb-period{display:flex;gap:7px}
+.lb-list{list-style:none;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.lb-row{display:flex;align-items:center;gap:12px;padding:12px var(--pad);border-top:1px solid var(--border)}
+.lb-row:first-child{border-top:0}
+.lb-row.me{background:rgba(255,179,71,.12)}
+.lb-rank{min-width:34px;font-weight:800;color:#a8a8c4;text-align:center}
+.lb-who{flex:1;min-width:0;color:#fff;font-weight:700;overflow-wrap:anywhere}
+.lb-count{color:#c4c4d8;font-size:.88rem;white-space:nowrap}
+
 /* ── SEARCH view ─────────────────────────────────────────── */
 #vSearch{padding:0 var(--pad);overflow-y:auto;gap:14px;
   scrollbar-width:thin;scrollbar-color:var(--border) transparent}
@@ -499,7 +523,15 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   font-size:clamp(13px,3vw,15px);text-align:left;transition:all .15s;font-family:inherit}
 .reason-btn:hover{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
 .reason-btn:active{transform:scale(.98)}
-.modal-restore{font-size:clamp(11px,2.5vw,13px);color:var(--muted);text-align:center}
+
+/* ── Log in ──────────────────────────────────────────────── */
+.login-btn{background:linear-gradient(135deg,var(--a3),var(--accent));border:none;color:#fff;
+  padding:5px 12px;border-radius:50px;font-size:clamp(11px,2.8vw,13px);font-weight:800;
+  cursor:pointer;white-space:nowrap;font-family:inherit}
+.login-btn.in{background:var(--surface);box-shadow:inset 0 0 0 1px var(--green)}
+/* The line under the header already shows both numbers, so phones have room for Log in */
+@media(max-width:480px){#hpDB,#hpSeen{display:none}}
+#loginModal .modal-sub{color:#b8b8cc;overflow-wrap:anywhere}
 
 /* ── Subscribe in submit view ────────────────────────────── */
 .sub-section{background:rgba(123,97,255,.06);border:1px solid rgba(123,97,255,.18);
@@ -540,6 +572,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div class="hpill" id="hpLoved">❤ <strong id="lovedCount">0</strong></div>
       <div class="hpill" id="streakPill" style="display:none">🔥 <strong id="streakCount">0</strong></div>
       <button class="nsfw-btn" id="nsfwBtn" onclick="toggleNsfw()">🔞 Off</button>
+      <button class="login-btn" id="loginBtn" onclick="openLogin()">Log in</button>
     </div>
   </header>
 
@@ -613,8 +646,9 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <div class="view" id="vTop">
       <div class="top-header">Community <span>Rankings</span></div>
       <div class="top-toggle">
-        <button class="ttgl active" id="tgAll"      onclick="switchTopTab('all')">🏆 All Time</button>
-        <button class="ttgl"        id="tgTrending" onclick="switchTopTab('trending')">🔥 Trending 48h</button>
+        <button class="ttgl active" id="tgAll"      onclick="switchTopTab('all')">🏆 Top jokes</button>
+        <button class="ttgl"        id="tgTrending" onclick="switchTopTab('trending')">🔥 Trending</button>
+        <button class="ttgl"        id="tgPeople"   onclick="switchTopTab('people')">👥 Top raters</button>
       </div>
       <div id="topList"></div>
     </div>
@@ -665,20 +699,6 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
         </div>
         <div class="sub-msg" id="subMsg"></div>
       </div>
-      <div class="sub-section" style="border-color:rgba(0,230,118,.18);background:rgba(0,230,118,.04)">
-        <div class="sub-head">💾 Save Your Progress</div>
-        <div class="sub-desc">Link your email to keep your history and streak across devices.</div>
-        <div class="sub-row">
-          <input class="sub-input" id="saveEmail" type="email" placeholder="your@email.com"/>
-          <button class="sub-btn" style="background:linear-gradient(135deg,var(--green),var(--a2));color:#111" onclick="saveProgress()">Save</button>
-        </div>
-        <div class="sub-msg" id="saveMsg"></div>
-        <div class="sub-row" id="codeRow" style="display:none;margin-top:8px">
-          <input class="sub-input" id="restoreCode" type="text" placeholder="Code from the email" autocomplete="one-time-code" maxlength="12"/>
-          <button class="sub-btn" onclick="confirmRestore()">Restore</button>
-        </div>
-        <div class="modal-restore">Already saved? <button class="modal-link" onclick="restoreProgress()">Restore from email →</button></div>
-      </div>
     </div>
 
   </div><!-- /views -->
@@ -706,6 +726,24 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 
 <div class="toast" id="toast"></div>
 <div id="ePop" style="display:none"><div id="eInner"></div></div>
+
+<!-- Log in modal -->
+<div class="modal-overlay" id="loginModal" onclick="if(event.target===this)closeOverlay('loginModal')">
+  <form class="modal-box" id="loginForm" onsubmit="event.preventDefault();sendLogin()" novalidate>
+    <div class="modal-title">👋 Log in</div>
+    <div class="modal-sub">Type your email and we'll send you a link. Click it and your jokes and streak are here, on any device. New here? This works too.</div>
+    <input class="modal-input" id="loginEmail" type="email" placeholder="your@email.com" autocomplete="email" aria-label="Your email"/>
+    <button class="modal-btn" id="loginSend">Email me a link</button>
+    <div class="modal-msg" id="loginMsg" role="status"></div>
+    <button type="button" class="modal-cancel" onclick="closeOverlay('loginModal')">Not now</button>
+  </form>
+  <div class="modal-box" id="accountBox" style="display:none">
+    <div class="modal-title">👋 You're logged in</div>
+    <div class="modal-sub">Your jokes and streak are saved to <strong id="accountEmail"></strong>.</div>
+    <button class="modal-btn" onclick="closeOverlay('loginModal')">Keep laughing</button>
+    <button class="modal-cancel" onclick="logOut()">Log out</button>
+  </div>
+</div>
 
 <!-- Report modal -->
 <div class="modal-overlay" id="reportModal" onclick="if(event.target===this)closeOverlay('reportModal')">
@@ -1434,21 +1472,88 @@ function switchTopTab(tab) {
   topTab = tab;
   document.getElementById('tgAll').classList.toggle('active', tab === 'all');
   document.getElementById('tgTrending').classList.toggle('active', tab === 'trending');
+  document.getElementById('tgPeople').classList.toggle('active', tab === 'people');
   refreshTop();
 }
 
-async function refreshTop() {
+// ── Leaderboard ───────────────────────────────────────────
+let lbPeriod = 'all';
+
+function setPeriod(period) { lbPeriod = period; refreshTop(); }
+
+async function loadLeaderboard() {
+  const period = lbPeriod;
+  const b = await GET('/api/leaderboard?period=' + period);
+  if (topTab !== 'people' || period !== lbPeriod || b.error) return;
+  const jokes = n => `${n} joke${n === 1 ? '' : 's'}`;
+  const me = b.me;
+  let place;
+  if (!me.rank) {
+    place = `<div class="lb-line">${period === 'week' ? "You haven't rated a joke this week." : "You're not on the board yet."} Rate one and you're in!</div>`;
+  } else {
+    const lines = [];
+    if (me.beats > 0) lines.push(`More than ${me.beats}% of other people.`);
+    if (me.toNext)       lines.push(`Rate ${me.toNext} more to catch the next person.`);
+    else if (b.people > 1) lines.push("You're in the lead!");
+    place = `<div class="lb-place"><strong>#${me.rank}</strong><span>of ${b.people} · ${jokes(me.count)} rated</span></div>
+      ${lines.length ? `<div class="lb-line">${lines.join(' ')}</div>` : ''}`;
+  }
+  const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
+  document.getElementById('topList').innerHTML = `
+    <div class="lb-me">
+      ${place}
+      <div class="lb-name" id="lbName"><span>You show up as <b>${esc(me.name)}</b></span>
+        <button class="lb-edit" onclick="editNickname()">${me.hasNickname ? 'Change' : 'Pick a nickname'}</button></div>
+      <form class="lb-form" id="lbForm" style="display:none" onsubmit="event.preventDefault();saveNickname()">
+        <input class="sub-input" id="lbInput" maxlength="20" autocomplete="off" aria-label="Your nickname" placeholder="Your nickname" value="${me.hasNickname ? esc(me.name) : ''}"/>
+        <button class="sub-btn">Save</button>
+      </form>
+      <div class="lb-msg" id="lbMsg" role="status"></div>
+    </div>
+    <div class="lb-period">
+      <button class="filter-btn ${period === 'all' ? 'on' : ''}" onclick="setPeriod('all')">All time</button>
+      <button class="filter-btn ${period === 'week' ? 'on' : ''}" onclick="setPeriod('week')">Last 7 days</button>
+    </div>
+    ${b.top.length ? `<ol class="lb-list">${b.top.map(p => `
+      <li class="lb-row${p.me ? ' me' : ''}">
+        <span class="lb-rank">${medal[p.rank] || p.rank}</span>
+        <span class="lb-who">${esc(p.name)}${p.me ? ' (you)' : ''}</span>
+        <span class="lb-count">${jokes(p.count)}</span>
+      </li>`).join('')}</ol>` : ''}`;
+}
+
+function editNickname() {
+  document.getElementById('lbName').style.display = 'none';
+  document.getElementById('lbForm').style.display = '';
+  document.getElementById('lbInput').focus();
+}
+
+async function saveNickname() {
+  const msg = document.getElementById('lbMsg');
   try {
-    if (topTab === 'trending') {
+    const r = await POST('/api/nickname', { nickname: document.getElementById('lbInput').value });
+    if (!r.ok) { msg.textContent = r.error || 'Something went wrong.'; return; }
+    showToast(`Hello, ${r.name}! 👋`);
+    loadLeaderboard().catch(() => {});
+  } catch(e) { msg.textContent = 'Connection error. Please try again.'; }
+}
+
+async function refreshTop() {
+  const tab  = topTab;
+  const show = jokes => { if (tab === topTab) renderTop(jokes); }; // ignore answers for a tab that was left
+  try {
+    if (tab === 'people') {
+      await loadLeaderboard();
+    } else if (tab === 'trending') {
       const jokes = await GET('/api/jokes/trending');
       if (jokes.length === 0) {
-        renderTop(await GET('/api/jokes/top?limit=50'));
-        showToast('Not enough recent data — showing all-time top');
+        show(await GET('/api/jokes/top?limit=50'));
+        if (tab === topTab) showToast('Not enough recent data — showing all-time top');
       } else {
-        renderTop(jokes);
+        show(jokes);
       }
     } else {
-      renderTop(await GET('/api/jokes/top?limit=50'));
+      show(await GET('/api/jokes/top?limit=50'));
     }
   } catch(e) {}
 }
@@ -1477,19 +1582,19 @@ async function submitReport(reason) {
 }
 
 // ═══════════════════════════════════════════════════════════
-// EMAIL SUBSCRIBE + SAVE PROGRESS
+// EMAIL SUBSCRIBE
 // ═══════════════════════════════════════════════════════════
 async function subscribeDigest() {
   const email = document.getElementById('subEmail').value.trim();
   const msg   = document.getElementById('subMsg');
   msg.className = 'sub-msg';
   if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter a valid email.'; return; }
-  msg.textContent = 'Subscribing…';
+  msg.textContent = 'Sending your welcome email…';
   try {
     const r = await POST('/api/subscribe', { email });
     if (r.ok) {
       msg.className = 'sub-msg ok';
-      msg.textContent = 'Subscribed! You\'ll get the weekly top jokes.';
+      msg.textContent = 'Almost done! Check your inbox (and spam) and click the link to confirm.';
       document.getElementById('subEmail').value = '';
     } else {
       msg.className = 'sub-msg err'; msg.textContent = r.error || 'Something went wrong.';
@@ -1497,63 +1602,64 @@ async function subscribeDigest() {
   } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
 }
 
-async function saveProgress() {
-  const email = document.getElementById('saveEmail').value.trim();
-  const msg   = document.getElementById('saveMsg');
-  msg.className = 'sub-msg';
-  if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter a valid email.'; return; }
-  msg.textContent = 'Saving…';
+// ═══════════════════════════════════════════════════════════
+// LOG IN
+// ═══════════════════════════════════════════════════════════
+function openLogin() {
+  document.getElementById('loginModal').classList.add('open');
+  if (document.getElementById('loginForm').style.display !== 'none') document.getElementById('loginEmail').focus();
+}
+
+async function sendLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const msg   = document.getElementById('loginMsg');
+  const btn   = document.getElementById('loginSend');
+  if (!email || !email.includes('@')) { msg.className='modal-msg err'; msg.textContent='Enter a valid email.'; return; }
+  msg.className = 'modal-msg';
+  msg.textContent = 'Sending…';
+  btn.disabled = true;
   try {
-    const r = await POST('/api/subscribe', { email });
+    const r = await POST('/api/login', { email });
     if (r.ok) {
-      msg.className = 'sub-msg ok';
-      msg.textContent = 'Saved! If this email was already linked to earlier progress, use Restore to get that back.';
-      document.getElementById('saveEmail').value = '';
+      localStorage.setItem('haha_login_asked', Date.now()); // lets the link log this browser in without another tap
+      msg.className = 'modal-msg ok';
+      msg.textContent = 'Check your inbox (and spam) and click the link. Open it on this device.';
     } else {
-      msg.className = 'sub-msg err'; msg.textContent = r.error || 'Something went wrong.';
+      msg.className = 'modal-msg err'; msg.textContent = r.error || 'Something went wrong.';
     }
-  } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
+  } catch(e) { msg.className='modal-msg err'; msg.textContent='Connection error.'; }
+  btn.disabled = false;
 }
 
-let restoreEmail = '';
-
-async function restoreProgress() {
-  const email = document.getElementById('saveEmail').value.trim();
-  const msg   = document.getElementById('saveMsg');
-  msg.className = 'sub-msg';
-  if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter your saved email first.'; return; }
-  msg.textContent = 'Sending code…';
-  try {
-    const r = await POST('/api/auth/restore', { email });
-    if (r.sent) {
-      restoreEmail = email;
-      document.getElementById('codeRow').style.display = '';
-      msg.className = 'sub-msg ok';
-      msg.textContent = 'If that email has saved progress, a code is on its way. Enter it here.';
-    } else {
-      msg.className = 'sub-msg err'; msg.textContent = r.error || 'Something went wrong.';
-    }
-  } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
+function logOut() {
+  ['haha_streak', 'haha_streak_date', 'haha_login_asked', SID_KEY].forEach(k => localStorage.removeItem(k));
+  location.reload();
 }
 
-async function confirmRestore() {
-  const code = document.getElementById('restoreCode').value.trim();
-  const msg  = document.getElementById('saveMsg');
-  msg.className = 'sub-msg';
-  if (!code) { msg.className='sub-msg err'; msg.textContent='Enter the code from the email.'; return; }
-  msg.textContent = 'Checking…';
-  try {
-    const r = await POST('/api/auth/restore/verify', { email: restoreEmail, code });
-    if (r.found && r.session_id) {
-      localStorage.setItem('haha_sid', r.session_id);
-      msg.className = 'sub-msg ok';
-      msg.textContent = 'Progress restored! Reloading…';
-      setTimeout(() => location.reload(), 1200);
-    } else {
-      msg.className = 'sub-msg err'; msg.textContent = r.error || 'That code is wrong or has expired.';
-    }
-  } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
+async function initAccount() {
+  const me = await GET('/api/me?tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'));
+  if (!me.email) return;
+  const btn = document.getElementById('loginBtn');
+  btn.textContent = '👤 Me';
+  btn.classList.add('in');
+  document.getElementById('loginForm').style.display = 'none';
+  document.getElementById('accountBox').style.display = '';
+  document.getElementById('accountEmail').textContent = me.email;
+  // The account also knows about days on other devices
+  const recent = [0, 86400000].map(ms => new Date(Date.now() - ms).toDateString()).includes(localStorage.getItem('haha_streak_date'));
+  if (me.streak.days > (recent ? parseInt(localStorage.getItem('haha_streak') || '0') : 0)) {
+    localStorage.setItem('haha_streak', me.streak.days);
+    localStorage.setItem('haha_streak_date', new Date(Date.now() - (me.streak.ratedToday ? 0 : 86400000)).toDateString());
+  }
+  initStreak(); // another tab may have updated it already
+  if (localStorage.getItem('haha_just_logged_in')) {
+    localStorage.removeItem('haha_just_logged_in');
+    showToast("You're logged in 👋");
+  }
 }
+
+// Logged in or out in another tab: switch this one over too
+window.addEventListener('storage', e => { if (e.key === SID_KEY && e.newValue !== SID) location.reload(); });
 
 // ═══════════════════════════════════════════════════════════
 // BOOT
@@ -1567,9 +1673,12 @@ if (sharedId) {
 } else {
   loadNextJoke();
 }
+// The link in the weekly email
+if (location.pathname === '/leaderboard') { showView('Top'); switchTopTab('people'); }
 refreshStats();
 loadCategories();
 initStreak();
+initAccount().catch(() => {});
 initDragScroll(document.getElementById('catFilter'));
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 if ('serviceWorker' in navigator) {
