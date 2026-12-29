@@ -16,7 +16,7 @@ const {
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
-  createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
+  createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
@@ -512,14 +512,24 @@ app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
   }
 });
 
-// Who is logged in, and their streak
+// Who is logged in, whether they get the weekly email, and their streak
 app.get('/api/me', async (req, res) => {
   try {
-    const email = await getAccountEmail(req.sid);
-    if (!email) return res.json({ email: null });
+    const account = await getAccount(req.sid);
+    if (!account) return res.json({ email: null });
     let tz = String(req.query.tz || 'UTC');
     try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
-    res.json({ email, streak: await getStreak(req.sid, tz) });
+    res.json({ ...account, streak: await getStreak(req.sid, tz) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The weekly email switch under Me
+app.post('/api/me/weekly', async (req, res) => {
+  try {
+    const { on } = req.body;
+    if (typeof on !== 'boolean') return res.status(400).json({ error: 'Say on or off' });
+    if (!await setWeeklyEmail(req.sid, on)) return res.status(401).json({ error: 'Please log in again.' });
+    res.json({ ok: true, weekly: on });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

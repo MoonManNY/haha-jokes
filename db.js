@@ -1215,12 +1215,27 @@ async function redeemLoginLink(token, browserSid) {
   });
 }
 
-// The email this session is logged in with, or null
-async function getAccountEmail(sessionId) {
-  const { rows } = await pool.query(
-    'SELECT email FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL', [sessionId]
-  );
-  return rows[0]?.email || null;
+// The email this session is logged in with and whether it gets the weekly email, or null
+async function getAccount(sessionId) {
+  const { rows } = await pool.query(`
+    SELECT email, active = 1 AND confirmed_at IS NOT NULL AS weekly
+    FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL
+  `, [sessionId]);
+  return rows[0] || null;
+}
+
+// Turns the weekly email on or off for a logged in person. The login link already proved that the
+// address is theirs, so there is no welcome email to confirm. False if nobody is logged in.
+async function setWeeklyEmail(sessionId, on) {
+  const { rowCount } = await pool.query(on ? `
+    UPDATE email_subscribers
+    SET active = 1, confirmed_at = COALESCE(confirmed_at, NOW()), confirm_token = COALESCE(confirm_token, $2)
+    WHERE session_id = $1 AND logged_in_at IS NOT NULL
+  ` : `
+    UPDATE email_subscribers SET active = 0, confirmed_at = NULL, confirm_token = NULL
+    WHERE session_id = $1 AND logged_in_at IS NOT NULL
+  `, on ? [sessionId, crypto.randomUUID()] : [sessionId]);
+  return rowCount > 0;
 }
 
 // Days in a row with a rating, up to today or yesterday in the visitor's time zone
@@ -1927,7 +1942,7 @@ module.exports = {
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
-  createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
+  createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,

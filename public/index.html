@@ -559,6 +559,22 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 /* The line under the header already shows both numbers, so phones have room for Log in */
 @media(max-width:480px){#hpDB,#hpSeen{display:none}}
 #loginModal .modal-sub{color:#b8b8cc;overflow-wrap:anywhere}
+#accountBox{max-height:100vh;max-height:100dvh;overflow-y:auto}
+.me-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.me-stats div{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
+.me-stats dt{color:#b8b8cc;font-size:14px}
+.me-stats dd{margin:0;color:#fff;font-size:1.5rem;font-weight:900;line-height:1.2}
+.me-weekly{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);
+  border-radius:14px;padding:12px 14px}
+.me-mark{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  border:2px solid #77779a;color:#08080f;font-size:16px;font-weight:900}
+.me-weekly.on .me-mark{background:var(--green);border-color:var(--green)}
+.me-weekly.on .me-mark::before{content:'✓'}
+.me-weekly p{flex:1;min-width:0;margin:0;color:#b8b8cc;font-size:14px;line-height:1.4}
+.me-weekly b{display:block;color:#fff;font-size:15px}
+.me-weekly button{flex:none;min-height:44px;padding:0 18px;border-radius:50px;border:1px solid rgba(255,255,255,.25);
+  background:transparent;color:#fff;font-size:14px;font-weight:700;font-family:inherit;cursor:pointer}
+.me-weekly button:disabled{opacity:.5}
 
 /* ── The club: welcome screen after logging in ───────────── */
 .club{--velvet:#a3123a;--fold:#5d0a24;--gold:#ffcf6b;--brass:#b9781f;--night:#1c0613;
@@ -802,6 +818,17 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <div class="modal-title">👋 You're logged in</div>
     <div class="modal-sub">Your jokes and streak are saved to <strong id="accountEmail"></strong>.</div>
     <div class="lb-name" id="accountName"></div>
+    <dl class="me-stats">
+      <div><dt>Jokes rated</dt><dd id="meRated">–</dd></div>
+      <div><dt>Made you laugh</dt><dd id="meLaughs">–</dd></div>
+      <div><dt>Not funny</dt><dd id="meNot">–</dd></div>
+      <div><dt>Days in a row</dt><dd id="meStreak">–</dd></div>
+    </dl>
+    <div class="me-weekly" id="meWeekly">
+      <span class="me-mark" aria-hidden="true"></span>
+      <p role="status"><b id="meWeeklyTitle">Weekly jokes email</b><span id="meWeeklyText">Checking…</span></p>
+      <button type="button" id="meWeeklyBtn" onclick="setWeekly()" hidden></button>
+    </div>
     <button class="modal-btn" onclick="closeOverlay('loginModal')">Keep laughing</button>
     <button class="modal-cancel" onclick="logOut()">Log out</button>
   </div>
@@ -1943,6 +1970,52 @@ async function subscribeDigest() {
 function openLogin() {
   document.getElementById('loginModal').classList.add('open');
   if (document.getElementById('loginForm').style.display !== 'none') document.getElementById('loginEmail').focus();
+  else refreshMe();
+}
+
+const getMe = () => GET('/api/me?tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'));
+
+let weekly = null, weeklyChanges = 0;
+
+// What Me shows: the numbers, and whether the weekly email is on
+async function refreshMe() {
+  const changes = weeklyChanges;
+  const [me, stats] = await Promise.all([getMe(), GET('/api/stats')].map(p => p.catch(() => ({ error: true }))));
+  const put = (id, n) => { document.getElementById(id).textContent = n.toLocaleString(); };
+  if (!stats.error) {
+    put('meRated', stats.rated - stats.skipped);
+    put('meLaughs', stats.funny + stats.really);
+    put('meNot', stats.not_funny);
+  }
+  if (me.email) put('meStreak', me.streak.days);
+  if (changes !== weeklyChanges) return; // changed while this was loading
+  if (me.email) showWeekly(me.weekly);
+  else if (weekly === null) document.getElementById('meWeeklyText').textContent = "We couldn't check this. Please try again later.";
+}
+
+function showWeekly(on) {
+  weekly = on;
+  document.getElementById('meWeekly').classList.toggle('on', on);
+  document.getElementById('meWeeklyTitle').textContent = on ? 'Weekly email: signed up' : 'Weekly email: not signed up';
+  document.getElementById('meWeeklyText').textContent = on ? 'The top 5 jokes, every week.' : 'Get the top 5 jokes every week.';
+  const btn = document.getElementById('meWeeklyBtn');
+  btn.textContent = on ? 'Stop' : 'Sign up';
+  btn.setAttribute('aria-label', on ? 'Stop the weekly jokes email' : 'Sign up for the weekly jokes email');
+  btn.hidden = false;
+}
+
+async function setWeekly() {
+  const btn = document.getElementById('meWeeklyBtn');
+  weeklyChanges++;
+  btn.disabled = true;
+  let error = 'Connection error. Please try again.';
+  try {
+    const r = await POST('/api/me/weekly', { on: !weekly });
+    if (r.ok) { showWeekly(r.weekly); error = null; }
+    else error = r.error || 'Something went wrong. Please try again.';
+  } catch(e) {}
+  if (error) document.getElementById('meWeeklyText').textContent = error;
+  btn.disabled = false;
 }
 
 async function sendLogin() {
@@ -1972,7 +2045,7 @@ function logOut() {
 }
 
 async function initAccount() {
-  const me = await GET('/api/me?tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'));
+  const me = await getMe();
   if (!me.email) return;
   const btn = document.getElementById('loginBtn');
   btn.textContent = '👤 Me';
@@ -1980,6 +2053,7 @@ async function initAccount() {
   document.getElementById('loginForm').style.display = 'none';
   document.getElementById('accountBox').style.display = '';
   document.getElementById('accountEmail').textContent = me.email;
+  showWeekly(me.weekly);
   // The account also knows about days on other devices
   const recent = [0, 86400000].map(ms => new Date(Date.now() - ms).toDateString()).includes(localStorage.getItem('haha_streak_date'));
   if (me.streak.days > (recent ? parseInt(localStorage.getItem('haha_streak') || '0') : 0)) {
