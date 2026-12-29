@@ -18,7 +18,7 @@ const SCAN_SOURCES = {
   darkjokes: 'reddit.com/r/darkjokes'
 };
 const { findSimilarPairs } = require('./similar');
-const { lowQuality, MIN_VOTES } = require('./quality');
+const { lowQuality, pickBetter, MIN_VOTES } = require('./quality');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
 
 const pool = new Pool({
@@ -97,6 +97,8 @@ async function initDb() {
   // Who decided is_nsfw: 'source' (where the joke came from), 'rule' (adult.js), 'scan' or 'admin'
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS nsfw_by     TEXT`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_held     INTEGER NOT NULL DEFAULT 0`);
+  // When somebody on the admin side took the joke off the site. Only a person puts it back, never a bulk change.
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS removed_at  TIMESTAMPTZ`);
   // Imported jokes wait here (is_waiting = 1, is_archived = 1) until a scan finds them good enough
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_waiting  INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_low      INTEGER NOT NULL DEFAULT 0`);
@@ -180,6 +182,11 @@ async function initDb() {
       UNIQUE(joke_a_id, joke_b_id)
     )
   `);
+  // For undo: the jokes a choice took off the site, and which choices were accepted together
+  await pool.query(`ALTER TABLE potential_duplicates ADD COLUMN IF NOT EXISTS removed_ids INTEGER[] NOT NULL DEFAULT '{}'`);
+  await pool.query(`ALTER TABLE potential_duplicates ADD COLUMN IF NOT EXISTS batch TIMESTAMPTZ`);
+  // A rating of a removed copy moves to the copy that stays. This is the joke it was given to.
+  await pool.query(`ALTER TABLE user_ratings ADD COLUMN IF NOT EXISTS moved_from INTEGER`);
 
   // Jokes whose text was cleaned up from the admin page: the text before and after, for undo
   await pool.query(`
@@ -637,6 +644,7 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
   if (filter === 'archived') conditions.push('is_archived = 1 AND is_pending = 0 AND is_waiting = 0');
   if (filter === 'waiting')  conditions.push('is_waiting = 1');
   if (filter === 'pending')  conditions.push('is_pending = 1');
+  if (filter === 'removed')  conditions.push('removed_at IS NOT NULL');
   if (filter === 'nsfw')     conditions.push('is_nsfw = 1 AND ' + LIVE);
   if (filter === 'held')     conditions.push('is_held = 1 AND is_archived = 0');
 
@@ -650,7 +658,7 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
             LEFT(punchline, 100) AS punchline_preview,
             story, punchline, created_at
      FROM jokes ${where}
-     ORDER BY id DESC
+     ORDER BY ${filter === 'removed' ? 'removed_at DESC, ' : ''}id DESC
      LIMIT ${limit} OFFSET ${offset}`,
     params
   );
@@ -674,6 +682,9 @@ async function updateJoke(id, fields) {
   if (!sets.length) return false;
   if (at) sets.push(`nsfw_by = CASE WHEN ${decided} THEN 'admin' ELSE nsfw_by END`);
   if (fields.is_archived === 0) sets.push('is_pending = 0, is_waiting = 0'); // un-archiving a submission approves it
+  // The edit form always sends the archived box too, so only a change counts
+  if (fields.is_archived === 0) sets.push('removed_at = NULL');
+  else if (fields.is_archived)  sets.push('removed_at = CASE WHEN is_archived = 0 THEN NOW() ELSE removed_at END');
   vals.push(id);
   await pool.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   return true;
@@ -683,6 +694,22 @@ async function updateJoke(id, fields) {
 async function archiveJoke(id, archive = true) {
   // Looked at either way, so a restored or approved joke isn't held back any more
   await pool.query('UPDATE jokes SET is_archived = $1, is_pending = 0, is_waiting = 0, is_held = 0 WHERE id = $2', [archive ? 1 : 0, id]);
+  await pool.query(`UPDATE jokes SET removed_at = ${archive ? 'NOW()' : 'NULL'} WHERE id = $1`, [id]);
+}
+
+// Takes jokes off the site with one tap, from the duplicates list or the site itself. Returns the ids
+// it changed. Everything else about the joke stays, so undoing puts it back exactly where it was
+// (a held back joke is held back again).
+async function removeJokes(ids, db = pool) {
+  const { rows } = await db.query(
+    'UPDATE jokes SET is_archived = 1, removed_at = NOW() WHERE id = ANY($1::int[]) AND is_archived = 0 RETURNING id', [ids]);
+  return rows.map(r => r.id);
+}
+
+async function undoRemoveJokes(ids, db = pool) {
+  const { rows } = await db.query(
+    'UPDATE jokes SET is_archived = 0, removed_at = NULL WHERE id = ANY($1::int[]) AND removed_at IS NOT NULL RETURNING id', [ids]);
+  return rows.map(r => r.id);
 }
 
 // ── 18+ jokes ─────────────────────────────────────────────────
@@ -1347,7 +1374,8 @@ async function undoTrimChuckNorris() {
         AND j.title = c.new_title AND j.story = c.new_story AND j.punchline = c.new_punchline
     `);
     const { rowCount } = await client.query(`
-      UPDATE jokes SET is_archived = 0 WHERE id IN (SELECT joke_id FROM chuck_norris_changes WHERE hidden)
+      UPDATE jokes SET is_archived = 0
+      WHERE removed_at IS NULL AND id IN (SELECT joke_id FROM chuck_norris_changes WHERE hidden)
     `);
     await client.query('DELETE FROM chuck_norris_changes');
     return { shown: rowCount };
@@ -1403,7 +1431,7 @@ async function undoHandEdit(jokeId) {
       'UPDATE hand_edits SET undone = TRUE WHERE joke_id = $1 AND NOT undone RETURNING *', [jokeId]);
     if (!e) return { restored: 0 };
     const { rowCount } = e.hidden
-      ? await client.query('UPDATE jokes SET is_archived = 0 WHERE id = $1', [jokeId])
+      ? await client.query('UPDATE jokes SET is_archived = 0, removed_at = NULL WHERE id = $1', [jokeId])
       : await client.query(`
           UPDATE jokes SET title = $2, story = $3, punchline = $4
           WHERE id = $1 AND title = $5 AND story = $6 AND punchline = $7
@@ -1669,9 +1697,11 @@ async function runDuplicateScan() {
   return rowCount || 0;
 }
 
+// Pairs where both jokes are still on the site: once one is gone there is nothing left to choose
 async function getPendingDuplicates(limit = 50) {
   const { rows } = await pool.query(`
     SELECT pd.id, pd.joke_a_id, pd.joke_b_id, pd.similarity, pd.ai_verdict, pd.status,
+      COUNT(*) OVER()::int AS total,
       ja.title AS a_title, ja.story AS a_story, ja.punchline AS a_punchline,
       ja.category AS a_category, ja.source AS a_source,
       (ja.funny_count + ja.really_count) AS a_votes,
@@ -1681,27 +1711,146 @@ async function getPendingDuplicates(limit = 50) {
     FROM potential_duplicates pd
     JOIN jokes ja ON ja.id = pd.joke_a_id
     JOIN jokes jb ON jb.id = pd.joke_b_id
-    WHERE pd.status = 'pending'
-    ORDER BY pd.similarity DESC
+    WHERE pd.status = 'pending' AND ja.is_archived = 0 AND jb.is_archived = 0 AND ja.is_low = 0 AND jb.is_low = 0
+    ORDER BY pd.similarity DESC, pd.id
     LIMIT $1
   `, [limit]);
-  return rows;
+  const picks = new Map((await getMatches(rows.map(r => r.id))).map(m => [m.id, m]));
+  return rows.map(r => {
+    const m = picks.get(r.id);
+    return m ? { ...r, keep_id: m.keep.id, why: m.why } : r;
+  });
 }
 
-async function resolveDuplicate(id, action, keepId) {
-  if (action === 'keep' && keepId) {
-    const { rows: [dup] } = await pool.query(
-      'SELECT joke_a_id, joke_b_id FROM potential_duplicates WHERE id = $1', [id]
-    );
-    if (dup) {
-      const archiveId = dup.joke_a_id === parseInt(keepId) ? dup.joke_b_id : dup.joke_a_id;
-      await pool.query('UPDATE jokes SET is_archived = 1 WHERE id = $1', [archiveId]);
+// The pairs shown as 100% similar, each with the copy to keep. ids: only these pairs.
+async function getMatches(ids = null, db = pool) {
+  const joke = t => `json_build_object('id', ${t}.id, 'title', ${t}.title, 'story', ${t}.story, 'punchline', ${t}.punchline,
+    'is_held', ${t}.is_held, 'quality', ${t}.quality, 'yes', ${t}.funny_count + ${t}.really_count, 'no', ${t}.not_count,
+    'visible', s${t}.visible, 'repair', s${t}.repair)`;
+  const { rows } = await db.query(`
+    SELECT pd.id, ${joke('ja')} AS a, ${joke('jb')} AS b
+    FROM potential_duplicates pd
+    JOIN jokes ja ON ja.id = pd.joke_a_id LEFT JOIN joke_scans sja ON sja.joke_id = ja.id
+    JOIN jokes jb ON jb.id = pd.joke_b_id LEFT JOIN joke_scans sjb ON sjb.joke_id = jb.id
+    WHERE pd.status = 'pending' AND pd.similarity >= 0.995 AND ($1::int[] IS NULL OR pd.id = ANY($1))
+      AND ja.is_archived = 0 AND jb.is_archived = 0 AND ja.is_low = 0 AND jb.is_low = 0
+    ORDER BY pd.id
+  `, [ids]);
+  return rows.map(r => ({ id: r.id, ...pickBetter(r.a, r.b) }));
+}
+
+async function getMatchStatus() {
+  const { rows: [r] } = await pool.query(`
+    SELECT (SELECT COUNT(*)::int FROM potential_duplicates pd
+            JOIN jokes ja ON ja.id = pd.joke_a_id JOIN jokes jb ON jb.id = pd.joke_b_id
+            WHERE pd.status = 'pending' AND pd.similarity >= 0.995
+              AND ja.is_archived = 0 AND jb.is_archived = 0 AND ja.is_low = 0 AND jb.is_low = 0) AS waiting,
+           (SELECT COUNT(*)::int FROM potential_duplicates
+            WHERE batch = (SELECT MAX(batch) FROM potential_duplicates)) AS accepted
+  `);
+  return r;
+}
+
+// Moves people's ratings, and the votes they count as, from one joke to another. rows: a query that gives
+// the id of each rating, where it goes (to_id) and what to note in moved_from.
+async function moveRatings(client, rows, params) {
+  await client.query(`
+    WITH mv AS (${rows}),
+    old AS (SELECT r.id, r.joke_id AS from_id, r.rating, mv.to_id FROM user_ratings r JOIN mv ON mv.id = r.id),
+    up AS (UPDATE user_ratings r SET joke_id = mv.to_id, moved_from = mv.moved_from FROM mv WHERE r.id = mv.id),
+    d AS (SELECT to_id AS id, rating, 1 AS n FROM old UNION ALL SELECT from_id, rating, -1 FROM old),
+    s AS (SELECT id, COALESCE(SUM(n) FILTER (WHERE rating = 'not'), 0) AS no, COALESCE(SUM(n) FILTER (WHERE rating = 'funny'), 0) AS funny,
+                 COALESCE(SUM(n) FILTER (WHERE rating = 'really'), 0) AS really FROM d GROUP BY id)
+    UPDATE jokes j SET not_count = GREATEST(j.not_count + s.no, 0), funny_count = GREATEST(j.funny_count + s.funny, 0),
+                       really_count = GREATEST(j.really_count + s.really, 0)
+    FROM s WHERE s.id = j.id
+  `, params);
+}
+
+// Takes copies off the site. pairs: [{ keep, remove }] with joke ids. Somebody who rated both copies
+// keeps the rating of the one that stays.
+async function removeCopies(client, pairs) {
+  const removed = new Set(await removeJokes(pairs.map(p => p.remove), client));
+  const moves = pairs.filter(p => removed.has(p.remove));
+  await moveRatings(client, `
+    SELECT DISTINCT ON (r.session_id, m.keep) r.id, m.keep AS to_id, m.remove AS moved_from
+    FROM unnest($1::int[], $2::int[]) AS m(keep, remove) JOIN user_ratings r ON r.joke_id = m.remove
+    WHERE NOT EXISTS (SELECT 1 FROM user_ratings x WHERE x.joke_id = m.keep AND x.session_id = r.session_id)
+    ORDER BY r.session_id, m.keep, r.rated_at DESC
+  `, [moves.map(p => p.keep), moves.map(p => p.remove)]);
+  return [...removed];
+}
+
+// Puts jokes back on the site, with the ratings that were moved away from them
+async function putBack(client, ids) {
+  const back = await undoRemoveJokes(ids, client);
+  await moveRatings(client, `
+    SELECT r.id, r.moved_from AS to_id, NULL::int AS moved_from FROM user_ratings r
+    WHERE r.moved_from = ANY($1::int[])
+      AND NOT EXISTS (SELECT 1 FROM user_ratings x WHERE x.joke_id = r.moved_from AND x.session_id = r.session_id)
+  `, [back]);
+  return back;
+}
+
+// Follows every recommendation at once
+async function acceptMatches() {
+  return inTransaction(async client => {
+    const goneTo = new Map(), pairs = [];
+    for (const m of await getMatches(null, client)) {
+      if (goneTo.has(m.keep.id) || goneTo.has(m.remove.id)) continue; // settled by another pair
+      goneTo.set(m.remove.id, m.keep.id);
+      pairs.push({ id: m.id, remove: m.remove.id });
     }
-  }
-  await pool.query(
-    `UPDATE potential_duplicates SET status = $1 WHERE id = $2`,
-    [action === 'dismiss' ? 'dismissed' : 'resolved', id]
-  );
+    if (!pairs.length) return { removed: 0 };
+    // Of three copies, the ratings of the first one removed go to the one that is left in the end
+    const last = id => { while (goneTo.has(id)) id = goneTo.get(id); return id; };
+    const removed = await removeCopies(client, pairs.map(p => ({ keep: last(p.remove), remove: p.remove })));
+    await client.query(`
+      UPDATE potential_duplicates pd SET status = 'resolved', batch = NOW(), removed_ids = ARRAY[p.remove]
+      FROM unnest($1::int[], $2::int[]) AS p(id, remove) WHERE pd.id = p.id
+    `, [pairs.map(p => p.id), pairs.map(p => p.remove)]);
+    return { removed: removed.length };
+  });
+}
+
+// Undoes the last time all recommendations were accepted
+async function undoMatches() {
+  return inTransaction(async client => {
+    const { rows } = await client.query(`
+      WITH b AS (SELECT id, removed_ids FROM potential_duplicates WHERE batch = (SELECT MAX(batch) FROM potential_duplicates) FOR UPDATE)
+      UPDATE potential_duplicates pd SET status = 'pending', batch = NULL, removed_ids = '{}'
+      FROM b WHERE b.id = pd.id RETURNING b.removed_ids
+    `);
+    return { restored: (await putBack(client, rows.flatMap(r => r.removed_ids))).length };
+  });
+}
+
+// action: 'keep' removes the other joke, 'remove_both' removes both, 'dismiss' keeps both.
+// Returns the ids of the jokes it took off the site.
+async function resolveDuplicate(id, action, keepId) {
+  return inTransaction(async client => {
+    const { rows: [dup] } = await client.query(
+      "UPDATE potential_duplicates SET status = $1 WHERE id = $2 AND status = 'pending' RETURNING joke_a_id AS a, joke_b_id AS b",
+      [action === 'dismiss' ? 'dismissed' : 'resolved', id]);
+    if (!dup || action === 'dismiss') return [];
+    const keep = Number(keepId);
+    if (action === 'keep' && keep !== dup.a && keep !== dup.b) throw new Error('That joke is not in this pair');
+    const removed = action === 'remove_both'
+      ? await removeJokes([dup.a, dup.b], client)
+      : await removeCopies(client, [{ keep, remove: keep === dup.a ? dup.b : dup.a }]);
+    await client.query('UPDATE potential_duplicates SET removed_ids = $1 WHERE id = $2', [removed, id]);
+    return removed;
+  });
+}
+
+// Puts a pair back on the list, and the jokes that choosing took off the site back on it
+async function undoDuplicate(id) {
+  return inTransaction(async client => {
+    const { rows: [dup] } = await client.query('SELECT removed_ids FROM potential_duplicates WHERE id = $1 FOR UPDATE', [id]);
+    if (!dup) return;
+    await client.query("UPDATE potential_duplicates SET status = 'pending', batch = NULL, removed_ids = '{}' WHERE id = $1", [id]);
+    await putBack(client, dup.removed_ids);
+  });
 }
 
 async function updateDuplicateVerdict(id, verdict) {
@@ -1714,7 +1863,7 @@ module.exports = {
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, setAdult, deleteJoke,
+  getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
@@ -1728,6 +1877,7 @@ module.exports = {
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
   getHandEdits, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
-  scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
+  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
+  getMatchStatus, acceptMatches, undoMatches,
   pool
 };
