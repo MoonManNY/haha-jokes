@@ -7,6 +7,7 @@ const { categoryName } = require('./categories');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
 const { findSimilarPairs } = require('./similar');
+const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -15,6 +16,12 @@ const pool = new Pool({
 
 // Without this, one dropped database connection stops the whole site. The pool opens a new one.
 pool.on('error', err => console.error('[DB] Lost a connection:', err.message));
+
+// Jokes visitors can see. is_held = 1 marks sexual jokes with a child in them, which stay off the
+// whole site until somebody has looked at them.
+const LIVE = 'is_archived = 0 AND is_held = 0';
+// The 18+ section shows only 18+ jokes, and the rest of the site shows none of them
+const inSection = adult => `is_nsfw = ${adult ? 1 : 0}`;
 
 // ── Init ──────────────────────────────────────────────────────
 async function initDb() {
@@ -70,6 +77,9 @@ async function initDb() {
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_archived INTEGER DEFAULT 0`);
   // Visitor submissions wait here (is_pending = 1, is_archived = 1) until an admin approves them
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_pending  INTEGER DEFAULT 0`);
+  // Who decided is_nsfw: 'source' (where the joke came from), 'rule' (adult.js), 'scan' or 'admin'
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS nsfw_by     TEXT`);
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_held     INTEGER NOT NULL DEFAULT 0`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS reports (
@@ -207,6 +217,12 @@ async function initDb() {
     if (n) console.log(`[DB] Hid or translated ${n} jokes`);
   } catch (e) { console.warn('[DB] Could not hide or translate jokes:', e.message); }
 
+  // Before the site opens, so no 18+ joke shows up in the regular mix
+  try {
+    const m = await markAdultJokes();
+    if (m) console.log(`[DB] 18+ check: ${m.adult} jokes are 18+, and ${m.held} of those are held back`);
+  } catch (e) { console.warn('[DB] Could not mark 18+ jokes:', e.message); }
+
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
   for (const j of classics) {
@@ -245,12 +261,13 @@ async function insertJoke(joke) {
   );
   if (similar.length > 0) return null;
   const { title, story, punchline } = cleanJoke(joke);
+  const check = checkAdult({ ...joke, category: categoryName(joke.category) });
 
   try {
     const { rows } = await pool.query(`
       INSERT INTO jokes (external_id, source, category, title, story, punchline,
-                         content_hash, short_hash, is_hot, is_nsfw, is_pending, is_archived)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)
+                         content_hash, short_hash, is_hot, is_nsfw, is_pending, is_archived, nsfw_by, is_held)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$13)
       RETURNING id
     `, [
       joke.external_id || null,
@@ -259,8 +276,10 @@ async function insertJoke(joke) {
       title, story, punchline,
       ch, sh,
       joke.is_hot  ? 1 : 0,
-      joke.is_nsfw ? 1 : 0,
-      joke.is_pending ? 1 : 0
+      joke.is_nsfw || check.adult ? 1 : 0,
+      joke.is_pending ? 1 : 0,
+      joke.is_nsfw ? 'source' : 'rule',
+      check.held ? 1 : 0
     ]);
     return rows[0].id;
   } catch (e) {
@@ -270,8 +289,8 @@ async function insertJoke(joke) {
 }
 
 // ── Get next joke (with simple recommendation) ────────────────
-async function getNextJoke(sessionId, category, showNsfw = false, categories = null) {
-  const filterClause = `AND is_archived = 0${showNsfw ? '' : ' AND is_nsfw = 0'}`;
+async function getNextJoke(sessionId, category, adult = false, categories = null) {
+  const filterClause = `AND ${LIVE} AND ${inSection(adult)}`;
 
   // Multi-category collection filter
   if (categories && categories.length > 0) {
@@ -386,14 +405,14 @@ async function getRatedJokes(sessionId) {
     FROM jokes j
     JOIN user_ratings ur ON j.id = ur.joke_id
     WHERE ur.session_id = $1 AND ur.rating IN ('funny','really')
-    AND j.is_archived = 0
+    AND ${LIVE}
     ORDER BY ur.rated_at DESC
   `, [sessionId]);
   return rows;
 }
 
 // ── Top rated (community) ─────────────────────────────────────
-async function getTopJokes(limit) {
+async function getTopJokes(limit, adult = false) {
   // Wilson score lower bound (z=1.96). Weights "really funny" as 2, "funny" as 1.
   const { rows } = await pool.query(`
     SELECT j.*,
@@ -410,7 +429,7 @@ async function getTopJokes(limit) {
            (SELECT (j.really_count*2.0 + j.funny_count) /
                    GREATEST(j.really_count*2.0 + j.funny_count + j.not_count, 1) AS v) p
     ) w
-    WHERE j.funny_count + j.really_count > 0 AND j.is_archived = 0
+    WHERE j.funny_count + j.really_count > 0 AND ${LIVE} AND ${inSection(adult)}
     ORDER BY w.wilson DESC, (j.really_count + j.funny_count) DESC
     LIMIT $1
   `, [limit || 50]);
@@ -427,20 +446,20 @@ async function getWelcomeJoke(sessionId, excludeIds = []) {
   const ok = j => !seen.has(j.id) && !j.is_nsfw && j.category !== 'Dark' && (j.story + j.punchline).length <= 1000;
   let picks = (await getTopJokes(200)).filter(j => Number(j.wilson) > 0 && ok(j)).slice(0, 20);
   if (picks.length < 5) {
-    const { rows } = await pool.query("SELECT * FROM jokes WHERE source = 'builtin' AND is_archived = 0");
+    const { rows } = await pool.query(`SELECT * FROM jokes WHERE source = 'builtin' AND ${LIVE}`);
     picks = picks.concat(rows.filter(ok));
   }
   return picks.length ? picks[crypto.randomInt(picks.length)] : null;
 }
 
 // ── Stats ─────────────────────────────────────────────────────
-async function getStats(sessionId) {
-  const { rows: [t] } = await pool.query('SELECT COUNT(*) AS n FROM jokes WHERE is_archived = 0');
+async function getStats(sessionId, adult = false) {
+  const { rows: [t] } = await pool.query(`SELECT COUNT(*) AS n FROM jokes WHERE ${LIVE}`);
   const total = parseInt(t.n);
 
   const { rows: [rem] } = await pool.query(`
     SELECT COUNT(*) AS n FROM jokes
-    WHERE is_archived = 0
+    WHERE ${LIVE} AND ${inSection(adult)}
     AND id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id=$1)
   `, [sessionId]);
   const remaining = parseInt(rem.n);
@@ -471,10 +490,10 @@ async function getStats(sessionId) {
 const MIN_CATEGORY_JOKES = 50;
 
 // Biggest first. Counts only jokes this visitor can see, so none turns out to be empty.
-async function getCategories(showNsfw = false) {
+async function getCategories(adult = false) {
   const { rows } = await pool.query(`
     SELECT category FROM jokes
-    WHERE is_archived = 0${showNsfw ? '' : ' AND is_nsfw = 0'}
+    WHERE ${LIVE} AND ${inSection(adult)}
     GROUP BY category HAVING COUNT(*) >= $1
     ORDER BY COUNT(*) DESC, category
   `, [MIN_CATEGORY_JOKES]);
@@ -483,12 +502,12 @@ async function getCategories(showNsfw = false) {
 
 // ── Total count ───────────────────────────────────────────────
 async function getTotalCount() {
-  const { rows } = await pool.query('SELECT COUNT(*) AS n FROM jokes WHERE is_archived = 0');
+  const { rows } = await pool.query(`SELECT COUNT(*) AS n FROM jokes WHERE ${LIVE}`);
   return parseInt(rows[0].n);
 }
 
 // ── Full-text search ──────────────────────────────────────────
-async function searchJokes(query, sessionId) {
+async function searchJokes(query, sessionId, adult = false) {
   const q = `%${query}%`;
   const { rows } = await pool.query(`
     SELECT j.*,
@@ -497,7 +516,7 @@ async function searchJokes(query, sessionId) {
             GREATEST(j.not_count + j.funny_count + j.really_count, 1) * 100) AS score
     FROM jokes j
     LEFT JOIN user_ratings ur ON ur.joke_id = j.id AND ur.session_id = $1
-    WHERE j.is_archived = 0
+    WHERE ${LIVE} AND ${inSection(adult)}
       AND (j.title     ILIKE $2
        OR j.story      ILIKE $2
        OR j.punchline  ILIKE $2
@@ -514,17 +533,17 @@ async function getJokeById(id) {
   return rows[0] || null;
 }
 
-// Same, but hides submissions that are still waiting for approval
+// Same, but only jokes visitors can see: a link to a hidden joke must not open it
 async function getPublicJokeById(id) {
   const joke = await getJokeById(id);
-  return joke && !joke.is_pending ? joke : null;
+  return joke && !joke.is_archived && !joke.is_held ? joke : null;
 }
 
 // ── Joke of the Day (deterministic per calendar day) ──────────
 async function getDailyJoke() {
   const { rows } = await pool.query(`
     SELECT * FROM jokes
-    WHERE is_nsfw = 0 AND is_archived = 0
+    WHERE is_nsfw = 0 AND ${LIVE}
     ORDER BY md5(CURRENT_DATE::text || id::text)
     LIMIT 1
   `);
@@ -557,16 +576,17 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
 
   const conditions = [];
   if (q) conditions.push(`(title ILIKE $1 OR story ILIKE $1 OR source ILIKE $1 OR category ILIKE $1)`);
-  if (filter === 'active')   conditions.push('is_archived = 0');
+  if (filter === 'active')   conditions.push(LIVE);
   if (filter === 'archived') conditions.push('is_archived = 1 AND is_pending = 0');
   if (filter === 'pending')  conditions.push('is_pending = 1');
-  if (filter === 'nsfw')     conditions.push('is_nsfw = 1');
+  if (filter === 'nsfw')     conditions.push('is_nsfw = 1 AND ' + LIVE);
+  if (filter === 'held')     conditions.push('is_held = 1 AND is_archived = 0');
 
   const where  = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
   const params = q ? [q] : [];
 
   const { rows } = await pool.query(
-    `SELECT id, title, category, source, is_hot, is_nsfw, is_archived, is_pending,
+    `SELECT id, title, category, source, is_hot, is_nsfw, is_archived, is_pending, is_held,
             not_count, funny_count, really_count, times_shown,
             LEFT(story, 120) AS story_preview,
             LEFT(punchline, 100) AS punchline_preview,
@@ -590,7 +610,11 @@ async function updateJoke(id, fields) {
   for (const [k, v] of Object.entries(fields)) {
     if (allowed.includes(k)) { sets.push(`${k} = $${sets.length + 1}`); vals.push(v); }
   }
+  // The edit form always sends the 18+ box, so only a change counts as a decision
+  const at = Object.keys(fields).filter(k => allowed.includes(k)).indexOf('is_nsfw') + 1;
+  const decided = at && `is_nsfw IS DISTINCT FROM $${at}::int`;
   if (!sets.length) return false;
+  if (at) sets.push(`nsfw_by = CASE WHEN ${decided} THEN 'admin' ELSE nsfw_by END`);
   if (fields.is_archived === 0) sets.push('is_pending = 0'); // un-archiving a submission approves it
   vals.push(id);
   await pool.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
@@ -599,7 +623,47 @@ async function updateJoke(id, fields) {
 
 // ── Admin: archive / restore a joke (also settles a pending submission) ──────────────────────────
 async function archiveJoke(id, archive = true) {
-  await pool.query('UPDATE jokes SET is_archived = $1, is_pending = 0 WHERE id = $2', [archive ? 1 : 0, id]);
+  // Looked at either way, so a restored or approved joke isn't held back any more
+  await pool.query('UPDATE jokes SET is_archived = $1, is_pending = 0, is_held = 0 WHERE id = $2', [archive ? 1 : 0, id]);
+}
+
+// ── 18+ jokes ─────────────────────────────────────────────────
+// Records whether a joke is 18+. by = 'scan' (Claude read it) or 'admin' (the button on the admin
+// page), and a scan never changes what the admin chose. Either way somebody has looked at the joke,
+// so it is no longer held back. One that must stay off the site has to be archived as well.
+async function setAdult(jokeId, isAdult, by) {
+  const { rowCount } = await pool.query(`
+    UPDATE jokes SET is_nsfw = $2, nsfw_by = $3, is_held = 0
+    WHERE id = $1 AND ($3 = 'admin' OR nsfw_by IS DISTINCT FROM 'admin')
+  `, [jokeId, isAdult ? 1 : 0, by]);
+  return rowCount > 0;
+}
+
+// Runs the word rule over the jokes nobody has decided on, once for each version of the rule
+async function markAdultJokes() {
+  const { rows: [done] } = await pool.query("SELECT value FROM app_settings WHERE key = 'adult_rule'");
+  if (done?.value === String(ADULT_RULE)) return null;
+  const { rows } = await pool.query(`
+    SELECT id, title, story, punchline, category, is_nsfw, nsfw_by FROM jokes
+    WHERE nsfw_by IS NULL OR nsfw_by IN ('rule', 'source')
+  `);
+  const marks = rows.map(j => {
+    const { adult, held } = checkAdult(j);
+    const source = j.nsfw_by === 'source' || (!j.nsfw_by && j.is_nsfw === 1); // marked before the rule existed
+    return { id: j.id, adult: source || adult ? 1 : 0, by: source ? 'source' : 'rule', held: held ? 1 : 0 };
+  });
+  await inTransaction(async client => {
+    await client.query(`
+      UPDATE jokes j SET is_nsfw = m.adult, nsfw_by = m.by, is_held = m.held
+      FROM unnest($1::int[], $2::int[], $3::text[], $4::int[]) AS m(id, adult, by, held)
+      WHERE j.id = m.id
+    `, ['id', 'adult', 'by', 'held'].map(k => marks.map(m => m[k])));
+    await client.query(`
+      INSERT INTO app_settings (key, value) VALUES ('adult_rule', $1)
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+    `, [String(ADULT_RULE)]);
+  });
+  return { adult: marks.filter(m => m.adult).length, held: marks.filter(m => m.held).length };
 }
 
 // ── Admin: permanently delete a joke ─────────────────────────
@@ -632,7 +696,7 @@ async function resolveReport(id) {
 }
 
 // ── Trending jokes (most activity in last N hours) ────────────
-async function getTrendingJokes(hours = 48, limit = 20) {
+async function getTrendingJokes(hours = 48, limit = 20, adult = false) {
   const { rows } = await pool.query(`
     SELECT j.*,
       COUNT(ur.id)::integer AS recent_ratings,
@@ -642,7 +706,7 @@ async function getTrendingJokes(hours = 48, limit = 20) {
     JOIN user_ratings ur ON ur.joke_id = j.id
     WHERE ur.rated_at > NOW() - ($1 * INTERVAL '1 hour')
       AND ur.rating IN ('funny','really')
-      AND j.is_archived = 0 AND j.is_nsfw = 0
+      AND ${LIVE} AND ${inSection(adult)}
     GROUP BY j.id
     ORDER BY recent_ratings DESC, score DESC
     LIMIT $2
@@ -651,10 +715,10 @@ async function getTrendingJokes(hours = 48, limit = 20) {
 }
 
 // ── Related jokes (same category, unrated) ───────────────────
-async function getRelatedJokes(jokeId, category, sessionId, limit = 3) {
+async function getRelatedJokes(jokeId, category, sessionId, limit = 3, adult = false) {
   const { rows } = await pool.query(`
     SELECT id, title, category, story, punchline FROM jokes
-    WHERE category = $1 AND id != $2 AND is_archived = 0 AND is_nsfw = 0
+    WHERE category = $1 AND id != $2 AND ${LIVE} AND ${inSection(adult)}
       AND id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $3)
     ORDER BY is_hot DESC, (really_count + funny_count) DESC
     LIMIT $4
@@ -764,7 +828,7 @@ async function getDigestJokes(slot) {
   const { rows: used } = await pool.query('SELECT joke_id FROM digest_jokes');
   const skip = new Set(used.map(r => r.joke_id));
   const { rows: ours } = await pool.query(
-    "SELECT * FROM jokes WHERE source = 'builtin' AND is_archived = 0 ORDER BY RANDOM()"
+    `SELECT * FROM jokes WHERE source = 'builtin' AND ${LIVE} ORDER BY RANDOM()`
   );
   const picks = [];
   for (const j of [...await getTrendingJokes(7 * 24, 100), ...await getTopJokes(1000), ...ours]) {
@@ -1032,8 +1096,9 @@ async function getStreak(sessionId, timeZone) {
   return { days, ratedToday: ago[0] === 0 };
 }
 
+// For search engines, so without 18+ jokes
 async function getAllJokeIds() {
-  const { rows } = await pool.query('SELECT id FROM jokes WHERE is_archived = 0 ORDER BY id');
+  const { rows } = await pool.query(`SELECT id FROM jokes WHERE ${LIVE} AND ${inSection(false)} ORDER BY id`);
   return rows.map(r => r.id);
 }
 
@@ -1357,7 +1422,7 @@ module.exports = {
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
+  getAdminStats, getAdminJokes, updateJoke, archiveJoke, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,

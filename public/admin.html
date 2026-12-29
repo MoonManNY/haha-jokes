@@ -180,10 +180,13 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
       <button class="filt"    data-f="active"   onclick="setFilter(this,'active')">Active</button>
       <button class="filt"    data-f="pending"  onclick="setFilter(this,'pending')">⏳ Waiting for approval (<span id="pendingCount">…</span>)</button>
       <button class="filt"    data-f="archived" onclick="setFilter(this,'archived')">Archived</button>
-      <button class="filt"    data-f="nsfw"     onclick="setFilter(this,'nsfw')">NSFW</button>
+      <button class="filt"    data-f="nsfw"     onclick="setFilter(this,'nsfw')">🔞 NSFW</button>
+      <button class="filt"    data-f="held"     onclick="setFilter(this,'held')">✋ Held back (<span id="heldCount">…</span>)</button>
     </div>
   </div>
 
+  <div class="empty" id="heldNote" style="display:none;text-align:left;padding:0 0 14px">These have both sexual words and a child in them, so nobody sees them on the site. Many are harmless.
+    "18+" puts a joke in the NSFW section, "Fine for everyone" puts it with the regular jokes, and "Archive" keeps it off the site.</div>
   <div id="jokeList"><div class="spinner"></div></div>
 
   <div class="pager" id="pager"></div>
@@ -346,8 +349,10 @@ async function loadStats() {
   const all = await api('GET', '/api/admin/jokes?filter=all&limit=1');
   const arc = await api('GET', '/api/admin/jokes?filter=archived&limit=1');
   const pen = await api('GET', '/api/admin/jokes?filter=pending&limit=1');
+  const held = await api('GET', '/api/admin/jokes?filter=held&limit=1');
+  document.getElementById('heldCount').textContent = held.total.toLocaleString();
   document.getElementById('pendingCount').textContent = pen.total.toLocaleString();
-  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total).toLocaleString();
+  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total - held.total).toLocaleString();
   document.getElementById('sArchived').textContent = arc.total.toLocaleString();
 }
 
@@ -376,6 +381,7 @@ function renderJokes(jokes) {
           <span class="badge b-src">${esc(j.source)}</span>
           ${j.is_hot      ? '<span class="badge b-hot">🔥 Hot</span>'      : ''}
           ${j.is_nsfw     ? '<span class="badge b-nsfw">🔞 NSFW</span>'    : ''}
+          ${j.is_held     ? '<span class="badge b-arc">✋ Held back</span>' : ''}
           ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
         </div>
       </div>
@@ -391,6 +397,8 @@ function renderJokes(jokes) {
           ? `<button class="btn btn-sm btn-restore" onclick="toggleArchive(${j.id},false)">✅ Restore</button>`
           : `<button class="btn btn-sm btn-archive" onclick="toggleArchive(${j.id},true)">📦 Archive</button>`
         }
+        ${j.is_held || !j.is_nsfw ? `<button class="btn btn-sm btn-edit" onclick="setAdult(${j.id},true)">🔞 18+</button>` : ''}
+        ${j.is_held || j.is_nsfw ? `<button class="btn btn-sm btn-edit" onclick="setAdult(${j.id},false)">👪 Fine for everyone</button>` : ''}
         <button class="btn btn-sm btn-delete" onclick="confirmDelete(${j.id})">🗑️ Delete</button>
       </div>
     </div>
@@ -416,6 +424,7 @@ function setFilter(btn, f) {
   document.querySelectorAll('.filt').forEach(b => b.classList.remove('on'));
   btn.classList.add('on');
   filter = f; page = 1; loadJokes();
+  document.getElementById('heldNote').style.display = f === 'held' ? '' : 'none';
 }
 function onSearch() {
   clearTimeout(searchTimer);
@@ -428,6 +437,12 @@ function onSearch() {
 // ── Archive / restore ────────────────────────────────────────
 async function toggleArchive(id, archive) {
   await api('POST', `/api/admin/jokes/${id}/archive`, { archive });
+  loadJokes(); loadStats();
+}
+
+// ── 18+ or fine for everyone ─────────────────────────────────
+async function setAdult(id, adult) {
+  await api('POST', `/api/admin/jokes/${id}/adult`, { adult });
   loadJokes(); loadStats();
 }
 
