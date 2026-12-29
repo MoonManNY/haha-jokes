@@ -759,6 +759,7 @@ async function loadScans(view = scView, offset = 0) {
         ? side('Before', markWords(os, j.new_story, 'lb-old'), markWords(op, j.new_punchline, 'lb-old')) +
           side('Repaired', markWords(j.new_story, os, 'lb-new'), markWords(j.new_punchline, op, 'lb-new'))
         : side(`${view === 'ask' ? 'My doubt' : 'Why it is hidden'}: ${esc(j.data.why || '')}${view === 'ask' ? (j.is_held ? ' (not on the site now)' : ' (on the site now)') : ''}`, esc(j.story), esc(j.punchline))}
+      <div style="grid-column:1/-1">
       ${compare && j.data.note ? `<div class="dup-id">Note: ${esc(j.data.note)}</div>` : ''}
       ${scanFacts(j.data)}
       <div class="btn-row" style="margin:10px 0 0">${{
@@ -767,6 +768,7 @@ async function loadScans(view = scView, offset = 0) {
         ask: btn(j, 'show', '👍 Keep on the site', 'btn-restore') + btn(j, 'hide', '🙈 Hide', 'btn-archive'),
         hidden: btn(j, 'show', '↩ Put back on the site', 'btn-archive')
       }[view]}</div>
+      </div>
     </div>`;
   }).join('') || `<div class="empty">${SCAN_TABS[view][1]}</div>`;
   document.getElementById('scPager').innerHTML = total <= 10 ? '' :
