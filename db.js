@@ -6,6 +6,8 @@ const { cleanJoke, isVisible } = require('./cleanup');
 const { categoryName } = require('./categories');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
+const jokeScans = require('./joke-scans.json');
+const SCAN_SOURCES = { wocka: 'wocka.com', stupid: 'stupidstuff.org' };
 const { findSimilarPairs } = require('./similar');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
 
@@ -222,6 +224,23 @@ async function initDb() {
     const m = await markAdultJokes();
     if (m) console.log(`[DB] 18+ check: ${m.adult} jokes are 18+, and ${m.held} of those are held back`);
   } catch (e) { console.warn('[DB] Could not mark 18+ jokes:', e.message); }
+
+  // What Claude noted while reading each joke (joke-scans.json), and what happened to it since
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS joke_scans (
+      joke_id       INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      data          JSONB NOT NULL,
+      new_story     TEXT, new_punchline TEXT,
+      old_story     TEXT, old_punchline TEXT,
+      repair        TEXT,
+      visible       TEXT,
+      scanned_at    DATE
+    )
+  `);
+  try {
+    const n = await applyScans();
+    if (n) console.log(`[DB] Stored the scans of ${n} jokes`);
+  } catch (e) { console.warn('[DB] Could not store the joke scans:', e.message); }
 
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
@@ -1354,6 +1373,128 @@ async function undoHandEdit(jokeId) {
   });
 }
 
+// ── Joke scans ────────────────────────────────────────────────
+// Each joke in joke-scans.json is stored once, so a restart never repeats or overrides anything.
+//   repair:  'waiting' for approval, 'applied' or 'skipped'. NULL = nothing to repair.
+//   visible: 'hidden' by the scan, 'ask' = John decides, 'shown' or 'removed' = John decided. NULL = fine.
+// Storing a scan settles whether the joke is 18+ (never against the admin page's choice), hides the
+// jokes with advice 'hide', and lets held back jokes with advice 'keep' onto the site.
+async function applyScans() {
+  const col = f => jokeScans.map(f);
+  return inTransaction(async client => {
+    const { rows } = await client.query(`
+      WITH s AS (
+        SELECT * FROM unnest($1::text[], $2::text[], $3::jsonb[], $4::text[], $5::text[], $6::text[], $7::date[])
+          AS t(external_id, source, data, advice, story, punchline, scanned_at)
+      )
+      INSERT INTO joke_scans (joke_id, data, new_story, new_punchline, repair, visible, scanned_at)
+      SELECT DISTINCT ON (j.id) j.id, s.data, s.story, s.punchline,
+             CASE WHEN s.story IS NOT NULL THEN 'waiting' END,
+             CASE WHEN j.is_archived = 1 THEN NULL WHEN s.advice = 'hide' THEN 'hidden' WHEN s.advice = 'review' THEN 'ask' END,
+             s.scanned_at
+      FROM s JOIN jokes j ON j.external_id = s.external_id AND j.source = s.source
+      ORDER BY j.id
+      ON CONFLICT DO NOTHING RETURNING joke_id
+    `, [col(s => s.id), col(s => SCAN_SOURCES[s.id.split('_')[0]]), col(({ story, punchline, ...data }) => JSON.stringify(data)),
+      col(s => s.advice), col(s => s.story ?? null), col(s => s.punchline ?? null), col(s => s.scanned)]);
+    if (!rows.length) return 0;
+    const ids = rows.map(r => r.joke_id);
+    await client.query(`
+      UPDATE jokes j SET
+        is_nsfw = CASE WHEN nsfw_by = 'admin' THEN is_nsfw WHEN (s.data->>'adult')::boolean THEN 1 ELSE 0 END,
+        nsfw_by = CASE WHEN nsfw_by = 'admin' THEN 'admin' ELSE 'scan' END,
+        is_held = CASE WHEN s.visible = 'ask' THEN is_held ELSE 0 END,
+        is_archived = CASE WHEN s.visible = 'hidden' THEN 1 ELSE is_archived END
+      FROM joke_scans s WHERE s.joke_id = j.id AND j.id = ANY($1)
+    `, [ids]);
+    // The same joke found twice goes to the duplicates list, where John picks which one stays
+    await client.query(`
+      INSERT INTO potential_duplicates (joke_a_id, joke_b_id, similarity, ai_verdict)
+      SELECT DISTINCT LEAST(a.id, b.id), GREATEST(a.id, b.id), 1, 'duplicate'
+      FROM joke_scans s
+      JOIN jokes a ON a.id = s.joke_id
+      CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(s.data->'same', '[]')) AS t(external_id)
+      JOIN jokes b ON b.external_id = t.external_id AND b.source IN ('wocka.com', 'stupidstuff.org')
+      WHERE s.joke_id = ANY($1) AND a.id <> b.id AND a.is_archived = 0 AND b.is_archived = 0
+      ON CONFLICT (joke_a_id, joke_b_id) DO NOTHING
+    `, [ids]);
+    return ids.length;
+  });
+}
+
+const SCAN_VIEWS = {
+  repairs: "s.repair = 'waiting' AND j.is_archived = 0",
+  approved: "s.repair = 'applied'",
+  ask: "s.visible = 'ask' AND j.is_archived = 0",
+  hidden: "s.visible = 'hidden' AND j.is_archived = 1"
+};
+
+async function getScans(view, offset = 0, limit = 10) {
+  const where = SCAN_VIEWS[view] || SCAN_VIEWS.repairs;
+  const { rows: [counts] } = await pool.query(`
+    SELECT COUNT(*)::int AS scanned, ${Object.entries(SCAN_VIEWS).map(([k, w]) => `COUNT(*) FILTER (WHERE ${w})::int AS ${k}`).join(', ')}
+    FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
+  `);
+  const { rows } = await pool.query(`
+    SELECT j.id, j.title, j.story, j.punchline, j.is_nsfw, j.is_held, s.data,
+           s.new_story, s.new_punchline, s.old_story, s.old_punchline, s.repair
+    FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
+    WHERE ${where} ORDER BY j.id LIMIT $1 OFFSET $2
+  `, [limit, offset]);
+  return { counts, jokes: rows };
+}
+
+// The letters of a joke without spaces and punctuation, to tell whether somebody rewrote it since the scan
+const LETTERS = "md5(regexp_replace(lower(j.story || j.punchline), '[^a-z0-9]', '', 'g'))";
+
+// Puts repairs on the site: one joke, or every one still waiting. A joke whose words changed since the
+// scan is left alone.
+async function approveRepairs(jokeId = null) {
+  return inTransaction(async client => {
+    const { rowCount } = await client.query(`
+      WITH picked AS (
+        UPDATE joke_scans s SET repair = 'applied', old_story = j.story, old_punchline = j.punchline
+        FROM jokes j
+        WHERE j.id = s.joke_id AND s.repair = 'waiting' AND j.is_archived = 0 AND ($1::int IS NULL OR j.id = $1)
+          AND ${LETTERS} = s.data->>'was'
+        RETURNING s.joke_id, s.new_story, s.new_punchline
+      )
+      UPDATE jokes j SET story = p.new_story, punchline = p.new_punchline FROM picked p WHERE j.id = p.joke_id
+    `, [jokeId]);
+    return { repaired: rowCount };
+  });
+}
+
+async function skipRepair(jokeId) {
+  const { rowCount } = await pool.query(
+    "UPDATE joke_scans SET repair = 'skipped' WHERE joke_id = $1 AND repair = 'waiting'", [jokeId]);
+  return { skipped: rowCount };
+}
+
+// Puts the earlier text back and the repair on the waiting list again, except in jokes edited since
+async function undoRepairs(jokeId = null) {
+  return inTransaction(async client => {
+    const { rowCount } = await client.query(`
+      WITH back AS (
+        UPDATE jokes j SET story = s.old_story, punchline = s.old_punchline FROM joke_scans s
+        WHERE j.id = s.joke_id AND s.repair = 'applied' AND ($1::int IS NULL OR j.id = $1)
+          AND j.story = s.new_story AND j.punchline = s.new_punchline
+        RETURNING j.id
+      )
+      UPDATE joke_scans SET repair = 'waiting', old_story = NULL, old_punchline = NULL WHERE joke_id IN (SELECT id FROM back)
+    `, [jokeId]);
+    return { restored: rowCount };
+  });
+}
+
+// John's answer for a joke the scan hid or wasn't sure about
+async function decideScan(jokeId, show) {
+  const { rowCount } = await pool.query(
+    "UPDATE joke_scans SET visible = $2 WHERE joke_id = $1 AND visible IS NOT NULL", [jokeId, show ? 'shown' : 'removed']);
+  if (rowCount) await archiveJoke(jokeId, !show);
+  return { changed: rowCount };
+}
+
 // ── Duplicate detection ───────────────────────────────────────
 let runningScan = null; // a second click waits for the scan that is already running
 function scanForDuplicates() {
@@ -1435,7 +1576,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, undoHandEdit,
+  getHandEdits, getScans, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool
 };

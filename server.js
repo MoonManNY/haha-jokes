@@ -20,7 +20,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, undoHandEdit,
+  getScans, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
@@ -807,6 +807,28 @@ app.get('/api/admin/hand-edits', async (_req, res) => {
 
 app.post('/api/admin/hand-edits/:id(\\d+)/undo', async (req, res) => {
   try { res.json(await undoHandEdit(parseInt(req.params.id))); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: jokes Claude has read. Without an id, approve and undo change all of them.
+app.get('/api/admin/scans', async (req, res) => {
+  try { res.json(await getScans(req.query.view, Math.max(0, parseInt(req.query.offset) || 0))); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+const SCAN_ACTIONS = {
+  approve: id => approveRepairs(id),
+  undo: id => undoRepairs(id),
+  skip: id => skipRepair(id),
+  show: id => decideScan(id, true),
+  hide: id => decideScan(id, false)
+};
+app.post('/api/admin/scans/:action(approve|undo)-all', async (req, res) => {
+  try { res.json(await SCAN_ACTIONS[req.params.action](null)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/scans/:id(\\d+)/:action(approve|undo|skip|show|hide)', async (req, res) => {
+  try { res.json(await SCAN_ACTIONS[req.params.action](parseInt(req.params.id))); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
