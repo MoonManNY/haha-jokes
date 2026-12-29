@@ -328,22 +328,18 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 .srbtn.sr{background:rgba(0,230,118,.12);border-color:var(--green);color:var(--green)}
 mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2px}
 
-/* ── Category filter ─────────────────────────────────────── */
-.cat-scroll{flex-shrink:0;display:flex;gap:7px;overflow-x:auto;
-  padding:6px var(--pad) 8px;
-  margin-left:calc(-1*var(--pad));margin-right:calc(-1*var(--pad));
-  -webkit-overflow-scrolling:touch;scrollbar-width:thin;
-  scrollbar-color:rgba(255,255,255,.12) transparent;cursor:grab}
-.cat-scroll:active{cursor:grabbing}
-.cat-scroll::-webkit-scrollbar{height:3px}
-.cat-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:2px}
-.cat-pill{flex-shrink:0;padding:5px 13px;border-radius:50px;
-  border:1px solid var(--border);background:var(--surface);color:var(--muted);
-  cursor:pointer;font-size:clamp(11px,2.5vw,13px);font-weight:600;
-  white-space:nowrap;transition:all .15s}
+/* ── Category row ────────────────────────────────────────── */
+.cat-row{flex-shrink:0;display:flex;gap:7px;padding:6px 0 8px}
+/* Shows as many as fit on one line; fitCategories() hides the rest */
+.cat-top{flex:0 1 auto;min-width:0;display:flex;gap:7px;overflow:hidden}
+.cat-pill{flex-shrink:0;padding:6px 14px;border-radius:50px;
+  border:1px solid var(--border);background:var(--surface);color:#b8b8cc;
+  cursor:pointer;font-size:clamp(12px,2.5vw,13px);font-weight:600;
+  white-space:nowrap;transition:background .15s,color .15s}
+.cat-pill:hover{color:var(--text)}
 .cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));
   border-color:transparent;color:#fff}
-.cat-pill:active{transform:scale(.95)}
+.cat-list{display:flex;flex-wrap:wrap;gap:8px;overflow-y:auto;max-height:55vh}
 
 /* ── Share + JOTD ────────────────────────────────────────── */
 .tj{background:rgba(255,215,0,.18);color:gold;border:1px solid rgba(255,215,0,.35)}
@@ -446,19 +442,6 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 @media(max-height:500px) and (orientation:landscape){
   .card-title,.card-tags{display:none}
 }
-
-/* ── Collections row ─────────────────────────────────────── */
-.coll-wrap{flex-shrink:0;padding:4px var(--pad) 0}
-.coll-row{display:flex;gap:7px;overflow-x:auto;padding:4px 0 6px;
-  -webkit-overflow-scrolling:touch;scrollbar-width:none}
-.coll-row::-webkit-scrollbar{display:none}
-.coll-pill{flex-shrink:0;padding:5px 13px;border-radius:50px;
-  border:1px solid rgba(123,97,255,.3);background:rgba(123,97,255,.08);
-  color:#b39ddb;cursor:pointer;font-size:clamp(11px,2.5vw,13px);font-weight:600;
-  white-space:nowrap;transition:all .15s}
-.coll-pill.active{background:linear-gradient(135deg,rgba(123,97,255,.35),rgba(255,60,110,.25));
-  border-color:#7b61ff;color:#fff}
-.coll-pill:active{transform:scale(.95)}
 
 /* ── Related jokes ───────────────────────────────────────── */
 .related-wrap{flex-shrink:0;display:none;flex-direction:column;gap:6px;
@@ -628,20 +611,9 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 
     <!-- ① PLAY -->
     <div class="view active" id="vPlay">
-      <div class="coll-wrap">
-        <div class="coll-row" id="collRow">
-          <button class="coll-pill" onclick="setCollection(this,['Bar'])">🍺 Bar</button>
-          <button class="coll-pill" onclick="setCollection(this,['Dad Jokes','Pun'])">👨 Dad Jokes</button>
-          <button class="coll-pill" onclick="setCollection(this,['Classic'])">✨ Classics</button>
-          <button class="coll-pill" onclick="setCollection(this,['Programming'])">💻 Coding</button>
-          <button class="coll-pill" onclick="setCollection(this,['Dark'])">🌑 Dark</button>
-          <button class="coll-pill" onclick="setCollection(this,['Animals'])">🐾 Animals</button>
-          <button class="coll-pill" onclick="setCollection(this,['Marriage','Relationships'])">💑 Dating</button>
-          <button class="coll-pill" onclick="setCollection(this,['Medical','Lawyers'])">👔 Work</button>
-        </div>
-      </div>
-      <div class="cat-scroll" id="catFilter">
-        <button class="cat-pill active" id="catAll" onclick="setCategory(this,'')">All</button>
+      <div class="cat-row">
+        <div class="cat-top" id="catTop"></div>
+        <button class="cat-pill" id="catMore" onclick="openCategories()" aria-haspopup="dialog">More ▾</button>
       </div>
       <div class="stage" id="stage">
         <div class="sh l" id="shL">👈</div>
@@ -721,7 +693,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
           <option value="Misc">Misc</option>
           <option value="Dad Jokes">Dad Jokes</option>
           <option value="Programming">Programming</option>
-          <option value="Pun">Pun</option>
+          <option value="Puns">Puns</option>
           <option value="Dark">Dark</option>
           <option value="Reddit">Reddit</option>
         </select>
@@ -783,6 +755,15 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   </div>
 </div>
 
+<!-- All categories -->
+<div class="modal-overlay" id="catModal" onclick="if(event.target===this)closeOverlay('catModal')">
+  <div class="modal-box" role="dialog" aria-label="Categories">
+    <div class="modal-title">Pick a category</div>
+    <div class="cat-list" id="catList"></div>
+    <button class="modal-cancel" onclick="closeOverlay('catModal')">Close</button>
+  </div>
+</div>
+
 <!-- Report modal -->
 <div class="modal-overlay" id="reportModal" onclick="if(event.target===this)closeOverlay('reportModal')">
   <div class="modal-box">
@@ -825,7 +806,6 @@ let currentJoke = null;
 let laughsFilter = 'all';
 let laughsData = [];
 let currentCategory = null;
-let currentCollection = null;
 let topTab = 'all';
 let reportingJokeId = null;
 let jotdShownToday = localStorage.getItem('haha_jotd') === new Date().toDateString();
@@ -837,6 +817,7 @@ function toggleNsfw() {
   const btn = document.getElementById('nsfwBtn');
   btn.textContent = nsfwMode ? '🔞 On' : '🔞 Off';
   btn.classList.toggle('on', nsfwMode);
+  loadCategories();
   if (activeView === 'Play') loadNextJoke();
 }
 
@@ -861,8 +842,7 @@ async function loadNextJoke() {
     }
     const params = new URLSearchParams();
     if (nsfwMode) params.set('nsfw', '1');
-    if (currentCollection) params.set('categories', currentCollection.join(','));
-    else if (currentCategory) params.set('category', currentCategory);
+    if (currentCategory) params.set('category', currentCategory);
     const joke = await GET('/api/jokes/next?' + params);
     if (joke.done) {
       showPlayMsg(`<div style="font-size:3rem">🏆</div>
@@ -1174,6 +1154,7 @@ function showView(name) {
     document.getElementById('v'+v).classList.toggle('active', v === name);
     document.getElementById('tab'+v).classList.toggle('active', v === name);
   });
+  if (name === 'Play')   fitCategories();
   if (name === 'Laughs') refreshLaughs();
   if (name === 'Top')    refreshTop();
   if (name === 'Search') setTimeout(() => document.getElementById('searchInput').focus(), 150);
@@ -1207,6 +1188,10 @@ function rand(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
 // ═══════════════════════════════════════════════════════════
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (document.getElementById('catModal').classList.contains('open')) {
+    if (e.key === 'Escape') closeOverlay('catModal');
+    return;
+  }
   if (activeView !== 'Play' || !currentJoke) return;
   if      (e.key==='1'||e.key==='n'||e.key==='N'||e.key==='ArrowLeft')  { e.preventDefault(); rate('not'); }
   else if (e.key==='2'||e.key==='f'||e.key==='F')                       { e.preventDefault(); rate('funny'); }
@@ -1335,49 +1320,63 @@ async function searchRate(jokeId, rating) {
 }
 
 // ═══════════════════════════════════════════════════════════
-// DRAG-TO-SCROLL (mouse drag on category bar)
-// ═══════════════════════════════════════════════════════════
-function initDragScroll(el) {
-  let down = false, startX, scrollLeft;
-  el.addEventListener('mousedown', e => {
-    down = true; startX = e.pageX - el.offsetLeft; scrollLeft = el.scrollLeft;
-  });
-  el.addEventListener('mouseleave', () => { down = false; });
-  el.addEventListener('mouseup',    () => { down = false; });
-  el.addEventListener('mousemove',  e => {
-    if (!down) return;
-    e.preventDefault();
-    el.scrollLeft = scrollLeft - (e.pageX - el.offsetLeft - startX);
-  });
-}
-
-// ═══════════════════════════════════════════════════════════
 // CATEGORIES
 // ═══════════════════════════════════════════════════════════
-const CAT_EMOJI = {Programming:'💻',Pun:'🎭','Dad Jokes':'👨',
-  'Chuck Norris':'💪',Reddit:'🤖',Spooky:'👻',Christmas:'🎄',
-  Dark:'🌑',General:'🎪',Misc:'😄',default:'😂'};
+const CAT_EMOJI = {Animals:'🐾','At Work':'👔',Bar:'🍺',Blonde:'👱',Children:'🧒',Classic:'✨',College:'🎓',
+  Computers:'🖥️','Dad Jokes':'👨',Dark:'🌑',Family:'👪',Gross:'🤢','Heaven and Hell':'😇',Insults:'🔥','Knock-Knock':'🚪',
+  Lawyers:'⚖️','Light Bulbs':'💡',Marriage:'💍',Medical:'🩺',Military:'🎖️',Misc:'😄',Money:'💰','News / Politics':'📰',
+  'Police Jokes':'🚓',Programming:'💻',Puns:'🎭',Reddit:'🤖',Relationships:'💑',Religion:'⛪',Riddles:'🧩',Spooky:'👻',
+  Sports:'⚽',Christmas:'🎄','Chuck Norris':'💪',default:'😂'};
+let categories = []; // biggest first; only ones with enough jokes
 
 async function loadCategories() {
   try {
-    const cats = await GET('/api/categories');
-    const filter = document.getElementById('catFilter');
-    cats.forEach(cat => {
-      const btn = document.createElement('button');
-      btn.className = 'cat-pill';
-      btn.textContent = (CAT_EMOJI[cat] || CAT_EMOJI.default) + ' ' + cat;
-      btn.onclick = () => setCategory(btn, cat);
-      filter.appendChild(btn);
-    });
+    const cats = await GET('/api/categories' + (nsfwMode ? '?nsfw=1' : ''));
+    if (Array.isArray(cats)) categories = cats;
   } catch(e) {}
+  showCategories();
 }
 
-function setCategory(btn, cat) {
-  document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+function categoryPill(cat) {
+  const btn = document.createElement('button');
+  btn.className = 'cat-pill' + ((cat || null) === currentCategory ? ' active' : '');
+  btn.textContent = cat ? (CAT_EMOJI[cat] || CAT_EMOJI.default) + ' ' + cat : 'All';
+  btn.onclick = () => setCategory(cat);
+  return btn;
+}
+
+function showCategories() {
+  // Misc is the biggest but says the least, so it is only in the full list
+  const top = categories.filter(c => c !== 'Misc').slice(0, 8);
+  document.getElementById('catTop').replaceChildren(...['', ...top].map(categoryPill));
+  document.getElementById('catList').replaceChildren(...['', ...[...categories].sort()].map(categoryPill));
+  fitCategories();
+}
+
+// Hides the ones that don't fit on the line. A picked category that isn't on it shows on the More button.
+function fitCategories() {
+  const row = document.getElementById('catTop'), more = document.getElementById('catMore');
+  const pills = [...row.children];
+  if (!row.parentElement.clientWidth) return; // another view is open
+  pills.forEach(p => p.hidden = false);
+  const label = shown => {
+    const away = currentCategory && !shown.some(p => p.classList.contains('active'));
+    more.textContent = (away ? (CAT_EMOJI[currentCategory] || CAT_EMOJI.default) + ' ' + currentCategory : 'More') + ' ▾';
+    more.classList.toggle('active', !!away);
+  };
+  label(pills);
+  while (pills.length > 1 && row.scrollWidth > row.clientWidth) { pills.pop().hidden = true; label(pills); }
+}
+window.addEventListener('resize', fitCategories);
+
+function openCategories() {
+  document.getElementById('catModal').classList.add('open');
+}
+
+function setCategory(cat) {
   currentCategory = cat || null;
-  currentCollection = null;
-  document.querySelectorAll('.coll-pill').forEach(b => b.classList.remove('active'));
+  closeOverlay('catModal');
+  showCategories();
   loadNextJoke();
 }
 
@@ -1461,23 +1460,6 @@ async function submitJoke() {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// COLLECTIONS
-// ═══════════════════════════════════════════════════════════
-function setCollection(btn, cats) {
-  const wasActive = btn.classList.contains('active');
-  document.querySelectorAll('.coll-pill').forEach(b => b.classList.remove('active'));
-  if (wasActive) {
-    currentCollection = null;
-  } else {
-    btn.classList.add('active');
-    currentCollection = cats;
-    currentCategory = null;
-    document.querySelectorAll('.cat-pill').forEach(b => b.classList.remove('active'));
-    document.getElementById('catAll')?.classList.add('active');
-  }
-  loadNextJoke();
-}
 
 // ═══════════════════════════════════════════════════════════
 // RELATED JOKES
@@ -1776,7 +1758,6 @@ if (sessionStorage.getItem('haha_just_logged_in')) {
   sessionStorage.removeItem('haha_just_logged_in');
   showClub();
 }
-initDragScroll(document.getElementById('catFilter'));
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});

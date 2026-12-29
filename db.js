@@ -3,6 +3,7 @@ const crypto   = require('crypto');
 const classics = require('./classics');
 const { madeUpName } = require('./leaderboard');
 const { fixJoke, hasStrayBreaks } = require('./linebreaks');
+const { categoryName } = require('./categories');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -146,6 +147,16 @@ async function initDb() {
     )
   `);
 
+  // Jokes moved when categories were combined from the admin page: where they were before, for undo
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS category_moves (
+      joke_id      INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      old_category TEXT NOT NULL,
+      new_category TEXT NOT NULL,
+      moved_at     TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
   for (const j of classics) {
@@ -171,7 +182,8 @@ function shortHash(story) {
 }
 
 // ── Insert (with dedup) ───────────────────────────────────────
-// Every new joke comes through here, so this is where stray line breaks are repaired.
+// Every new joke comes through here, so this is where stray line breaks are repaired
+// and where a category such as "Animal" becomes "Animals".
 // The hashes use the text as it arrived, to keep matching jokes stored before that.
 async function insertJoke(joke) {
   const ch = contentHash(joke.story, joke.punchline);
@@ -193,7 +205,7 @@ async function insertJoke(joke) {
     `, [
       joke.external_id || null,
       joke.source      || 'api',
-      joke.category    || 'Misc',
+      categoryName(joke.category),
       title, story, punchline,
       ch, sh,
       joke.is_hot  ? 1 : 0,
@@ -404,10 +416,18 @@ async function getStats(sessionId) {
 }
 
 // ── Categories ────────────────────────────────────────────────
-async function getCategories() {
-  const { rows } = await pool.query(
-    'SELECT DISTINCT category FROM jokes WHERE is_archived = 0 ORDER BY category'
-  );
+// The site only offers categories with at least this many jokes. Jokes in smaller ones still
+// come up under All and in search.
+const MIN_CATEGORY_JOKES = 50;
+
+// Biggest first. Counts only jokes this visitor can see, so none turns out to be empty.
+async function getCategories(showNsfw = false) {
+  const { rows } = await pool.query(`
+    SELECT category FROM jokes
+    WHERE is_archived = 0${showNsfw ? '' : ' AND is_nsfw = 0'}
+    GROUP BY category HAVING COUNT(*) >= $1
+    ORDER BY COUNT(*) DESC, category
+  `, [MIN_CATEGORY_JOKES]);
   return rows.map(r => r.category);
 }
 
@@ -515,6 +535,7 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
 // ── Admin: update a joke ──────────────────────────────────────
 async function updateJoke(id, fields) {
   const allowed = ['title', 'story', 'punchline', 'category', 'is_hot', 'is_nsfw', 'is_archived'];
+  if (fields.category !== undefined) fields = { ...fields, category: categoryName(fields.category) };
   const sets = [], vals = [];
   for (const [k, v] of Object.entries(fields)) {
     if (allowed.includes(k)) { sets.push(`${k} = $${sets.length + 1}`); vals.push(v); }
@@ -1027,6 +1048,54 @@ async function undoLineBreakFixes() {
   });
 }
 
+// ── Combining categories that mean the same ───────────────────
+// Which stored categories would get another name, as { to, from: [{ name, jokes }] }
+async function getCategoryStatus() {
+  const { rows } = await pool.query(`
+    SELECT category AS name, COUNT(*)::int AS jokes FROM jokes
+    WHERE category IS NOT NULL GROUP BY category ORDER BY category
+  `);
+  const groups = new Map();
+  for (const r of rows) {
+    const to = categoryName(r.name);
+    groups.set(to, [...(groups.get(to) || []), r]);
+  }
+  const { rows: [{ n }] } = await pool.query('SELECT COUNT(*)::int AS n FROM category_moves');
+  return {
+    moved: n,
+    groups: [...groups].map(([to, from]) => ({ to, from })).filter(g => g.from.some(f => f.name !== g.to))
+  };
+}
+
+async function combineCategories() {
+  const names = (await getCategoryStatus()).groups
+    .flatMap(g => g.from.filter(f => f.name !== g.to).map(f => [f.name, g.to]));
+  // A joke that moves a second time keeps its first category for undo
+  const { rowCount } = await pool.query(`
+    WITH names AS (
+      SELECT * FROM unnest($1::text[], $2::text[]) AS t(old_name, new_name)
+    ), moved AS (
+      UPDATE jokes j SET category = n.new_name FROM names n WHERE j.category = n.old_name
+      RETURNING j.id, n.old_name, n.new_name
+    )
+    INSERT INTO category_moves (joke_id, old_category, new_category) SELECT * FROM moved
+    ON CONFLICT (joke_id) DO UPDATE SET new_category = EXCLUDED.new_category, moved_at = NOW()
+  `, [names.map(n => n[0]), names.map(n => n[1])]);
+  return { moved: rowCount };
+}
+
+// Puts jokes back where they were, except ones given another category since
+async function undoCombineCategories() {
+  return inTransaction(async client => {
+    const { rowCount } = await client.query(`
+      UPDATE jokes j SET category = m.old_category FROM category_moves m
+      WHERE j.id = m.joke_id AND j.category = m.new_category
+    `);
+    await client.query('DELETE FROM category_moves');
+    return { restored: rowCount };
+  });
+}
+
 // ── Duplicate detection ───────────────────────────────────────
 async function scanForDuplicates() {
   const { rowCount } = await pool.query(`
@@ -1099,6 +1168,7 @@ module.exports = {
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
+  getCategoryStatus, combineCategories, undoCombineCategories,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool
 };
