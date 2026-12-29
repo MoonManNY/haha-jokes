@@ -671,7 +671,7 @@ async function loadHandEdits() {
   document.getElementById('heList').innerHTML = d.error ? '<div class="empty">Could not load these</div>' : d.map(e => `
     <div class="sub-row">
       <span class="sub-email" style="white-space:pre-line;overflow:visible">${e.hidden ? 'Hidden' : 'Translated'}: ${esc(e.old_title)}\n${esc(e.hidden ? e.old_story + '\n' + e.old_punchline : e.new_story + '\n' + e.new_punchline)}</span>
-      <button class="btn btn-sm btn-archive" onclick="undoHandEdit(${e.id})">↩ Put back</button>
+      <button class="btn btn-sm btn-archive" style="white-space:nowrap;margin-left:12px" onclick="undoHandEdit(${e.id})">↩ Put back</button>
     </div>`).join('') || '<div class="empty">None</div>';
 }
 async function undoHandEdit(id) {
