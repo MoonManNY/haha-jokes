@@ -250,6 +250,14 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
   <div id="subList"><div class="spinner"></div></div>
 
+  <!-- Leaderboard -->
+  <div class="section-h" style="margin-top:32px">
+    <h2>Leaderboard</h2>
+    <span class="count-badge" id="boardCount">…</span>
+  </div>
+  <p class="sub" id="boardState"></p>
+  <div id="boardTop"><div class="spinner"></div></div>
+
   <!-- Nicknames -->
   <div class="section-h" style="margin-top:32px">
     <h2>Leaderboard Nicknames</h2>
@@ -567,6 +575,21 @@ async function toggleAutoDigest() {
   catch(e) { showAutoDigest(autoOn); document.getElementById('autoMsg').textContent = 'Could not change it. Please try again.'; }
 }
 
+// ── Leaderboard ───────────────────────────────────────────────
+async function loadLeaderboard() {
+  const d = await api('GET', '/api/admin/leaderboard');
+  if (d.error) { document.getElementById('boardCount').textContent = '!'; return; }
+  document.getElementById('boardCount').textContent = d.open ? `${d.people} people` : `${d.people} of ${d.goal} people`;
+  document.getElementById('boardState').textContent = d.open
+    ? 'Visitors can see it.'
+    : `Hidden from visitors. It appears by itself once ${d.goal} people have rated a joke.`;
+  document.getElementById('boardTop').innerHTML = d.top.map(p => `
+    <div class="sub-row">
+      <span class="sub-email">${p.rank}. ${esc(p.name)}</span>
+      <span class="sub-date">${p.count} rated</span>
+    </div>`).join('') || '<div class="empty">Nobody has rated a joke yet</div>';
+}
+
 // ── Nicknames ─────────────────────────────────────────────────
 let nicknames = [];
 async function loadNicknames() {
@@ -580,7 +603,7 @@ async function loadNicknames() {
 }
 async function removeNickname(i) {
   await api('POST', '/api/admin/nicknames/remove', { nickname: nicknames[i].nickname });
-  loadNicknames();
+  loadNicknames(); loadLeaderboard();
 }
 
 // ── Categories ────────────────────────────────────────────────
@@ -763,6 +786,7 @@ loadJokes();
 loadReports();
 loadSubscribers();
 api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() => {});
+loadLeaderboard();
 loadNicknames();
 loadDuplicates();
 loadLineBreaks();

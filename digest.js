@@ -2,7 +2,7 @@
 // the leaderboard since their last one. Sent from the admin page, or on Mondays when switched on.
 const {
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
-  getStandings, getWelcomeJoke, getAutoDigestSlot
+  getStandings, isLeaderboardOpen, getWelcomeJoke, getAutoDigestSlot
 } = require('./db');
 const { sendDigestEmail, isEmailConfigured } = require('./mailer');
 
@@ -19,6 +19,7 @@ async function sendDigest(base, slot = new Date(), skipIfSince = slot) {
     if (!subs.length) return { sent: 0, message: 'No confirmed subscribers yet' };
     const jokes     = await getDigestJokes(slot);
     const standings = await getStandings(subs.map(s => s.session_id).filter(Boolean));
+    const open      = await isLeaderboardOpen(); // no congratulations while visitors can't see it
     const results   = [];
     let quotaError  = null;
     for (const sub of subs) {
@@ -28,7 +29,7 @@ async function sendDigest(base, slot = new Date(), skipIfSince = slot) {
         const now = standings.get(sub.session_id);
         let climb = null;
         // Only their own rating counts as moving up, not other people leaving the list
-        if (now && sub.last_rank && now.rank < sub.last_rank && now.count > sub.last_count) {
+        if (open && now && sub.last_rank && now.rank < sub.last_rank && now.count > sub.last_count) {
           climb = {
             rank: now.rank, places: sub.last_rank - now.rank, count: now.count, added: now.count - sub.last_count,
             joke: await getWelcomeJoke(sub.session_id, jokes.map(j => j.id))

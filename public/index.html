@@ -269,10 +269,9 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 .lb-name b{color:#fff;overflow-wrap:anywhere}
 .lb-edit{background:transparent;border:1px solid rgba(255,255,255,.2);color:#d0d0e0;padding:6px 14px;
   border-radius:50px;font-size:12px;font-weight:700;cursor:pointer}
-.lb-form{display:flex;gap:8px}
-.lb-form .sub-input{min-width:0}
-.lb-msg{color:#ff8fa8;font-size:13px}
-.lb-msg:empty{display:none}
+#vLaughs .lb-name:empty{display:none}
+.lb-link{border:0;cursor:pointer;background:linear-gradient(135deg,var(--a3),var(--accent));color:#fff;
+  padding:6px 14px;border-radius:50px;font-size:12px;font-weight:800}
 .lb-period{display:flex;gap:7px}
 .lb-list{list-style:none;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
 .lb-row{display:flex;align-items:center;gap:12px;padding:12px var(--pad);border-top:1px solid var(--border)}
@@ -603,6 +602,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <div class="prog-meta">
       <span id="progLabel" style="font-size:clamp(10px,2.5vw,12px)">Loading…</span>
       <span class="prog-badge" id="progBadge">🔥 Hot Queue</span>
+      <button class="lb-link" id="lbLink" onclick="openLeaderboard()" hidden>🏆 Leaderboard</button>
     </div>
   </div>
 
@@ -644,6 +644,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <!-- ② MY LAUGHS -->
     <div class="view" id="vLaughs">
       <div class="laughs-header">My Laughs <span id="laughsCount"></span></div>
+      <div class="lb-name" id="laughsName"></div>
       <div class="laughs-filter">
         <button class="filter-btn on" data-f="all"    onclick="setFilter(this,'all')">All</button>
         <button class="filter-btn"   data-f="really"  onclick="setFilter(this,'really')">🤣 Really Funny</button>
@@ -658,7 +659,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div class="top-toggle">
         <button class="ttgl active" id="tgAll"      onclick="switchTopTab('all')">🏆 Top jokes</button>
         <button class="ttgl"        id="tgTrending" onclick="switchTopTab('trending')">🔥 Trending</button>
-        <button class="ttgl"        id="tgPeople"   onclick="switchTopTab('people')">👥 Top raters</button>
+        <button class="ttgl"        id="tgPeople"   onclick="switchTopTab('people')" hidden>👥 Leaderboard</button>
       </div>
       <div id="topList"></div>
     </div>
@@ -750,9 +751,22 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   <div class="modal-box" id="accountBox" style="display:none">
     <div class="modal-title">👋 You're logged in</div>
     <div class="modal-sub">Your jokes and streak are saved to <strong id="accountEmail"></strong>.</div>
+    <div class="lb-name" id="accountName"></div>
     <button class="modal-btn" onclick="closeOverlay('loginModal')">Keep laughing</button>
     <button class="modal-cancel" onclick="logOut()">Log out</button>
   </div>
+</div>
+
+<!-- Nickname -->
+<div class="modal-overlay" id="nickModal" onclick="if(event.target===this)closeOverlay('nickModal')">
+  <form class="modal-box" role="dialog" aria-labelledby="nickTitle" onsubmit="event.preventDefault();saveNickname()">
+    <div class="modal-title" id="nickTitle"></div>
+    <div class="modal-sub" style="color:#b8b8cc">Pick a nickname. It's the only thing other people see, never your email. You can change it any time in My Laughs.</div>
+    <input class="modal-input" id="nickInput" maxlength="20" autocomplete="off" aria-label="Your nickname" placeholder="Your nickname"/>
+    <button class="modal-btn" id="nickSave">Save</button>
+    <div class="modal-msg" id="nickMsg" role="status"></div>
+    <button type="button" class="modal-cancel" onclick="closeOverlay('nickModal')">Not now</button>
+  </form>
 </div>
 
 <!-- All categories -->
@@ -994,7 +1008,7 @@ async function rate(r) {
   popEmoji(rand(pops[r]));
   showToast(rand(toasts[r]));
 
-  POST(`/api/jokes/${joke.id}/rate`, { rating: r }).catch(()=>{});
+  POST(`/api/jokes/${joke.id}/rate`, { rating: r }).then(askNickname).catch(()=>{});
   checkStreak();
   dismissCard('left', () => { loadNextJoke(); refreshStats(); refreshLaughs(); });
 }
@@ -1128,6 +1142,10 @@ async function refreshStats() {
     const loved = (stats.really||0);
     document.getElementById('progBadge').textContent =
       loved === 0 ? '🔥 Hot Queue' : loved < 5 ? `❤️ ${loved} loved` : `🏆 ${loved} loved`;
+    // Visitors get the leaderboard once enough people have rated jokes
+    document.getElementById('progBadge').hidden = !!stats.leaderboard;
+    document.getElementById('lbLink').hidden = document.getElementById('tgPeople').hidden = !stats.leaderboard;
+    if (stats.player) showPlayer(stats.player, seen);
   } catch(e) {}
 }
 
@@ -1192,7 +1210,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') closeOverlay('catModal');
     return;
   }
-  if (activeView !== 'Play' || !currentJoke) return;
+  if (activeView !== 'Play' || !currentJoke || document.querySelector('.modal-overlay.open')) return;
   if      (e.key==='1'||e.key==='n'||e.key==='N'||e.key==='ArrowLeft')  { e.preventDefault(); rate('not'); }
   else if (e.key==='2'||e.key==='f'||e.key==='F')                       { e.preventDefault(); rate('funny'); }
   else if (e.key==='3'||e.key==='r'||e.key==='R')                       { e.preventDefault(); rate('really'); }
@@ -1316,6 +1334,7 @@ async function searchRate(jokeId, rating) {
   badge.style.cssText = `background:${colors[rating]}`;
   badge.textContent = labels[rating];
   refreshStats();
+  askNickname().catch(() => {});
   refreshLaughs();
 }
 
@@ -1504,7 +1523,8 @@ function setPeriod(period) { lbPeriod = period; refreshTop(); }
 async function loadLeaderboard() {
   const period = lbPeriod;
   const b = await GET('/api/leaderboard?period=' + period);
-  if (topTab !== 'people' || period !== lbPeriod || b.error) return;
+  if (topTab !== 'people' || period !== lbPeriod) return;
+  if (b.error) return switchTopTab('all'); // not open yet
   const jokes = n => `${n} joke${n === 1 ? '' : 's'}`;
   const me = b.me;
   let place;
@@ -1522,13 +1542,7 @@ async function loadLeaderboard() {
   document.getElementById('topList').innerHTML = `
     <div class="lb-me">
       ${place}
-      <div class="lb-name" id="lbName"><span>You show up as <b>${esc(me.name)}</b></span>
-        <button class="lb-edit" onclick="editNickname()">${me.hasNickname ? 'Change' : 'Pick a nickname'}</button></div>
-      <form class="lb-form" id="lbForm" style="display:none" onsubmit="event.preventDefault();saveNickname()">
-        <input class="sub-input" id="lbInput" maxlength="20" autocomplete="off" aria-label="Your nickname" placeholder="Your nickname" value="${me.hasNickname ? esc(me.name) : ''}"/>
-        <button class="sub-btn">Save</button>
-      </form>
-      <div class="lb-msg" id="lbMsg" role="status"></div>
+      <div class="lb-name">${nameHtml(me)}</div>
     </div>
     <div class="lb-period">
       <button class="filter-btn ${period === 'all' ? 'on' : ''}" onclick="setPeriod('all')">All time</button>
@@ -1542,20 +1556,60 @@ async function loadLeaderboard() {
       </li>`).join('')}</ol>` : ''}`;
 }
 
-function editNickname() {
-  document.getElementById('lbName').style.display = 'none';
-  document.getElementById('lbForm').style.display = '';
-  document.getElementById('lbInput').focus();
+function openLeaderboard() {
+  topTab = 'people';
+  showView('Top');
+  switchTopTab('people');
+}
+
+// ── Nickname ──────────────────────────────────────────────
+let player = null;
+
+const nameHtml = p => `<span>You show up as <b>${esc(p.name)}</b></span>
+  <button type="button" class="lb-edit" onclick="editNickname()">${p.hasNickname ? 'Change' : 'Pick a nickname'}</button>`;
+
+function showPlayer(p, rated) {
+  player = p;
+  document.getElementById('laughsName').innerHTML = rated || p.hasNickname ? nameHtml(p) : '';
+  document.getElementById('accountName').innerHTML = nameHtml(p);
+}
+
+function editNickname(title = 'Your nickname') {
+  closeOverlay('loginModal');
+  document.getElementById('nickTitle').textContent = title;
+  document.getElementById('nickInput').value = player?.hasNickname ? player.name : '';
+  document.getElementById('nickMsg').textContent = '';
+  document.getElementById('nickModal').classList.add('open');
+  document.getElementById('nickInput').focus();
+}
+
+// Asks once per browser, after the fifth rating
+async function askNickname() {
+  if (localStorage.getItem('haha_nick_asked')) return;
+  const stats = await GET('/api/stats');
+  const rated = (stats.rated || 0) - (stats.skipped || 0);
+  if (rated < 5 || !stats.player || stats.player.hasNickname) return;
+  await new Promise(r => setTimeout(r, 900)); // let the emoji finish
+  if (localStorage.getItem('haha_nick_asked') || document.querySelector('.modal-overlay.open')) return;
+  localStorage.setItem('haha_nick_asked', '1');
+  player = stats.player;
+  editNickname(`${rated} jokes rated! What should we call you?`);
 }
 
 async function saveNickname() {
-  const msg = document.getElementById('lbMsg');
+  const msg = document.getElementById('nickMsg');
+  const btn = document.getElementById('nickSave');
+  btn.disabled = true;
   try {
-    const r = await POST('/api/nickname', { nickname: document.getElementById('lbInput').value });
-    if (!r.ok) { msg.textContent = r.error || 'Something went wrong.'; return; }
-    showToast(`Hello, ${r.name}! 👋`);
-    loadLeaderboard().catch(() => {});
-  } catch(e) { msg.textContent = 'Connection error. Please try again.'; }
+    const r = await POST('/api/nickname', { nickname: document.getElementById('nickInput').value });
+    if (r.ok) {
+      closeOverlay('nickModal');
+      showToast(`Hello, ${r.name}! 👋`);
+      refreshStats();
+      if (activeView === 'Top' && topTab === 'people') refreshTop();
+    } else { msg.className = 'modal-msg err'; msg.textContent = r.error || 'Something went wrong.'; }
+  } catch(e) { msg.className = 'modal-msg err'; msg.textContent = 'Connection error. Please try again.'; }
+  btn.disabled = false;
 }
 
 async function refreshTop() {
@@ -1652,7 +1706,7 @@ async function sendLogin() {
 }
 
 function logOut() {
-  ['haha_streak', 'haha_streak_date', 'haha_login_asked', SID_KEY].forEach(k => localStorage.removeItem(k));
+  ['haha_streak', 'haha_streak_date', 'haha_login_asked', 'haha_nick_asked', SID_KEY].forEach(k => localStorage.removeItem(k));
   location.reload();
 }
 
@@ -1749,7 +1803,7 @@ if (sharedId) {
   loadNextJoke();
 }
 // The link in the weekly email
-if (location.pathname === '/leaderboard') { showView('Top'); switchTopTab('people'); }
+if (location.pathname === '/leaderboard') openLeaderboard();
 refreshStats();
 loadCategories();
 initStreak();
