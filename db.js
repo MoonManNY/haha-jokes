@@ -1392,9 +1392,24 @@ async function getStreak(sessionId, timeZone) {
 }
 
 // For search engines, so without 18+ jokes
-async function getAllJokeIds() {
-  const { rows } = await pool.query(`SELECT id FROM jokes WHERE ${LIVE} AND ${inSection(false)} ORDER BY id`);
-  return rows.map(r => r.id);
+// ── Jokes good enough for Google ──────────────────────────────
+// Live jokes that Claude has read and that need no more work: no repair or decision is waiting. Best first.
+// scan has what the joke topics in topics.js look at.
+async function getCheckedJokes() {
+  const { rows } = await pool.query(`
+    SELECT j.id, j.category, j.story, j.punchline, s.data AS scan
+    FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
+    WHERE ${LIVE} AND ${inSection(false)} AND ${FINISHED}
+    ORDER BY j.quality DESC, j.id
+  `);
+  return rows.map(({ scan: { categories, format, tone, age, words, sensitive, needs, ratings }, ...joke }) =>
+    ({ ...joke, scan: { categories, format, tone, age, words, sensitive, needs, edge: ratings.edge } }));
+}
+const FINISHED = "s.repair IS DISTINCT FROM 'waiting' AND s.visible IS DISTINCT FROM 'ask'";
+
+async function isChecked(jokeId) {
+  const { rowCount } = await pool.query(`SELECT 1 FROM joke_scans s WHERE s.joke_id = $1 AND ${FINISHED}`, [jokeId]);
+  return rowCount > 0;
 }
 
 async function purgeHatefulJokes() {
@@ -2084,7 +2099,7 @@ module.exports = {
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
   bookJokeEmail, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
-  getAllJokeIds, purgeHatefulJokes,
+  getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
