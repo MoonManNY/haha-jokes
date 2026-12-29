@@ -9,7 +9,7 @@ const {
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
+  getAdminStats, getAdminJokes, updateJoke, archiveJoke, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
@@ -109,14 +109,16 @@ app.use((req, _res, next) => {
 
 // ── API ────────────────────────────────────────────────────────
 
+// nsfw=1 asks for the 18+ section: only 18+ jokes. Without it there are none.
+const isAdult = req => req.query.nsfw === '1';
+
 // Next joke to show
 app.get('/api/jokes/next', async (req, res) => {
   try {
-    const showNsfw   = req.query.nsfw === '1';
     const categories = req.query.categories
       ? req.query.categories.split(',').map(c => c.trim()).filter(Boolean)
       : null;
-    const joke = await getNextJoke(req.sid, req.query.category || null, showNsfw, categories);
+    const joke = await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories);
     if (!joke) return res.json({ done: true });
     res.json(publicJoke(joke));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -141,14 +143,14 @@ app.get('/api/jokes/rated', async (req, res) => {
 
 // Top rated by community
 app.get('/api/jokes/top', async (req, res) => {
-  try { res.json((await getTopJokes(Number(req.query.limit) || 50)).map(publicJoke)); }
+  try { res.json((await getTopJokes(Number(req.query.limit) || 50, isAdult(req))).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Stats for this session
 app.get('/api/stats', async (req, res) => {
   try {
-    const [stats, player, leaderboard] = await Promise.all([getStats(req.sid), getPlayer(req.sid), isLeaderboardOpen()]);
+    const [stats, player, leaderboard] = await Promise.all([getStats(req.sid, isAdult(req)), getPlayer(req.sid), isLeaderboardOpen()]);
     res.json({ ...stats, player, leaderboard });
   }
   catch (e) { res.status(500).json({ error: e.message }); }
@@ -174,7 +176,7 @@ app.post('/api/nickname', nicknameLimiter, async (req, res) => {
 
 // Category list
 app.get('/api/categories', async (req, res) => {
-  try { res.json(await getCategories(req.query.nsfw === '1')); }
+  try { res.json(await getCategories(isAdult(req))); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -189,7 +191,7 @@ app.get('/api/jokes/search', async (req, res) => {
   try {
     const q = (req.query.q || '').trim();
     if (q.length < 2) return res.json([]);
-    res.json((await searchJokes(q, req.sid)).map(publicJoke));
+    res.json((await searchJokes(q, req.sid, isAdult(req))).map(publicJoke));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -271,6 +273,12 @@ app.post('/api/admin/jokes/:id/archive', async (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Admin: 18+ or fine for everyone. Also releases a joke that was held back.
+app.post('/api/admin/jokes/:id(\\d+)/adult', async (req, res) => {
+  try { await setAdult(Number(req.params.id), !!req.body.adult, 'admin'); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // Admin: permanently delete
 app.delete('/api/admin/jokes/:id', async (req, res) => {
   try { await deleteJoke(Number(req.params.id)); res.json({ ok: true }); }
@@ -285,7 +293,7 @@ app.post('/api/admin/scrape', async (_req, res) => {
 
 // Trending jokes (last 48h)
 app.get('/api/jokes/trending', async (req, res) => {
-  try { res.json((await getTrendingJokes(48, 20)).map(publicJoke)); }
+  try { res.json((await getTrendingJokes(48, 20, isAdult(req))).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -294,7 +302,7 @@ app.get('/api/jokes/:id(\\d+)/related', async (req, res) => {
   try {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.json([]);
-    res.json(await getRelatedJokes(joke.id, joke.category, req.sid, 3));
+    res.json(await getRelatedJokes(joke.id, joke.category, req.sid, 3, !!joke.is_nsfw));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -529,6 +537,11 @@ app.get('/share/:id(\\d+)', async (req, res) => {
   try {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.redirect('/');
+    // No joke text here: link previews show it to anyone. The site asks for their age first.
+    if (joke.is_nsfw) {
+      return res.send(emailLinkPage('An 18+ joke', `<h1>🔞 This joke is for adults</h1><p>Are you 18 or older?</p><br/>
+<a href="/?joke=${joke.id}">Open it on HaHa.com</a><br/><br/><a href="/">Show me the other jokes</a>`));
+    }
     const title   = escHtml(joke.title || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
     const desc    = escHtml((preview + ' …' + joke.punchline).substring(0, 300));
@@ -616,8 +629,8 @@ app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
       return lines;
     }
 
-    const storyLines = wrap(joke.story.split('\n\n')[0], 55);
-    const punchLines = wrap(joke.punchline, 55);
+    const storyLines = wrap(joke.is_nsfw ? 'This joke is for adults.' : joke.story.split('\n\n')[0], 55);
+    const punchLines = wrap(joke.is_nsfw ? 'Open it on HaHa.com if you are 18 or older.' : joke.punchline, 55);
     const storyY = 220;
     const storySvg = storyLines.map((l,i) => `<text x="100" y="${storyY + i*34}" font-size="26" fill="#b8b8cc" font-family="Lato">${esc(l)}</text>`).join('');
     const punchStartY = storyY + storyLines.length * 34 + 24;

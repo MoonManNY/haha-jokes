@@ -397,12 +397,15 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   background:var(--accent);border-radius:50%;display:none}
 .tab-dot.on{display:block}
 
-/* ── NSFW toggle ─────────────────────────────────────────────── */
-.nsfw-btn{background:var(--surface);border:1px solid var(--border);
-  color:var(--muted);padding:4px 10px;border-radius:50px;cursor:pointer;
-  font-size:clamp(10px,2.5vw,12px);font-weight:700;transition:all .2s;
-  white-space:nowrap}
-.nsfw-btn.on{background:rgba(255,60,110,.15);border-color:var(--accent);color:var(--accent)}
+/* ── NSFW (18+) section ──────────────────────────────────── */
+.adult-pill{border-color:rgba(255,60,110,.45);color:#ff8fa8}
+.adult-bar{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin:0 var(--pad) 6px;padding:7px 8px 7px 14px;border-radius:50px;font-size:clamp(12px,3vw,14px);font-weight:800;
+  color:#ffb3c4;background:rgba(255,60,110,.14);border:1px solid rgba(255,60,110,.45)}
+.adult-bar[hidden]{display:none}
+.adult-leave{background:rgba(255,255,255,.1);border:none;color:#fff;padding:6px 14px;border-radius:50px;
+  font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.laughs-hidden{color:#b8b8cc;font-size:clamp(12px,3vw,14px);padding:4px 0 10px}
 
 /* ── Toast / pop ─────────────────────────────────────────── */
 .toast{position:fixed;bottom:32px;left:50%;
@@ -591,7 +594,6 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div class="hpill" id="hpSeen">Seen <strong id="seenCount">0</strong></div>
       <div class="hpill" id="hpLoved">❤ <strong id="lovedCount">0</strong></div>
       <div class="hpill" id="streakPill" style="display:none">🔥 <strong id="streakCount">0</strong></div>
-      <button class="nsfw-btn" id="nsfwBtn" onclick="toggleNsfw()">🔞 Off</button>
       <button class="login-btn" id="loginBtn" onclick="openLogin()">Log in</button>
     </div>
   </header>
@@ -606,6 +608,12 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     </div>
   </div>
 
+  <!-- Shown while the NSFW section is open -->
+  <div class="adult-bar" id="adultBar" hidden>
+    <span>🔞 NSFW jokes</span>
+    <button class="adult-leave" onclick="leaveAdult()">Back to all jokes</button>
+  </div>
+
   <!-- Views -->
   <div class="views">
 
@@ -614,6 +622,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div class="cat-row">
         <div class="cat-top" id="catTop"></div>
         <button class="cat-pill" id="catMore" onclick="openCategories()" aria-haspopup="dialog">More ▾</button>
+        <button class="cat-pill adult-pill" id="adultPill" onclick="openAdult()">🔞 NSFW</button>
       </div>
       <div class="stage" id="stage">
         <div class="sh l" id="shL">👈</div>
@@ -778,6 +787,16 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   </div>
 </div>
 
+<!-- Age check for the NSFW section -->
+<div class="modal-overlay" id="ageModal" onclick="if(event.target===this)declineAge()">
+  <div class="modal-box" role="dialog" aria-labelledby="ageTitle" tabindex="-1">
+    <div class="modal-title" id="ageTitle">🔞 Are you 18 or older?</div>
+    <div class="modal-sub" style="color:#b8b8cc">These jokes are for adults: sex, strong language and other things you wouldn't read out at work.</div>
+    <button class="modal-btn" onclick="confirmAge()">Yes, I'm 18 or older</button>
+    <button class="modal-cancel" onclick="declineAge()">No, take me back</button>
+  </div>
+</div>
+
 <!-- Report modal -->
 <div class="modal-overlay" id="reportModal" onclick="if(event.target===this)closeOverlay('reportModal')">
   <div class="modal-box">
@@ -823,41 +842,70 @@ let currentCategory = null;
 let topTab = 'all';
 let reportingJokeId = null;
 let jotdShownToday = localStorage.getItem('haha_jotd') === new Date().toDateString();
-let nsfwMode = localStorage.getItem('haha_nsfw') === '1';
 
-function toggleNsfw() {
-  nsfwMode = !nsfwMode;
-  localStorage.setItem('haha_nsfw', nsfwMode ? '1' : '0');
-  const btn = document.getElementById('nsfwBtn');
-  btn.textContent = nsfwMode ? '🔞 On' : '🔞 Off';
-  btn.classList.toggle('on', nsfwMode);
-  loadCategories();
-  if (activeView === 'Play') loadNextJoke();
+// ── NSFW (18+) section ────────────────────────────────────
+// Every visit starts with the regular jokes. The answer to the age question is remembered.
+let adultMode = false;
+let sharedAdultJoke = null; // opened from a link, waiting for the age question
+const inSection = url => adultMode ? url + (url.includes('?') ? '&' : '?') + 'nsfw=1' : url;
+
+function openAdult() {
+  if (localStorage.getItem('haha_is_18') === '1') return showSection(true);
+  document.getElementById('ageModal').classList.add('open');
+  document.querySelector('#ageModal .modal-box').focus();
 }
 
-// Apply saved state on boot
-document.addEventListener('DOMContentLoaded', () => {
-  const btn = document.getElementById('nsfwBtn');
-  if (btn) { btn.textContent = nsfwMode ? '🔞 On' : '🔞 Off'; btn.classList.toggle('on', nsfwMode); }
-});
+function confirmAge() {
+  localStorage.setItem('haha_is_18', '1');
+  closeOverlay('ageModal');
+  showSection(true);
+}
+
+function declineAge() {
+  closeOverlay('ageModal');
+  sharedAdultJoke = null;
+  if (!currentJoke) loadNextJoke();
+}
+
+function leaveAdult() { showSection(false); }
+
+function showSection(adult) {
+  adultMode = adult;
+  currentCategory = null;
+  document.getElementById('adultBar').hidden  = !adult;
+  document.getElementById('adultPill').hidden = adult;
+  document.getElementById('relatedWrap').style.display = 'none';
+  document.getElementById('searchInput').value = '';
+  onSearchInput();
+  loadCategories();
+  renderLaughs();
+  if (activeView === 'Top') refreshTop();
+  const joke = sharedAdultJoke;
+  sharedAdultJoke = null;
+  if (adult && joke) { showPlayMsg(''); renderCard(joke); }
+  else loadNextJoke();
+}
 
 // ═══════════════════════════════════════════════════════════
 // PLAY VIEW
 // ═══════════════════════════════════════════════════════════
+let loadTurn = 0; // only the newest request may show a joke, so none lands in the wrong section
 async function loadNextJoke() {
+  const turn = ++loadTurn;
   showPlayMsg('<div class="spinner"></div><p>Finding your next joke…</p>');
   try {
     // Show Joke of the Day first, once per day
-    if (!jotdShownToday) {
+    if (!jotdShownToday && !adultMode) {
       jotdShownToday = true;
       localStorage.setItem('haha_jotd', new Date().toDateString());
       const daily = await GET('/api/jokes/daily').catch(() => null);
+      if (turn !== loadTurn) return;
       if (daily && !daily.error) { renderCard(daily, true); return; }
     }
     const params = new URLSearchParams();
-    if (nsfwMode) params.set('nsfw', '1');
     if (currentCategory) params.set('category', currentCategory);
-    const joke = await GET('/api/jokes/next?' + params);
+    const joke = await GET(inSection('/api/jokes/next?' + params));
+    if (turn !== loadTurn) return;
     if (joke.done) {
       showPlayMsg(`<div style="font-size:3rem">🏆</div>
         <p style="font-size:1.1rem;font-weight:800;color:#fff">You've seen everything!</p>
@@ -867,6 +915,7 @@ async function loadNextJoke() {
     }
     renderCard(joke);
   } catch(e) {
+    if (turn !== loadTurn) return;
     showPlayMsg('<p>Connection error — is the server running?</p><button class="done-btn" onclick="loadNextJoke()">Retry</button>');
   }
 }
@@ -1037,9 +1086,13 @@ async function refreshLaughs() {
 }
 
 function renderLaughs() {
-  const data = laughsFilter === 'all'
+  const rated = laughsFilter === 'all'
     ? laughsData
     : laughsData.filter(j => j.rating === laughsFilter);
+  const data   = adultMode ? rated : rated.filter(j => !j.is_nsfw);
+  const hidden = rated.length - data.length;
+  const note   = hidden ? `<div class="laughs-hidden">🔞 ${hidden} NSFW joke${hidden === 1 ? ' is' : 's are'} hidden here.
+    <button class="modal-link" onclick="openAdult()">Show</button></div>` : '';
 
   const list = document.getElementById('laughsList');
   const dot  = document.getElementById('laughsDot');
@@ -1048,14 +1101,14 @@ function renderLaughs() {
   dot.classList.toggle('on', laughsData.length > 0);
 
   if (data.length === 0) {
-    list.innerHTML = `<div class="laughs-empty">
+    list.innerHTML = note + `<div class="laughs-empty">
       <div class="big">😶</div>
       <p>${laughsFilter === 'all' ? 'Rate some jokes and they\'ll appear here!' : 'No jokes with that rating yet.'}</p>
     </div>`;
     return;
   }
 
-  list.innerHTML = data.map(j => {
+  list.innerHTML = note + data.map(j => {
     const badge = j.rating === 'really'
       ? '<span class="rating-badge rb-really">🤣 Really Funny</span>'
       : '<span class="rating-badge rb-funny">😄 Funny</span>';
@@ -1128,7 +1181,7 @@ function renderTop(jokes) {
 // ═══════════════════════════════════════════════════════════
 async function refreshStats() {
   try {
-    const [stats, cnt] = await Promise.all([GET('/api/stats'), GET('/api/count')]);
+    const [stats, cnt] = await Promise.all([GET(inSection('/api/stats')), GET('/api/count')]);
     setBump('seenCount', (stats.rated||0)-(stats.skipped||0));
     setBump('lovedCount', (stats.funny||0) + (stats.really||0));
     setBump('dbCount', cnt.total || 0);
@@ -1246,7 +1299,9 @@ function clearSearch() {
 
 async function doSearch(q) {
   try {
-    const jokes = await GET(`/api/jokes/search?q=${encodeURIComponent(q)}`);
+    const adult = adultMode;
+    const jokes = await GET(inSection(`/api/jokes/search?q=${encodeURIComponent(q)}`));
+    if (adult !== adultMode) return;
     searchCache = {};
     jokes.forEach(j => { searchCache[j.id] = j; });
     renderSearchResults(jokes, q);
@@ -1349,8 +1404,10 @@ const CAT_EMOJI = {Animals:'🐾','At Work':'👔',Bar:'🍺',Blonde:'👱',Chil
 let categories = []; // biggest first; only ones with enough jokes
 
 async function loadCategories() {
+  const adult = adultMode;
   try {
-    const cats = await GET('/api/categories' + (nsfwMode ? '?nsfw=1' : ''));
+    const cats = await GET(inSection('/api/categories'));
+    if (adult !== adultMode) return;
     if (Array.isArray(cats)) categories = cats;
   } catch(e) {}
   showCategories();
@@ -1489,7 +1546,7 @@ async function loadRelated(joke) {
   wrap.style.display = 'none';
   try {
     const related = await GET(`/api/jokes/${joke.id}/related`);
-    if (!related || related.length === 0) return;
+    if (!related || related.length === 0 || currentJoke !== joke) return;
     list.innerHTML = related.map(j =>
       `<button class="rel-chip" onclick="loadSpecificJoke(${j.id})">${esc(j.title || j.category)}</button>`
     ).join('');
@@ -1613,21 +1670,22 @@ async function saveNickname() {
 }
 
 async function refreshTop() {
-  const tab  = topTab;
-  const show = jokes => { if (tab === topTab) renderTop(jokes); }; // ignore answers for a tab that was left
+  const tab  = topTab, adult = adultMode;
+  // ignore answers for a tab or section that was left
+  const show = jokes => { if (tab === topTab && adult === adultMode) renderTop(jokes); };
   try {
     if (tab === 'people') {
       await loadLeaderboard();
     } else if (tab === 'trending') {
-      const jokes = await GET('/api/jokes/trending');
+      const jokes = await GET(inSection('/api/jokes/trending'));
       if (jokes.length === 0) {
-        show(await GET('/api/jokes/top?limit=50'));
+        show(await GET(inSection('/api/jokes/top?limit=50')));
         if (tab === topTab) showToast('Not enough recent data — showing all-time top');
       } else {
         show(jokes);
       }
     } else {
-      show(await GET('/api/jokes/top?limit=50'));
+      show(await GET(inSection('/api/jokes/top?limit=50')));
     }
   } catch(e) {}
 }
@@ -1797,7 +1855,11 @@ window.addEventListener('storage', e => { if (e.key === SID_KEY && e.newValue !=
 const sharedId = new URLSearchParams(location.search).get('joke');
 if (sharedId) {
   GET(`/api/jokes/${sharedId}`)
-    .then(j => { if (j && !j.error) renderCard(j); else loadNextJoke(); })
+    .then(j => {
+      if (!j || j.error) loadNextJoke();
+      else if (j.is_nsfw) { sharedAdultJoke = j; showPlayMsg('<p>🔞 This joke is for adults.</p>'); openAdult(); }
+      else renderCard(j);
+    })
     .catch(loadNextJoke);
 } else {
   loadNextJoke();
