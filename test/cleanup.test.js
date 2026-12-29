@@ -19,6 +19,14 @@ test('moves a closing quote from the punchline to the story', () => {
   assert.deepStrictEqual([j.story, j.punchline], ['The farmer said, "That is my business!"', '"Sorry," said the guy.']);
 });
 
+test('closes speech that was cut in half between the story and the punchline', () => {
+  const j = clean('He looked confused and said, "Make up your mind.', 'Last night, you told me to go fly a kite.');
+  assert.deepStrictEqual([j.story, j.punchline], ['He looked confused and said, "Make up your mind."', '"Last night, you told me to go fly a kite."']);
+  const told = 'He shook his head and said, "No.', name = '"Perhaps you could tell that to Mrs.';
+  assert.strictEqual(clean(told, 'Then she said it was over.').story, told);
+  assert.strictEqual(clean(name, 'Coolidge is waiting.').story, name);
+});
+
 test('leaves quotes alone when they do not pair up', () => {
   const story = 'He is 6\'2" tall and said "No way.';
   assert.strictEqual(clean(story).story, story);

@@ -32,6 +32,11 @@ const pairs = text => pairQuotes(last(text));
 
 const fixText = text => text.split(/(\n+)/).map(p => p.includes('"') ? pairQuotes(p) ?? p : p).join('');
 
+// Cut at the wrong full stop: "Mrs. | Coolidge", "10. | 53 am"
+const SPLIT_NAME = /(\b[A-Z]|\b(Mrs?|Ms|Dr|St|Jr)|\d)\.$/;
+// The punchline is told, not spoken
+const NARRATION = /^(Then|So|And|But|The|At|With|As|When|After|Just)?\s*(\w+\s+){0,3}(said|says|replie[sd]|asked|asks|answer(s|ed)|shout(s|ed)|yell(s|ed)|exclaim(s|ed)|respond(s|ed)|whisper(s|ed))\b/i;
+
 function fixQuotes({ title, story, punchline }) {
   let s = String(story || ''), p = String(punchline || '');
   // The story was split from its punchline just before a closing quote, which belongs to the story
@@ -42,6 +47,12 @@ function fixQuotes({ title, story, punchline }) {
       s += '"';
       p = rest;
     }
+  }
+  // Someone is still speaking when the story ends, and the punchline is the rest of what they say
+  if (isOdd(s) && !SPLIT_NAME.test(s) && /^[A-Za-z\d]/.test(p) && !NARRATION.test(p) && !/\n\s*\n/.test(p)
+      && /[.!?…]$/.test(s) && /^[^"]*[\w.!?…,')*]"?[.!?]?$/.test(p) && pairs(s + '"') !== null) {
+    s += '"';
+    p = '"' + p + (p.includes('"') ? '' : '"');
   }
   // The end quote of the punchline is often cut off
   if (isOdd(p) && !isOdd(s) && /[.!?…]$/.test(p) && pairs(p + '"') !== null) p += '"';
