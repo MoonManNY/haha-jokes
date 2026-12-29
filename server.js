@@ -151,10 +151,11 @@ const mainPage = (req, res) => {
     else keepLook(req, res, look = looks.randomLook());
   }
   const page = { look, preview: !!preview, open: looks.openLooks() };
-  const files = look === 'today' ? '' : `<link rel="stylesheet" href="/looks/${look}.css"/><script src="/looks/${look}.js"></script>`;
+  const own = look !== 'today';
   res.set({ Link: `<${siteUrl(req)}/>; rel="canonical"`, 'Cache-Control': 'no-cache', Vary: 'Cookie' }).type('html')
     .send(INDEX.replace('<html lang="en">', `<html lang="en" data-look="${look}">`)
-      .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${files}`));
+      .replace('</head>', () => `${own ? `<link rel="stylesheet" href="/looks/${look}.css"/>` : ''}</head>`)
+      .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`));
 };
 app.get('/', mainPage);
 app.use(express.static(path.join(__dirname, 'public')));

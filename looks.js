@@ -11,7 +11,7 @@ const { pool } = require('./db');
 const LOOKS = {
   today: { name: 'Classic', ready: true },
   club:  { name: 'Comedy club', ready: false },
-  chat:  { name: 'Jokes text you', ready: false },
+  chat:  { name: 'Jokes text you', ready: true },
   wall:  { name: 'Refrigerator door', ready: false },
   doors: { name: 'Pick a door', ready: false }
 };
