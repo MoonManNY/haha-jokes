@@ -460,7 +460,10 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .rate-row{flex:1;gap:7px}
   .rbtn{padding-inline:2px;font-size:13.5px}
   .skip-btn{height:100%;padding:0 12px}
-  .skip-btn span,.swipe-hint{display:none}
+  .skip-btn span,.swipe-hint,.kb-hint{display:none}
+  /* The owner's Remove button needs a row of its own with Skip */
+  .rate-bar:has(.owner){flex-direction:column}
+  .owner .skip-btn{height:44px;padding:0 26px}
   .cat-pill{padding:0 11px}
 }
 @media(max-height:600px){
