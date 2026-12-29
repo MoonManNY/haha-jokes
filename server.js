@@ -20,7 +20,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getScans, getWaitingJokes, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
+  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
@@ -825,6 +825,18 @@ app.get('/api/admin/scans', async (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Admin: the quality bar. Jokes Claude rated below it are off the site; an empty bar shows them all.
+app.get('/api/admin/quality', async (_req, res) => {
+  try { res.json({ bar: await getQualityBar() }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/quality', async (req, res) => {
+  const bar = req.body.bar === null ? null : Number(req.body.bar);
+  if (bar !== null && !(bar >= 1 && bar <= 10)) return res.status(400).json({ error: 'The bar has to be from 1 to 10' });
+  try { res.json(await setQualityBar(bar)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 const SCAN_ACTIONS = {
   approve: id => approveRepairs(id),
   undo: id => undoRepairs(id),
@@ -905,6 +917,7 @@ initDb()
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes
+    setInterval(() => applyQuality().catch(err => console.warn('[DB] Quality bar:', err.message)), 60 * 60 * 1000); // new votes
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);

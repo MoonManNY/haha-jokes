@@ -17,6 +17,7 @@ const SCAN_SOURCES = {
   darkjokes: 'reddit.com/r/darkjokes'
 };
 const { findSimilarPairs } = require('./similar');
+const { lowQuality, MIN_VOTES } = require('./quality');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
 
 const pool = new Pool({
@@ -29,7 +30,12 @@ pool.on('error', err => console.error('[DB] Lost a connection:', err.message));
 
 // Jokes visitors can see. is_held = 1 marks sexual jokes with a child in them, which stay off the
 // whole site until somebody has looked at them.
-const LIVE = 'is_archived = 0 AND is_held = 0';
+// is_low = 1 marks jokes under the quality bar (applyQuality).
+const LIVE = 'is_archived = 0 AND is_held = 0 AND is_low = 0';
+// Jokes Claude has checked come before the others, and the better a joke, the more often it comes up:
+// one with quality 9 about 3 times as often as one with 8.
+const BEST_FIRST = `quality IS NULL, CASE WHEN quality IS NULL THEN is_hot ELSE 0 END DESC,
+      POWER(RANDOM(), EXP(7 - COALESCE(quality, 7))) DESC`;
 // The 18+ section shows only 18+ jokes, and the rest of the site shows none of them
 const inSection = adult => `is_nsfw = ${adult ? 1 : 0}`;
 
@@ -92,6 +98,8 @@ async function initDb() {
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_held     INTEGER NOT NULL DEFAULT 0`);
   // Imported jokes wait here (is_waiting = 1, is_archived = 1) until a scan finds them good enough
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_waiting  INTEGER NOT NULL DEFAULT 0`);
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_low      INTEGER NOT NULL DEFAULT 0`);
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS quality     DOUBLE PRECISION`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS reports (
@@ -255,6 +263,8 @@ async function initDb() {
     const n = await applyScans();
     if (n) console.log(`[DB] Stored the scans of ${n} jokes`);
   } catch (e) { console.warn('[DB] Could not store the joke scans:', e.message); }
+  try { await applyQuality(); }
+  catch (e) { console.warn('[DB] Could not apply the quality bar:', e.message); }
 
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
@@ -334,7 +344,7 @@ async function getNextJoke(sessionId, category, adult = false, categories = null
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
       ${filterClause}
       AND category = ANY($2)
-      ORDER BY is_hot DESC, RANDOM() LIMIT 1
+      ORDER BY ${BEST_FIRST} LIMIT 1
     `, [sessionId, categories]);
     return rows[0] || null;
   }
@@ -357,7 +367,7 @@ async function getNextJoke(sessionId, category, adult = false, categories = null
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
       ${filterClause}
       AND category = $2
-      ORDER BY is_hot DESC, RANDOM() LIMIT 1
+      ORDER BY ${BEST_FIRST} LIMIT 1
     `, [sessionId, cat]);
     if (rows[0]) return rows[0];
   }
@@ -368,7 +378,7 @@ async function getNextJoke(sessionId, category, adult = false, categories = null
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
       ${filterClause}
       AND category = $2
-      ORDER BY is_hot DESC, RANDOM() LIMIT 1
+      ORDER BY ${BEST_FIRST} LIMIT 1
     `, [sessionId, category]);
     return rows[0] || null;
   }
@@ -377,7 +387,7 @@ async function getNextJoke(sessionId, category, adult = false, categories = null
     SELECT * FROM jokes
     WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
     ${filterClause}
-    ORDER BY is_hot DESC, RANDOM() LIMIT 1
+    ORDER BY ${BEST_FIRST} LIMIT 1
   `, [sessionId]);
   return rows[0] || null;
 }
@@ -574,7 +584,7 @@ async function getJokeById(id) {
 // Same, but only jokes visitors can see: a link to a hidden joke must not open it
 async function getPublicJokeById(id) {
   const joke = await getJokeById(id);
-  return joke && !joke.is_archived && !joke.is_held ? joke : null;
+  return joke && !joke.is_archived && !joke.is_held && !joke.is_low ? joke : null;
 }
 
 // ── Joke of the Day (deterministic per calendar day) ──────────
@@ -582,7 +592,7 @@ async function getDailyJoke() {
   const { rows } = await pool.query(`
     SELECT * FROM jokes
     WHERE is_nsfw = 0 AND ${LIVE}
-    ORDER BY md5(CURRENT_DATE::text || id::text)
+    ORDER BY COALESCE(quality, 0) < 8, md5(CURRENT_DATE::text || id::text)
     LIMIT 1
   `);
   return rows[0] || null;
@@ -1473,10 +1483,11 @@ async function getWaitingJokes(limit = 200) {
 }
 
 const SCAN_VIEWS = {
-  repairs: "s.repair = 'waiting' AND j.is_archived = 0",
+  repairs: "s.repair = 'waiting' AND j.is_archived = 0 AND j.is_low = 0",
   approved: "s.repair = 'applied'",
-  ask: "s.visible = 'ask' AND (j.is_archived = 0 OR j.is_waiting = 1)",
-  hidden: "s.visible = 'hidden' AND j.is_archived = 1"
+  ask: "s.visible = 'ask' AND ((j.is_archived = 0 AND j.is_low = 0) OR j.is_waiting = 1)",
+  hidden: "s.visible = 'hidden' AND j.is_archived = 1",
+  low: 'j.is_low = 1 AND j.is_archived = 0'
 };
 
 async function getScans(view, offset = 0, limit = 10) {
@@ -1486,10 +1497,10 @@ async function getScans(view, offset = 0, limit = 10) {
     FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
   `);
   const { rows } = await pool.query(`
-    SELECT j.id, j.title, j.story, j.punchline, j.is_nsfw, j.is_held, s.data,
+    SELECT j.id, j.title, j.story, j.punchline, j.is_nsfw, j.is_held, j.quality, s.data,
            s.new_story, s.new_punchline, s.old_story, s.old_punchline, s.repair
     FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
-    WHERE ${where} ORDER BY j.id LIMIT $1 OFFSET $2
+    WHERE ${where} ORDER BY ${view === 'low' ? 'j.quality DESC NULLS LAST, ' : ''}j.id LIMIT $1 OFFSET $2
   `, [limit, offset]);
   return { counts, jokes: rows };
 }
@@ -1505,7 +1516,7 @@ async function approveRepairs(jokeId = null) {
       WITH picked AS (
         UPDATE joke_scans s SET repair = 'applied', old_story = j.story, old_punchline = j.punchline
         FROM jokes j
-        WHERE j.id = s.joke_id AND s.repair = 'waiting' AND j.is_archived = 0 AND ($1::int IS NULL OR j.id = $1)
+        WHERE j.id = s.joke_id AND s.repair = 'waiting' AND j.is_archived = 0 AND j.is_low = 0 AND ($1::int IS NULL OR j.id = $1)
           AND ${LETTERS} = s.data->>'was'
         RETURNING s.joke_id, s.new_story, s.new_punchline
       )
@@ -1540,9 +1551,53 @@ async function undoRepairs(jokeId = null) {
 // John's answer for a joke the scan hid or wasn't sure about
 async function decideScan(jokeId, show) {
   const { rowCount } = await pool.query(
-    "UPDATE joke_scans SET visible = $2 WHERE joke_id = $1 AND visible IS NOT NULL", [jokeId, show ? 'shown' : 'removed']);
-  if (rowCount) await archiveJoke(jokeId, !show);
+    `UPDATE joke_scans SET visible = $2 WHERE joke_id = $1
+     AND (visible IS NOT NULL OR joke_id IN (SELECT id FROM jokes WHERE is_low = 1))`, [jokeId, show ? 'shown' : 'removed']);
+  if (rowCount) {
+    await archiveJoke(jokeId, !show);
+    await applyQuality();
+  }
   return { changed: rowCount };
+}
+
+// ── Quality bar ───────────────────────────────────────────────
+// Each joke Claude has read gets one number from its ratings, 1 to 10. While a bar is set, jokes under it
+// are off the site, and of the same joke told twice only the best version is on it. Nothing is deleted:
+// with no bar they all come back. Visitors have the last word once enough of them have rated a joke, also
+// for jokes nobody has read yet, and a joke John put back always stays.
+
+async function getQualityBar() {
+  const { rows: [s] } = await pool.query("SELECT value FROM app_settings WHERE key = 'quality_bar'");
+  return s && s.value ? Number(s.value) : null;
+}
+
+async function applyQuality() {
+  await pool.query(`
+    UPDATE jokes j SET quality = q.quality FROM (
+      SELECT joke_id, ROUND((data#>>'{ratings,funny}')::numeric * 0.5 + (data#>>'{ratings,surprise}')::numeric * 0.15
+        + (data#>>'{ratings,retell}')::numeric * 0.15 + (data#>>'{ratings,clever}')::numeric * 0.1
+        + (data#>>'{ratings,wide}')::numeric * 0.1, 2)::float8 AS quality FROM joke_scans
+    ) q WHERE q.joke_id = j.id AND j.quality IS DISTINCT FROM q.quality
+  `);
+  const bar = await getQualityBar();
+  const { rows } = await pool.query(`
+    SELECT j.id, j.external_id, j.quality, j.is_low, s.visible, s.data->'same' AS same,
+           j.not_count AS no, j.funny_count + j.really_count AS yes
+    FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id
+    WHERE j.is_archived = 0 AND (j.quality IS NOT NULL OR j.is_low = 1 OR j.not_count + j.funny_count + j.really_count >= $1)
+  `, [MIN_VOTES]);
+  const low = new Set(bar === null ? [] : lowQuality(rows, bar));
+  const change = rows.filter(j => low.has(j.id) !== !!j.is_low);
+  if (change.length) await pool.query('UPDATE jokes SET is_low = 1 - is_low WHERE id = ANY($1)', [change.map(j => j.id)]);
+  return { bar, hidden: low.size };
+}
+
+async function setQualityBar(bar) {
+  await pool.query(`
+    INSERT INTO app_settings (key, value) VALUES ('quality_bar', $1)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `, [bar === null ? '' : String(bar)]);
+  return applyQuality();
 }
 
 // ── Duplicate detection ───────────────────────────────────────
@@ -1626,7 +1681,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, getScans, getWaitingJokes, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
+  getHandEdits, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool
 };
