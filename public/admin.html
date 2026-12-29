@@ -137,9 +137,10 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .dup-verdict.unreviewed{background:rgba(255,255,255,.06);color:#888;border:1px solid rgba(255,255,255,.1)}
 .dup-actions{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;padding-top:4px;border-top:1px solid rgba(255,255,255,.05)}
 .lb-text{white-space:pre-wrap;max-height:260px;overflow-y:auto}
+.lb-old{background:rgba(255,82,82,.4);border-radius:3px}
+.lb-new{background:rgba(0,230,118,.4);border-radius:3px}
 .cat-merge{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.05);font-size:.86rem;color:#aaa}
 .cat-merge strong{color:#fff}
-.lb-mark{color:#ff5252;font-weight:700}
 .sim-badge{font-size:.72rem;color:#7b61ff;font-weight:700;grid-column:1/-1;margin-bottom:6px}
 </style>
 </head>
@@ -199,11 +200,12 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
   <div id="catList"><div class="spinner"></div></div>
 
-  <!-- Line breaks -->
+  <!-- Joke clean-up -->
   <div class="section-h">
-    <h2>Line Breaks</h2>
+    <h2>Joke Clean-up</h2>
     <span class="count-badge" id="lbCount">…</span>
   </div>
+  <p class="sub">Stray line breaks, lost paragraphs, quotation marks and missing spaces. New jokes are cleaned by themselves.</p>
   <div class="btn-row">
     <button class="btn btn-primary" id="lbFix" onclick="fixLineBreaks()" style="display:none">✨ Fix all</button>
     <button class="btn btn-sm btn-archive" id="lbUndo" onclick="undoLineBreaks()" style="display:none">↩ Undo the fix</button>
@@ -624,18 +626,18 @@ function undoCategories() {
   changeCategories('undo', r => `Put ${r.restored.toLocaleString()} jokes back`);
 }
 
-// ── Line breaks ───────────────────────────────────────────────
-// Marks each break in the old text that the fix takes out
-function markStray(before, after) {
-  let html = '', k = 0;
-  const old = before.replace(/\r\n?/g, '\n').trim();
-  for (let i = 0; i < old.length;) {
-    if (!/\s/.test(old[i])) { html += esc(old[i++]); k++; continue; }
-    const gap = old.slice(i).match(/^\s+/)[0], now = (after.slice(k).match(/^\s+/) || [''])[0];
-    html += (gap.includes('\n') && !now.includes('\n') ? '<span class="lb-mark"> ↵</span>' : '') + gap;
-    i += gap.length; k += now.length;
-  }
-  return html;
+// ── Joke clean-up ───────────────────────────────────────────────
+// Both texts have the same letters in the same order, so what differs is between them:
+// marks the spaces, breaks and quotation marks that the other text doesn't have.
+function markChanges(text, other, cls) {
+  const split = t => t.replace(/\r\n?/g, '\n').trim().match(/[\s"]*[^\s"]?/g);
+  const theirs = split(other);
+  const plain = gap => gap.replace(/[^\S\n]*\n\s*/g, '\n').replace(/[^\S\n]+/g, ' ');
+  return split(text).map((piece, i) => {
+    const gap = piece.match(/^[\s"]*/)[0], theirGap = (theirs[i] || '').match(/^[\s"]*/)[0];
+    const shown = plain(gap) === plain(theirGap) || !gap ? esc(gap) : `<span class="${cls}">${esc(gap).replace(/\n+/, '↵$&')}</span>`;
+    return shown + esc(piece.slice(gap.length));
+  }).join('');
 }
 
 async function loadLineBreaks(offset = 0) {
@@ -648,13 +650,13 @@ async function loadLineBreaks(offset = 0) {
   document.getElementById('lbList').innerHTML = d.examples.map(x => `
     <div class="dup-pair">
       <div class="sim-badge">#${x.id} — ${esc(x.after.title)}</div>
-      ${[['Now', f => markStray(x.before[f], x.after[f])], ['After the fix', f => esc(x.after[f])]].map(([label, text]) => `
+      ${[['Now', f => markChanges(x.before[f], x.after[f], 'lb-old')], ['After the fix', f => markChanges(x.after[f], x.before[f], 'lb-new')]].map(([label, text]) => `
       <div class="dup-side">
         <div class="dup-id">${label}</div>
         <div class="dup-story lb-text">${text('story')}</div>
         <div class="dup-punch lb-text">${text('punchline')}</div>
       </div>`).join('')}
-    </div>`).join('') || '<div class="empty">No jokes with stray line breaks</div>';
+    </div>`).join('') || '<div class="empty">No jokes to clean up</div>';
   document.getElementById('lbPager').innerHTML = d.total <= 10 ? '' :
     (offset ? `<button class="pager-btn" onclick="loadLineBreaks(${offset - 10})">← Prev</button>` : '') +
     `<span class="pager-info">${offset + 1}–${Math.min(offset + 10, d.total)} of ${d.total}</span>` +
@@ -672,11 +674,11 @@ async function changeLineBreaks(action, done) {
   loadLineBreaks(); loadJokes();
 }
 function fixLineBreaks() {
-  if (!confirm('Fix the line breaks in all these jokes? The old text is kept, so you can undo it.')) return;
+  if (!confirm('Clean up all these jokes? The old text is kept, so you can undo it.')) return;
   changeLineBreaks('fix', r => `Fixed ${r.fixed.toLocaleString()} jokes`);
 }
 function undoLineBreaks() {
-  if (!confirm('Put the old line breaks back? Jokes you edited since then stay as they are.')) return;
+  if (!confirm('Put the old text back? Jokes you edited since then stay as they are.')) return;
   changeLineBreaks('undo', () => 'The old text is back');
 }
 
