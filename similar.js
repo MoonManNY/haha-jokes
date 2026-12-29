@@ -14,19 +14,24 @@ function pieces(text) {
 
 // jokes: [{ id, text }]. Returns [{ a, b, similarity }] with a < b, most alike first.
 async function findSimilarPairs(jokes, limit = 0.65) {
-  const pause = i => i % 100 === 99 && new Promise(setImmediate); // lets the site answer visitors
+  let last = Date.now();
+  const pause = async () => { // lets the site answer visitors
+    if (Date.now() - last < 25) return;
+    await new Promise(setImmediate);
+    last = Date.now();
+  };
   const sets = [], count = new Map();
   for (let i = 0; i < jokes.length; i++) {
     sets.push(pieces(jokes[i].text));
     for (const p of sets[i]) count.set(p, (count.get(p) || 0) + 1);
-    await pause(i);
+    await pause();
   }
   // Number the pieces from rare to common
   const rank = new Map([...count].sort((x, y) => x[1] - y[1]).map(([p], i) => [p, i]));
   const items = [];
   for (let i = 0; i < jokes.length; i++) {
     if (sets[i].size) items.push({ id: jokes[i].id, p: Uint32Array.from(sets[i], x => rank.get(x)).sort() });
-    await pause(i);
+    await pause();
   }
   items.sort((x, y) => x.p.length - y.p.length);
 
@@ -56,7 +61,7 @@ async function findSimilarPairs(jokes, limit = 0.65) {
       const similarity = same / (p.length + q.length - same);
       if (similarity > limit) pairs.push({ a: Math.min(id, items[j].id), b: Math.max(id, items[j].id), similarity });
     }
-    await pause(i);
+    await pause();
   }
   return pairs.sort((x, y) => y.similarity - x.similarity);
 }
