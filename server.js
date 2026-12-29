@@ -20,6 +20,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
+  getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
@@ -782,6 +783,17 @@ app.post('/api/admin/chuck-norris/hide', async (_req, res) => {
 
 app.post('/api/admin/chuck-norris/undo', async (_req, res) => {
   try { res.json(await undoTrimChuckNorris()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: jokes hidden or translated by hand, and putting one back
+app.get('/api/admin/hand-edits', async (_req, res) => {
+  try { res.json(await getHandEdits()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/hand-edits/:id(\\d+)/undo', async (req, res) => {
+  try { res.json(await undoHandEdit(parseInt(req.params.id))); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
