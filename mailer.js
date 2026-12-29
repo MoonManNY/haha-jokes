@@ -28,6 +28,7 @@ async function sendEmail(message) {
     const body = await res.json().catch(() => ({}));
     const err  = new Error(body.message || `Resend returned ${res.status}`);
     err.code   = body.name;
+    err.status = res.status;
     throw err;
   }
 }
@@ -48,77 +49,77 @@ function jokeBlock(j, rank, base) {
   </div>`;
 }
 
-// base: the site's address, used for links in the email
-async function sendDigest(subscribers, topJokes, base) {
-  if (!isEmailConfigured()) throw new Error('Email not configured. Set RESEND_API_KEY in Railway environment variables.');
-  const jokesHtml  = topJokes.slice(0, 5).map((j, i) => jokeBlock(j, i + 1, base)).join('');
+const html = s => String(s).replace(/</g, '&lt;').replace(/\n/g, '<br>');
 
-  const htmlFor = unsubscribeUrl => `<!DOCTYPE html>
+// A joke with buttons that save a rating for the person the token belongs to
+const rateUrl = (base, token, joke, rating) => `${base}/rate/${token}/${joke.id}/${rating}`;
+function rateableJoke(joke, base, token, heading) {
+  const button = (rating, label) =>
+    `<a href="${rateUrl(base, token, joke, rating)}" style="display:inline-block;margin:4px;padding:10px 16px;border:1px solid #55557a;border-radius:50px;color:#fff;font-size:14px;font-weight:700;text-decoration:none">${label}</a>`;
+  return `
+    <div style="margin:32px 0 0;padding:20px;background:#1a1a2e;border-radius:12px;border-left:4px solid #ff3c6e;text-align:left">
+      <div style="font-size:12px;color:#a594ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px">${heading}</div>
+      <div style="color:#d0d0e0;font-size:15px;line-height:1.7;margin-bottom:12px">${html(joke.story)}</div>
+      <div style="color:#ffb347;font-size:15px;line-height:1.6;font-style:italic;font-weight:700">${html(joke.punchline)}</div>
+      <div style="text-align:center;margin-top:20px">
+        ${button('really', '&#x1F923; Really Funny')}${button('funny', '&#x1F604; Funny')}${button('not', '&#x1F611; Not Funny')}
+      </div>
+    </div>`;
+}
+
+// The weekly email for one subscriber. base: the site's address, used for links.
+// climb: set when they moved up the leaderboard; its joke may be null.
+async function sendDigestEmail(sub, jokes, base, climb) {
+  const unsubscribeUrl = `${base}/unsubscribe/${sub.unsub_token}`;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const climbHtml = climb ? `
+  <div style="margin:0 0 36px;padding:28px 16px;background:#15152a;border:1px solid #ffb347;border-radius:16px;text-align:center;font-family:system-ui,sans-serif">
+    <div style="font-size:44px">&#x1F3C6;</div>
+    <h2 style="color:#fff;font-size:24px;margin:8px 0 12px">You're now #${climb.rank}!</h2>
+    <p style="color:#d0d0e0;font-size:16px;line-height:1.6;margin:0">
+      Congratulations, you moved up ${plural(climb.places, 'place')} on the leaderboard.
+      You rated ${plural(climb.added, 'more joke')} since your last email, ${climb.count} in all.
+    </p>${climb.joke && sub.confirm_token ? rateableJoke(climb.joke, base, sub.confirm_token, 'Your prize: a bonus joke') : ''}
+    <p style="margin:24px 0 0"><a href="${base}/leaderboard" style="color:#a594ff;font-size:15px;font-weight:700">See the leaderboard</a></p>
+  </div>` : '';
+  await sendEmail({
+    to:      [sub.email],
+    subject: climb ? `You moved up to #${climb.rank} on HaHa.com!` : "This Week's Funniest Jokes on HaHa.com",
+    headers: {
+      'List-Unsubscribe':      `<${unsubscribeUrl}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+    },
+    html: `<!DOCTYPE html>
 <html>
-<body style="background:#08080f;padding:32px 16px;max-width:600px;margin:0 auto">
+<body style="background:#08080f;padding:32px 16px;max-width:600px;margin:0 auto">${climbHtml}
   <div style="text-align:center;margin-bottom:28px">
     <div style="font-size:52px">&#x1F602;</div>
     <h1 style="color:#fff;font-size:26px;margin:8px 0;font-family:system-ui,sans-serif">This Week's Funniest Jokes</h1>
-    <p style="color:#7777aa;font-size:14px;font-family:system-ui,sans-serif">
-      The HaHa.com community has voted — here are the top jokes of the week.
+    <p style="color:#8888a8;font-size:14px;font-family:system-ui,sans-serif">
+      Picked from the jokes HaHa.com visitors like most.
     </p>
   </div>
-  ${jokesHtml}
+  ${jokes.map((j, i) => jokeBlock(j, i + 1, base)).join('')}
   <hr style="border:none;border-top:1px solid #222;margin:32px 0">
-  <p style="color:#444;font-size:12px;text-align:center;font-family:system-ui,sans-serif">
-    You subscribed at <a href="${base}" style="color:#7b61ff">HaHa.com</a>.
-    <a href="${unsubscribeUrl}" style="color:#7b61ff">Unsubscribe</a>
+  <p style="color:#8888a8;font-size:12px;text-align:center;font-family:system-ui,sans-serif">
+    You subscribed at <a href="${base}" style="color:#a594ff">HaHa.com</a>.
+    <a href="${unsubscribeUrl}" style="color:#a594ff">Unsubscribe</a>
   </p>
 </body>
-</html>`;
-
-  const results = [];
-  let quotaError = null;
-  for (const sub of subscribers) {
-    if (quotaError) { results.push({ email: sub.email, ok: false, error: quotaError }); continue; }
-    const unsubscribeUrl = `${base}/unsubscribe/${sub.unsub_token}`;
-    try {
-      await sendEmail({
-        to:      [sub.email],
-        subject: "This Week's Funniest Jokes on HaHa.com",
-        html:    htmlFor(unsubscribeUrl),
-        headers: {
-          'List-Unsubscribe':      `<${unsubscribeUrl}>`,
-          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
-        }
-      });
-      results.push({ email: sub.email, ok: true });
-    } catch (err) {
-      results.push({ email: sub.email, ok: false, error: err.message });
-      if (/quota_exceeded/.test(err.code)) quotaError = err.message; // no point trying the rest
-    }
-    await new Promise(r => setTimeout(r, 150)); // Resend allows 10 requests a second
-  }
-  return results;
+</html>`
+  });
 }
 
 // Welcome email for a digest signup. The digest only starts once the link is confirmed.
 // base: the site's address. joke may be null.
 async function sendWelcome(email, base, token, joke) {
   const confirmUrl = `${base}/confirm/${token}`;
-  const rateUrl    = rating => `${base}/rate/${token}/${joke.id}/${rating}`;
-  const rateButton = (rating, label) =>
-    `<a href="${rateUrl(rating)}" style="display:inline-block;margin:4px;padding:10px 16px;border:1px solid #55557a;border-radius:50px;color:#fff;font-size:14px;font-weight:700;text-decoration:none">${label}</a>`;
-  const html  = s => String(s).replace(/</g, '&lt;').replace(/\n/g, '<br>');
   // Imported jokes can contain entities, which plain text would show as they are
   const plain = s => String(s).replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   const jokeText = joke ? `Here's one to start with:\n\n${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
-    `Rate it:\nReally funny: ${rateUrl('really')}\nFunny: ${rateUrl('funny')}\nNot funny: ${rateUrl('not')}\n\n` : '';
-  const jokeHtml = joke ? `
-    <div style="margin:32px 0 0;padding:20px;background:#1a1a2e;border-radius:12px;border-left:4px solid #ff3c6e;text-align:left">
-      <div style="font-size:12px;color:#a594ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px">Here's one to start with</div>
-      <div style="color:#d0d0e0;font-size:15px;line-height:1.7;margin-bottom:12px">${html(joke.story)}</div>
-      <div style="color:#ffb347;font-size:15px;line-height:1.6;font-style:italic;font-weight:700">${html(joke.punchline)}</div>
-      <div style="text-align:center;margin-top:20px">
-        ${rateButton('really', '&#x1F923; Really Funny')}${rateButton('funny', '&#x1F604; Funny')}${rateButton('not', '&#x1F611; Not Funny')}
-      </div>
-    </div>` : '';
+    `Rate it:\nReally funny: ${rateUrl(base, token, joke, 'really')}\nFunny: ${rateUrl(base, token, joke, 'funny')}\nNot funny: ${rateUrl(base, token, joke, 'not')}\n\n` : '';
+  const jokeHtml = joke ? rateableJoke(joke, base, token, "Here's one to start with") : '';
   await sendEmail({
     to:      [email],
     subject: 'Welcome to HaHa.com! Please confirm your email',
@@ -176,4 +177,4 @@ async function sendLoginLink(email, base, token) {
   });
 }
 
-module.exports = { sendDigest, sendWelcome, sendLoginLink, isEmailConfigured };
+module.exports = { sendDigestEmail, sendWelcome, sendLoginLink, isEmailConfigured };

@@ -202,7 +202,18 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <button class="btn btn-green" onclick="sendDigest()">📧 Send Weekly Digest</button>
     <span class="msg" id="digestMsg"></span>
   </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="autoBtn" onclick="toggleAutoDigest()" disabled>…</button>
+    <span class="msg" id="autoMsg"></span>
+  </div>
   <div id="subList"><div class="spinner"></div></div>
+
+  <!-- Nicknames -->
+  <div class="section-h" style="margin-top:32px">
+    <h2>Leaderboard Nicknames</h2>
+    <span class="count-badge" id="nickCount">…</span>
+  </div>
+  <div id="nickList"><div class="spinner"></div></div>
 
   <!-- Duplicates -->
   <div class="section-h" style="margin-top:32px">
@@ -497,6 +508,39 @@ async function sendDigest() {
   } catch(e) { msg.textContent = 'Error sending digest'; }
 }
 
+// ── Automatic weekly email ─────────────────────────────────────
+let autoOn = false;
+function showAutoDigest(on) {
+  if (typeof on !== 'boolean') throw new Error('No answer');
+  autoOn = on;
+  const btn = document.getElementById('autoBtn');
+  btn.disabled = false;
+  btn.textContent = on ? '⏸ Stop sending automatically' : '⏰ Send automatically every Monday';
+  document.getElementById('autoMsg').textContent = on
+    ? 'On: goes out every Monday at 9 AM New York time.' : 'Off: only goes out when you press Send Weekly Digest.';
+}
+async function toggleAutoDigest() {
+  document.getElementById('autoBtn').disabled = true;
+  try { showAutoDigest((await api('POST', '/api/admin/auto-digest', { on: !autoOn })).on); }
+  catch(e) { showAutoDigest(autoOn); document.getElementById('autoMsg').textContent = 'Could not change it. Please try again.'; }
+}
+
+// ── Nicknames ─────────────────────────────────────────────────
+let nicknames = [];
+async function loadNicknames() {
+  nicknames = await api('GET', '/api/admin/nicknames');
+  document.getElementById('nickCount').textContent = nicknames.length;
+  document.getElementById('nickList').innerHTML = nicknames.map((n, i) => `
+    <div class="sub-row">
+      <span class="sub-email">${esc(n.nickname)}</span>
+      <button class="btn btn-sm btn-delete" onclick="removeNickname(${i})">Remove</button>
+    </div>`).join('') || '<div class="empty">Nobody has picked a nickname yet</div>';
+}
+async function removeNickname(i) {
+  await api('POST', '/api/admin/nicknames/remove', { nickname: nicknames[i].nickname });
+  loadNicknames();
+}
+
 // ── Duplicates ────────────────────────────────────────────────
 async function loadDuplicates() {
   document.getElementById('dupList').innerHTML = '<div class="spinner"></div>';
@@ -569,6 +613,8 @@ loadStats();
 loadJokes();
 loadReports();
 loadSubscribers();
+api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() => {});
+loadNicknames();
 loadDuplicates();
 </script>
 </body>

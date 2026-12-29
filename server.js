@@ -13,13 +13,16 @@ const {
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
-  getSubscribers, getConfirmedSubscribers, unsubscribeByToken,
+  getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
+  getLeaderboard, setNickname, getNicknames, removeNickname,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
-const { sendDigest, sendWelcome, sendLoginLink, isEmailConfigured } = require('./mailer');
+const { sendWelcome, sendLoginLink, isEmailConfigured } = require('./mailer');
+const { sendDigest, startDigestSchedule } = require('./digest');
+const { checkNickname } = require('./leaderboard');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -49,10 +52,11 @@ function cleanEmail(value) {
   return email.length <= 254 && /^[^\s@<>()",;:\\]+@[^\s@<>()",;:\\]+\.[^\s@<>()",;:\\]+$/.test(email) ? email : null;
 }
 // The site's address for links in emails. Railway sets RAILWAY_PUBLIC_DOMAIN itself.
+// Without a request (scheduled emails) it is null when neither is set.
 function siteUrl(req) {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
   if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
-  return `${req.protocol}://${req.get('host')}`;
+  return req ? `${req.protocol}://${req.get('host')}` : null;
 }
 
 const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Pun', 'Dark', 'Reddit'];
@@ -85,6 +89,8 @@ const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const loginLimiter     = rateLimit({ windowMs: 60*60*1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
+
+const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 
 app.use(express.json());
 app.use('/admin.html', adminAuth);
@@ -138,6 +144,21 @@ app.get('/api/jokes/top', async (req, res) => {
 app.get('/api/stats', async (req, res) => {
   try { res.json(await getStats(req.sid)); }
   catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Who rated the most jokes. Never includes session ids: anyone who has one can use that account.
+app.get('/api/leaderboard', async (req, res) => {
+  try { res.json(await getLeaderboard(req.sid, req.query.period === 'week' ? 'week' : 'all')); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/nickname', nicknameLimiter, async (req, res) => {
+  try {
+    const { name, error } = checkNickname(req.body.nickname);
+    if (error) return res.status(400).json({ error });
+    if (!await setNickname(req.sid, name)) return res.status(409).json({ error: 'Somebody already has that nickname' });
+    res.json({ ok: true, name });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Category list
@@ -457,12 +478,30 @@ app.get('/api/admin/subscribers', async (_req, res) => {
 // Admin: send weekly digest
 app.post('/api/admin/digest', async (req, res) => {
   try {
-    const [subs, top] = await Promise.all([getConfirmedSubscribers(), getTopJokes(10)]);
-    if (subs.length === 0) return res.json({ sent: 0, message: 'No confirmed subscribers yet' });
-    const results = await sendDigest(subs, top, siteUrl(req));
-    const sent = results.filter(r => r.ok).length;
-    res.json({ sent, total: subs.length, results });
+    res.json(await sendDigest(siteUrl(req)));
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: send the weekly email by itself, or not
+app.get('/api/admin/auto-digest', async (_req, res) => {
+  try { res.json({ on: await getAutoDigest() }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/auto-digest', async (req, res) => {
+  try { await setAutoDigest(req.body.on === true); res.json({ on: await getAutoDigest() }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: leaderboard nicknames
+app.get('/api/admin/nicknames', async (_req, res) => {
+  try { res.json(await getNicknames()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/nicknames/remove', async (req, res) => {
+  try { await removeNickname(String(req.body.nickname || '')); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Shared joke page — proper OG meta tags for social link previews
@@ -743,6 +782,7 @@ initDb()
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes
+    startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);
       console.log(`    Press Ctrl+C to stop.\n`);

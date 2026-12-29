@@ -258,6 +258,30 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 .score-pct{font-size:11px;color:var(--muted)}
 .vote-counts{font-size:11px;color:var(--muted)}
 
+/* ── Leaderboard ─────────────────────────────────────────── */
+#topList{display:flex;flex-direction:column;gap:14px}
+.lb-me{background:var(--card);border:1px solid rgba(255,179,71,.45);border-radius:var(--r);
+  padding:var(--pad);display:flex;flex-direction:column;gap:10px}
+.lb-place{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.lb-place strong{font-size:clamp(1.9rem,8vw,2.6rem);font-weight:900;line-height:1;color:var(--a2)}
+.lb-place span,.lb-line{color:#c4c4d8;font-size:clamp(.88rem,3.2vw,.98rem);line-height:1.5}
+.lb-name{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#c4c4d8;font-size:.9rem}
+.lb-name b{color:#fff;overflow-wrap:anywhere}
+.lb-edit{background:transparent;border:1px solid rgba(255,255,255,.2);color:#d0d0e0;padding:6px 14px;
+  border-radius:50px;font-size:12px;font-weight:700;cursor:pointer}
+.lb-form{display:flex;gap:8px}
+.lb-form .sub-input{min-width:0}
+.lb-msg{color:#ff8fa8;font-size:13px}
+.lb-msg:empty{display:none}
+.lb-period{display:flex;gap:7px}
+.lb-list{list-style:none;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.lb-row{display:flex;align-items:center;gap:12px;padding:12px var(--pad);border-top:1px solid var(--border)}
+.lb-row:first-child{border-top:0}
+.lb-row.me{background:rgba(255,179,71,.12)}
+.lb-rank{min-width:34px;font-weight:800;color:#a8a8c4;text-align:center}
+.lb-who{flex:1;min-width:0;color:#fff;font-weight:700;overflow-wrap:anywhere}
+.lb-count{color:#c4c4d8;font-size:.88rem;white-space:nowrap}
+
 /* ── SEARCH view ─────────────────────────────────────────── */
 #vSearch{padding:0 var(--pad);overflow-y:auto;gap:14px;
   scrollbar-width:thin;scrollbar-color:var(--border) transparent}
@@ -622,8 +646,9 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <div class="view" id="vTop">
       <div class="top-header">Community <span>Rankings</span></div>
       <div class="top-toggle">
-        <button class="ttgl active" id="tgAll"      onclick="switchTopTab('all')">🏆 All Time</button>
-        <button class="ttgl"        id="tgTrending" onclick="switchTopTab('trending')">🔥 Trending 48h</button>
+        <button class="ttgl active" id="tgAll"      onclick="switchTopTab('all')">🏆 Top jokes</button>
+        <button class="ttgl"        id="tgTrending" onclick="switchTopTab('trending')">🔥 Trending</button>
+        <button class="ttgl"        id="tgPeople"   onclick="switchTopTab('people')">👥 Top raters</button>
       </div>
       <div id="topList"></div>
     </div>
@@ -1447,21 +1472,88 @@ function switchTopTab(tab) {
   topTab = tab;
   document.getElementById('tgAll').classList.toggle('active', tab === 'all');
   document.getElementById('tgTrending').classList.toggle('active', tab === 'trending');
+  document.getElementById('tgPeople').classList.toggle('active', tab === 'people');
   refreshTop();
 }
 
-async function refreshTop() {
+// ── Leaderboard ───────────────────────────────────────────
+let lbPeriod = 'all';
+
+function setPeriod(period) { lbPeriod = period; refreshTop(); }
+
+async function loadLeaderboard() {
+  const period = lbPeriod;
+  const b = await GET('/api/leaderboard?period=' + period);
+  if (topTab !== 'people' || period !== lbPeriod || b.error) return;
+  const jokes = n => `${n} joke${n === 1 ? '' : 's'}`;
+  const me = b.me;
+  let place;
+  if (!me.rank) {
+    place = `<div class="lb-line">${period === 'week' ? "You haven't rated a joke this week." : "You're not on the board yet."} Rate one and you're in!</div>`;
+  } else {
+    const lines = [];
+    if (me.beats > 0) lines.push(`More than ${me.beats}% of other people.`);
+    if (me.toNext)       lines.push(`Rate ${me.toNext} more to catch the next person.`);
+    else if (b.people > 1) lines.push("You're in the lead!");
+    place = `<div class="lb-place"><strong>#${me.rank}</strong><span>of ${b.people} · ${jokes(me.count)} rated</span></div>
+      ${lines.length ? `<div class="lb-line">${lines.join(' ')}</div>` : ''}`;
+  }
+  const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
+  document.getElementById('topList').innerHTML = `
+    <div class="lb-me">
+      ${place}
+      <div class="lb-name" id="lbName"><span>You show up as <b>${esc(me.name)}</b></span>
+        <button class="lb-edit" onclick="editNickname()">${me.hasNickname ? 'Change' : 'Pick a nickname'}</button></div>
+      <form class="lb-form" id="lbForm" style="display:none" onsubmit="event.preventDefault();saveNickname()">
+        <input class="sub-input" id="lbInput" maxlength="20" autocomplete="off" aria-label="Your nickname" placeholder="Your nickname" value="${me.hasNickname ? esc(me.name) : ''}"/>
+        <button class="sub-btn">Save</button>
+      </form>
+      <div class="lb-msg" id="lbMsg" role="status"></div>
+    </div>
+    <div class="lb-period">
+      <button class="filter-btn ${period === 'all' ? 'on' : ''}" onclick="setPeriod('all')">All time</button>
+      <button class="filter-btn ${period === 'week' ? 'on' : ''}" onclick="setPeriod('week')">Last 7 days</button>
+    </div>
+    ${b.top.length ? `<ol class="lb-list">${b.top.map(p => `
+      <li class="lb-row${p.me ? ' me' : ''}">
+        <span class="lb-rank">${medal[p.rank] || p.rank}</span>
+        <span class="lb-who">${esc(p.name)}${p.me ? ' (you)' : ''}</span>
+        <span class="lb-count">${jokes(p.count)}</span>
+      </li>`).join('')}</ol>` : ''}`;
+}
+
+function editNickname() {
+  document.getElementById('lbName').style.display = 'none';
+  document.getElementById('lbForm').style.display = '';
+  document.getElementById('lbInput').focus();
+}
+
+async function saveNickname() {
+  const msg = document.getElementById('lbMsg');
   try {
-    if (topTab === 'trending') {
+    const r = await POST('/api/nickname', { nickname: document.getElementById('lbInput').value });
+    if (!r.ok) { msg.textContent = r.error || 'Something went wrong.'; return; }
+    showToast(`Hello, ${r.name}! 👋`);
+    loadLeaderboard().catch(() => {});
+  } catch(e) { msg.textContent = 'Connection error. Please try again.'; }
+}
+
+async function refreshTop() {
+  const tab  = topTab;
+  const show = jokes => { if (tab === topTab) renderTop(jokes); }; // ignore answers for a tab that was left
+  try {
+    if (tab === 'people') {
+      await loadLeaderboard();
+    } else if (tab === 'trending') {
       const jokes = await GET('/api/jokes/trending');
       if (jokes.length === 0) {
-        renderTop(await GET('/api/jokes/top?limit=50'));
-        showToast('Not enough recent data — showing all-time top');
+        show(await GET('/api/jokes/top?limit=50'));
+        if (tab === topTab) showToast('Not enough recent data — showing all-time top');
       } else {
-        renderTop(jokes);
+        show(jokes);
       }
     } else {
-      renderTop(await GET('/api/jokes/top?limit=50'));
+      show(await GET('/api/jokes/top?limit=50'));
     }
   } catch(e) {}
 }
@@ -1581,6 +1673,8 @@ if (sharedId) {
 } else {
   loadNextJoke();
 }
+// The link in the weekly email
+if (location.pathname === '/leaderboard') { showView('Top'); switchTopTab('people'); }
 refreshStats();
 loadCategories();
 initStreak();
