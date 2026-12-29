@@ -2,7 +2,7 @@ const { Pool } = require('pg');
 const crypto   = require('crypto');
 const classics = require('./classics');
 const { madeUpName } = require('./leaderboard');
-const { cleanJoke, isVisible } = require('./cleanup');
+const { fixJoke, hasStrayBreaks } = require('./linebreaks');
 const { categoryName } = require('./categories');
 
 const pool = new Pool({
@@ -137,7 +137,7 @@ async function initDb() {
     )
   `);
 
-  // Jokes whose text was cleaned up from the admin page: the text before and after, for undo
+  // Jokes whose line breaks were repaired from the admin page: the text before and after, for undo
   await pool.query(`
     CREATE TABLE IF NOT EXISTS line_break_fixes (
       joke_id       INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
@@ -182,7 +182,7 @@ function shortHash(story) {
 }
 
 // ── Insert (with dedup) ───────────────────────────────────────
-// Every new joke comes through here, so this is where the text is cleaned up
+// Every new joke comes through here, so this is where stray line breaks are repaired
 // and where a category such as "Animal" becomes "Animals".
 // The hashes use the text as it arrived, to keep matching jokes stored before that.
 async function insertJoke(joke) {
@@ -194,7 +194,7 @@ async function insertJoke(joke) {
     'SELECT id FROM jokes WHERE short_hash = $1', [sh]
   );
   if (similar.length > 0) return null;
-  const { title, story, punchline } = cleanJoke(joke);
+  const { title, story, punchline } = fixJoke(joke);
 
   try {
     const { rows } = await pool.query(`
@@ -1007,37 +1007,31 @@ async function purgeHatefulJokes() {
   if (rowCount > 0) console.log(`[DB] Purged ${rowCount} hateful jokes`);
 }
 
-// ── Clean-up of jokes stored earlier ──────────────────────────
-// Jokes that would change. A joke that was edited after an earlier clean-up is left out: any
-// difference there was made on purpose. "visible" is false for leftovers nobody can see, such as
-// spaces at the end of a line.
-async function findCleanups() {
+// ── Line break repair for jokes stored earlier ────────────────
+// Jokes that would change, leaving out ones already repaired: any difference since then is an
+// edit made on purpose. "stray" marks the ones with breaks in the wrong place; the others only
+// have invisible leftovers, such as spaces at the end of a line.
+async function findLineBreakFixes() {
   const { rows } = await pool.query(`
-    SELECT j.id, j.title, j.story, j.punchline FROM jokes j
-    LEFT JOIN line_break_fixes f ON f.joke_id = j.id
-    WHERE f.joke_id IS NULL
-       OR (j.title = f.new_title AND j.story = f.new_story AND j.punchline = f.new_punchline)
-    ORDER BY j.id
+    SELECT id, title, story, punchline FROM jokes
+    WHERE id NOT IN (SELECT joke_id FROM line_break_fixes) ORDER BY id
   `);
-  const fixes = [];
-  for (let i = 0; i < rows.length; i++) {
-    if (i % 200 === 199) await new Promise(setImmediate); // lets the site answer visitors in between
-    const before = rows[i], after = cleanJoke(before);
-    if ((before.title || '') !== after.title || before.story !== after.story || before.punchline !== after.punchline) {
-      fixes.push({ id: before.id, before, after, visible: isVisible(before, after) });
-    }
-  }
-  return fixes;
+  const letters = j => [j.title, j.story, j.punchline].map(t => (t || '').replace(/\s+/g, '')).join('|');
+  return rows.map(before => ({ id: before.id, before, after: fixJoke(before) }))
+    .filter(({ before, after }) => (before.title || '') !== after.title
+      || before.story !== after.story || before.punchline !== after.punchline)
+    .filter(({ before, after }) => letters(before) === letters(after)) // spacing only, never words
+    .map(f => ({ ...f, stray: hasStrayBreaks(f.before) }));
 }
 
 async function getLineBreakStatus(offset = 0, limit = 10) {
-  const visible = (await findCleanups()).filter(f => f.visible);
+  const stray = (await findLineBreakFixes()).filter(f => f.stray);
   const { rows: [{ n }] } = await pool.query('SELECT COUNT(*)::int AS n FROM line_break_fixes');
-  return { total: visible.length, fixed: n, examples: visible.slice(offset, offset + limit) };
+  return { total: stray.length, fixed: n, examples: stray.slice(offset, offset + limit) };
 }
 
 async function applyLineBreakFixes() {
-  const fixes = await findCleanups();
+  const fixes = await findLineBreakFixes();
   return inTransaction(async client => {
     for (let i = 0; i < fixes.length; i += 500) {
       const batch = fixes.slice(i, i + 500);
@@ -1054,17 +1048,16 @@ async function applyLineBreakFixes() {
         )
         INSERT INTO line_break_fixes (joke_id, old_title, old_story, old_punchline, new_title, new_story, new_punchline)
         SELECT f.* FROM f JOIN updated u ON u.id = f.id
-        ON CONFLICT (joke_id) DO UPDATE SET -- the old text stays the original, so undo goes all the way back
-          new_title = EXCLUDED.new_title, new_story = EXCLUDED.new_story, new_punchline = EXCLUDED.new_punchline
+        ON CONFLICT (joke_id) DO NOTHING
       `, [batch.map(f => f.id),
         ...['title', 'story', 'punchline'].map(k => batch.map(f => f.before[k])),
         ...['title', 'story', 'punchline'].map(k => batch.map(f => f.after[k]))]);
     }
-    return { fixed: fixes.filter(f => f.visible).length };
+    return { fixed: fixes.filter(f => f.stray).length };
   });
 }
 
-// Puts the earlier text back, except in jokes that were edited after the clean-up
+// Puts the earlier text back, except in jokes that were edited after the repair
 async function undoLineBreakFixes() {
   return inTransaction(async client => {
     const { rowCount } = await client.query(`

@@ -568,7 +568,7 @@ body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;
   color:#7b61ff;margin-bottom:10px}
 h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.3}
 .story{color:#b8b8cc;line-height:1.8;font-size:.95rem;margin-bottom:16px}
-.punch{white-space:pre-line;background:rgba(255,179,71,.07);border-left:3px solid #ffb347;border-radius:0 10px 10px 0;
+.punch{background:rgba(255,179,71,.07);border-left:3px solid #ffb347;border-radius:0 10px 10px 0;
   padding:14px 16px;color:#ffb347;font-weight:700;font-style:italic;line-height:1.5;
   margin-bottom:20px}
 .cta{display:inline-block;background:linear-gradient(135deg,#7b61ff,#ff3c6e);color:#fff;
@@ -698,7 +698,7 @@ body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;
   color:#7b61ff;margin-bottom:10px}
 h1{font-size:1.2rem;font-weight:900;color:#fff;margin-bottom:14px;line-height:1.3}
 .story{color:#b8b8cc;line-height:1.8;font-size:.95rem;margin-bottom:14px}
-.punch{white-space:pre-line;background:rgba(255,179,71,.07);border-left:3px solid #ffb347;border-radius:0 10px 10px 0;
+.punch{background:rgba(255,179,71,.07);border-left:3px solid #ffb347;border-radius:0 10px 10px 0;
   padding:14px 16px;color:#ffb347;font-weight:700;font-style:italic;line-height:1.5;margin-bottom:20px}
 .countdown{font-size:.8rem;color:#55557a;margin-bottom:16px}
 .countdown span{color:#b39ddb;font-weight:700}
@@ -736,7 +736,7 @@ tick(); setInterval(tick, 1000);
   } catch(e) { res.redirect('/'); }
 });
 
-// Admin: jokes with damaged text (line breaks, quotation marks, missing spaces), before and after
+// Admin: jokes with stray line breaks, before and after repair
 app.get('/api/admin/line-breaks', async (req, res) => {
   try { res.json(await getLineBreakStatus(Math.max(0, parseInt(req.query.offset) || 0))); }
   catch (e) { res.status(500).json({ error: e.message }); }

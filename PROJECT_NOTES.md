@@ -38,8 +38,8 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] Reports section — view, resolve, edit/delete reported jokes
 - [x] Subscribers section — view list, send weekly digest (goes only to people who confirmed through their welcome email)
 - [x] Duplicates section — scan DB for similar jokes, AI review via Claude
-- [x] Joke Clean-up section — before/after of jokes with damaged text, Fix all, Undo
-      (new jokes are cleaned on the way in; `cleanup.js` runs the rules, tests: `npm test`)
+- [x] Line Breaks section — before/after of jokes with stray line breaks, Fix all, Undo
+      (new jokes are cleaned on the way in; rules in `linebreaks.js`, tests: `npm test`)
 
 - [x] Categories section — combine categories that mean the same (Animal + Animals), Undo
       (new jokes get the combined name on the way in; names in `categories.js`)
@@ -139,10 +139,7 @@ jokes-app/
   scraper.js         — Reddit + API scraping, dataset import, hate filter
   deduplicator.js    — Claude Haiku AI duplicate detection
   categories.js      — One name for categories that mean the same
-  cleanup.js         — Cleans up joke text using the three files below
   linebreaks.js      — Repairs line breaks in the middle of sentences
-  quotes.js          — Repairs quotation marks and lost paragraphs
-  spelling.js        — Puts back missing spaces between words (word lists: common-words.json)
   package.json
   public/
     index.html       — Main app (the joke feed)
