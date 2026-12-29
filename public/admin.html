@@ -214,6 +214,21 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <span class="msg" id="cnMsg"></span>
   </div>
 
+  <!-- Jokes Claude has read -->
+  <div class="section-h">
+    <h2>Claude's Repairs and Ratings</h2>
+    <span class="count-badge" id="scCount">…</span>
+  </div>
+  <p class="sub">Repairs show on the site only after you approve them. Ratings are only visible here.</p>
+  <div class="filters" id="scTabs" style="margin-bottom:14px"></div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="scAll" onclick="approveAllRepairs()" style="display:none">✅ Approve all</button>
+    <button class="btn btn-sm btn-archive" id="scUndoAll" onclick="undoAllRepairs()" style="display:none">↩ Undo all repairs</button>
+    <span class="msg" id="scMsg"></span>
+  </div>
+  <div id="scList"><div class="spinner"></div></div>
+  <div class="pager" id="scPager"></div>
+
   <!-- Hidden or translated by hand -->
   <div class="section-h">
     <h2>Hidden or Translated Jokes</h2>
@@ -679,6 +694,110 @@ async function changeChuckNorris(action) {
   loadChuckNorris(); loadJokes();
 }
 
+// ── Jokes Claude has read ─────────────────────────────────────
+const SCAN_TABS = {
+  repairs: ['Repairs to approve', 'No repairs are waiting'],
+  ask: ['Keep or hide?', 'Nothing to decide'],
+  hidden: ['Hidden by Claude', 'None'],
+  approved: ['Approved', 'You have not approved any repairs yet']
+};
+let scView = 'repairs', scOffset = 0;
+
+// Marks the words that the other text doesn't have
+function markWords(text, other, cls) {
+  const split = t => t.trim().match(/\n+|[^\S\n]+|[\w'’]+|[^\s\w]/g) || [];
+  const a = split(text), b = split(other);
+  if (a.length * b.length > 4e6) return esc(text);
+  const len = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      len[i][j] = a[i] === b[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+  let i = 0, j = 0, out = '';
+  while (i < a.length) {
+    if (j < b.length && a[i] === b[j]) { out += esc(a[i++]); j++; }
+    else if (j < b.length && len[i][j + 1] >= len[i + 1][j]) j++;
+    else { out += `<span class="${cls}">${a[i][0] === '\n' ? '↵' : ''}${esc(a[i])}</span>`; i++; }
+  }
+  return out;
+}
+
+function scanFacts(d) {
+  const names = { funny: 'funny', clever: 'clever', surprise: 'surprise', retell: 'retelling', wide: 'wide appeal', edge: 'edgy' };
+  return `<div class="dup-id" style="margin-top:8px">${Object.entries(names).map(([k, n]) => `${n} ${Number(d.ratings[k])}`).join(' · ')}</div>
+    <div class="dup-id">For: ${esc({ all: 'everyone', teen: 'teens and up', adult: 'adults' }[d.age] || '')} · ${esc((d.categories || []).join(', '))}</div>
+    <div class="dup-id">Idea: ${esc(d.idea || '')}</div>`;
+}
+
+async function loadScans(view = scView, offset = 0) {
+  scView = view; scOffset = offset;
+  const d = await api('GET', `/api/admin/scans?view=${view}&offset=${offset}`);
+  if (view !== scView || offset !== scOffset) return;
+  const list = document.getElementById('scList');
+  if (d.error) { document.getElementById('scCount').textContent = '!'; list.innerHTML = '<div class="empty">Could not load these</div>'; return; }
+  const total = d.counts[view];
+  if (offset && !d.jokes.length) return loadScans(view, Math.max(0, offset - 10));
+  document.getElementById('scCount').textContent = `${d.counts.scanned.toLocaleString()} read`;
+  document.getElementById('scTabs').innerHTML = Object.entries(SCAN_TABS).map(([k, [name]]) =>
+    `<button class="filt ${k === view ? 'on' : ''}" onclick="loadScans('${k}')">${name} (${d.counts[k].toLocaleString()})</button>`).join('');
+  document.getElementById('scAll').style.display = view === 'repairs' && total ? '' : 'none';
+  document.getElementById('scAll').textContent = `✅ Approve all ${total.toLocaleString()}`;
+  document.getElementById('scUndoAll').style.display = view === 'approved' && total ? '' : 'none';
+  const btn = (j, action, label, cls) => `<button class="btn btn-sm ${cls}" onclick="scanAction(${j.id},'${action}')">${label}</button>`;
+  const side = (label, story, punchline) => `
+      <div class="dup-side">
+        <div class="dup-id">${label}</div>
+        <div class="dup-story lb-text">${story}</div>
+        <div class="dup-punch lb-text">${punchline}</div>
+      </div>`;
+  list.innerHTML = d.jokes.map(j => {
+    const compare = view === 'repairs' || view === 'approved';
+    const [os, op] = view === 'approved' ? [j.old_story, j.old_punchline] : [j.story, j.punchline];
+    return `
+    <div class="dup-pair">
+      <div class="sim-badge">#${j.id} — ${esc(j.title)}${j.is_nsfw ? ' <span class="badge b-nsfw">18+</span>' : ''}</div>
+      ${compare
+        ? side('Before', markWords(os, j.new_story, 'lb-old'), markWords(op, j.new_punchline, 'lb-old')) +
+          side('Repaired', markWords(j.new_story, os, 'lb-new'), markWords(j.new_punchline, op, 'lb-new'))
+        : side(`${view === 'ask' ? 'My doubt' : 'Why it is hidden'}: ${esc(j.data.why || '')}${view === 'ask' ? (j.is_held ? ' (not on the site now)' : ' (on the site now)') : ''}`, esc(j.story), esc(j.punchline))}
+      <div style="grid-column:1/-1">
+      ${compare && j.data.note ? `<div class="dup-id">Note: ${esc(j.data.note)}</div>` : ''}
+      ${scanFacts(j.data)}
+      <div class="btn-row" style="margin:10px 0 0">${{
+        repairs: btn(j, 'approve', '✅ Approve', 'btn-restore') + btn(j, 'skip', 'Leave as it was', 'btn-archive'),
+        approved: btn(j, 'undo', '↩ Undo', 'btn-archive'),
+        ask: btn(j, 'show', '👍 Keep on the site', 'btn-restore') + btn(j, 'hide', '🙈 Hide', 'btn-archive'),
+        hidden: btn(j, 'show', '↩ Put back on the site', 'btn-archive')
+      }[view]}</div>
+      </div>
+    </div>`;
+  }).join('') || `<div class="empty">${SCAN_TABS[view][1]}</div>`;
+  document.getElementById('scPager').innerHTML = total <= 10 ? '' :
+    (offset ? `<button class="pager-btn" onclick="loadScans('${view}', ${offset - 10})">← Prev</button>` : '') +
+    `<span class="pager-info">${offset + 1}–${Math.min(offset + 10, total)} of ${total}</span>` +
+    (offset + 10 < total ? `<button class="pager-btn" onclick="loadScans('${view}', ${offset + 10})">Next →</button>` : '');
+}
+
+async function changeScans(url, done) {
+  const msg = document.getElementById('scMsg');
+  msg.textContent = 'Working…';
+  try {
+    const r = await api('POST', url);
+    if (r.error) throw new Error(r.error);
+    msg.textContent = done(r);
+  } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
+  loadScans(scView, scOffset); loadJokes();
+}
+const scanAction = (id, action) => changeScans(`/api/admin/scans/${id}/${action}`,
+  r => action === 'approve' && !r.repaired ? 'This joke was edited since I read it, so I left it alone.' : '');
+function approveAllRepairs() {
+  if (!confirm('Put all these repairs on the site? You can undo this.')) return;
+  changeScans('/api/admin/scans/approve-all', r => `${r.repaired.toLocaleString()} jokes repaired.`);
+}
+function undoAllRepairs() {
+  if (!confirm('Put back the text from before all approved repairs?')) return;
+  changeScans('/api/admin/scans/undo-all', r => `${r.restored.toLocaleString()} jokes put back.`);
+}
+
 // ── Hidden or translated by hand ──────────────────────────────
 async function loadHandEdits() {
   const d = await api('GET', '/api/admin/hand-edits');
@@ -831,6 +950,7 @@ loadLineBreaks();
 loadCategories();
 loadChuckNorris();
 loadHandEdits();
+loadScans();
 </script>
 </body>
 </html>
