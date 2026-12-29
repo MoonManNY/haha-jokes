@@ -15,7 +15,7 @@ const {
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
-  setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
+  setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
   saveFriend, getFriends, forgetFriend,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
@@ -686,9 +686,30 @@ app.get('/likes/:id', async (req, res) => {
   try {
     const page = await getPage(req.params.id);
     if (!page) return res.status(404).send(emailLinkPage('Page not found', '<h1>This page is closed</h1><p>Its owner may have switched it off.</p><br/><a href="/">Go to HaHa.com</a>'));
-    const jokes = await getPageJokes(page);
-    const name  = escHtml(page.name);
-    const total = jokes[0]?.total || 0;
+    const name   = escHtml(page.name);
+    const counts = await getPageCounts(page);
+    const sum    = key => counts.reduce((n, c) => n + c[key], 0);
+    const total  = sum('n');
+
+    // ?show= picks a group, ?n= is the length of the list, ?one= goes through the jokes one at a time
+    const show     = String(req.query.show || '');
+    const really   = show === 'really';
+    const category = counts.find(c => 'c-' + c.name === show)?.name || null;
+    const group    = really ? sum('really') : category ? counts.find(c => c.name === category).n : total;
+    const one      = Math.max(parseInt(req.query.one) || 0, 0);
+    const length   = Math.min(Math.max(parseInt(req.query.n) || 20, 20), 500);
+    const jokes    = await getPageJokes(page, { category, really, limit: one ? 1 : length, offset: one ? Math.max(one - 1, 0) : 0 });
+    const link     = (more, to = show) => {
+      const q = new URLSearchParams({ ...(to && { show: to }), ...more }).toString();
+      return escHtml(`/likes/${page.id}${q ? '?' + q : ''}`);
+    };
+    // The row of groups is only worth it once there are enough jokes to look through
+    const big    = counts.filter(c => c.n >= 3).slice(0, 6);
+    const groups = total < 12 ? [] : [['', 'All', total],
+      ...(sum('really') && sum('really') < total ? [['really', '🤣 Really Funny', sum('really')]] : []),
+      ...(big.length > 1 ? big.map(c => ['c-' + c.name, c.name, c.n]) : [])];
+    const menu = groups.length < 2 ? '' : `<nav aria-label="Kinds of jokes">${groups.map(([to, label, n]) =>
+      `<a href="${link({}, to)}"${to === show ? ' aria-current="page"' : ''}>${escHtml(label)} <small>${n}</small></a>`).join('')}</nav>`;
     res.set('Cache-Control', 'no-store').send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -712,30 +733,50 @@ header p{color:#b8b8cc;margin:8px 0 20px}
 button,.cta{display:inline-block;min-height:48px;padding:11px 32px;border-radius:50px;border:1px solid transparent;background:#ff3c6e;color:#fff;
   font:800 1rem/1.5 system-ui,sans-serif;text-decoration:none;cursor:pointer}
 button.on{background:transparent;border-color:#77779a}
-[hidden]{display:none}
+[hidden]{display:none!important}
 #msg{min-height:1.6em;margin:10px 0 0}
 article{background:#15152a;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:22px;margin-bottom:14px;overflow-wrap:anywhere}
 .mark{color:#ffb347;font-size:.9rem;font-weight:700;margin-bottom:8px}
 .story{white-space:pre-line;color:#e4e4f0}
 .punch{white-space:pre-line;color:#ffb347;font-weight:700;margin:12px 0}
+nav{display:flex;gap:8px;margin:0 -16px 12px;padding:4px 16px;overflow-x:auto;scrollbar-width:none}
+@media(min-width:640px){nav{flex-wrap:wrap}}
+nav a{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:50px;border:1px solid #44446a;color:#f0f0f8;text-decoration:none;font-size:.95rem;font-weight:700}
+nav small{color:#b8b8cc;font-weight:400}
+nav a[aria-current]{background:#f0f0f8;border-color:#f0f0f8;color:#08080f}
+nav a[aria-current] small{color:#44445a}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin-bottom:12px;color:#b8b8cc}
+.line{border:1px solid #77779a;background:transparent}
+.rate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.rate button{padding:10px 4px;border-radius:14px;background:#1a1a34;border-color:#44446a;font-size:.95rem}
+.one header{padding:16px 0 0}
+.one h1{font-size:1.15rem}
+.one header p:not(#msg),.one #follow{display:none}
+.steps{display:flex;justify-content:space-between;gap:12px}
 footer{text-align:center;padding-top:24px}
 </style>
 </head>
-<body>
+<body${one && jokes.length ? ' class="one"' : ''}>
 <main>
   <a class="home" href="/">😂 HaHa.com</a>
   <header>
     <h1>Jokes ${name} likes</h1>
-    <p>${total ? `${total.toLocaleString('en-US')} joke${total === 1 ? '' : 's'} made ${name} laugh.${total > jokes.length ? ` Here are the newest ${jokes.length}.` : ''}` : 'Nothing here yet.'}</p>
+    <p>${total ? `${total.toLocaleString('en-US')} joke${total === 1 ? '' : 's'} made ${name} laugh.` : 'Nothing here yet.'}</p>
     <button id="follow" hidden></button>
     <p id="msg" role="status"></p>
   </header>
-  ${jokes.map(j => `<article>
+  ${one ? '' : menu}
+  ${one ? `<div class="bar"><span>${jokes.length ? `${one} of ${group}` : "That's all of them!"}</span><a href="${link({})}">See the list</a></div>`
+    : group > 1 ? `<div class="bar"><span>${sum('really') && !really ? 'Really funny ones first' : ''}</span><a href="${link({ one: 1 })}">One at a time</a></div>` : ''}
+  ${jokes.map((j, i) => `<article id="j${i + 1}">
     <div class="mark">${EMAIL_RATINGS[j.rating]}</div>
     <div class="story">${escHtml(j.story)}</div>
     <div class="punch">${escHtml(j.punchline)}</div>
-    <a href="/?joke=${j.id}">Rate it yourself</a>
+    ${one ? '' : `<a href="/?joke=${j.id}">Rate it yourself</a>`}
   </article>`).join('')}
+  ${one && jokes.length ? `<div class="rate" id="rate" hidden>${Object.entries(EMAIL_RATINGS).reverse().map(([r, label]) => `<button data-r="${r}">${label}</button>`).join('')}</div>
+  <div class="steps">${one > 1 ? `<a class="cta line" href="${link({ one: one - 1 })}">Back</a>` : '<span></span>'}<a class="cta line" id="next" href="${link({ one: one + 1 })}">Next</a></div>` : ''}
+  ${!one && group > jokes.length && length < 500 ? `<p style="text-align:center"><a class="cta line" href="${link({ n: length + 20 })}#j${length + 1}">Show more</a></p>` : ''}
   <footer><a class="cta" href="/">Get more jokes</a></footer>
 </main>
 <script>
@@ -765,8 +806,22 @@ fetch(url, { headers }).then(r => r.json()).then(d => {
       catch (e) { msg.textContent = "Your browser didn't let us copy it. Copy the address at the top of the browser instead."; }
     };
   }
-  else if (!d.error) show(d.following);
+  else if (!d.error) {
+    show(d.following);
+    const rate = document.getElementById('rate');
+    if (rate) rate.hidden = false;
+  }
 }).catch(() => {});
+// One at a time: a rating also brings the next joke
+document.querySelectorAll('#rate button').forEach(b => {
+  b.onclick = async () => {
+    try {
+      const d = await (await fetch('/api/jokes/${one && jokes[0] ? jokes[0].id : 0}/rate', { method: 'POST', headers, body: JSON.stringify({ rating: b.dataset.r }) })).json();
+      if (d.ok) return location.assign(document.getElementById('next').href);
+    } catch (e) {}
+    msg.textContent = "That didn't save. Please try again.";
+  };
+});
 btn.onclick = async () => {
   btn.disabled = true;
   try {

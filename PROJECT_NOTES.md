@@ -29,7 +29,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] Share pop-up: email it to a friend (login needed, limits in `JOKE_EMAILS` in `db.js`, the friend can
       answer Funny or Not funny, which the sender hears about, and can stop these emails;
       `saved_friends` keeps the addresses for the sender's own list only), text it or use another app, copy the link. Link previews show the setup only (`share-image.js`)
-- [x] Page with the jokes a person likes, `/likes/:id`: off until they open it under Me, nickname only, no NSFW.
+- [x] Page with the jokes a person likes, `/likes/:id`: off until they open it under Me, nickname only, no NSFW. Really Funny ones first; from 12 jokes a row of groups (`?show=`); Show more (`?n=`); one at a time with rating buttons (`?one=`).
       Others can follow it, and see what those people like in Top, under Following
 - [x] Daily joke page — `/daily` with countdown to next joke, OG tags
 - [x] PWA (service worker registered, installable)

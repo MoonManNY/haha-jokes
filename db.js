@@ -1165,14 +1165,25 @@ async function getPage(pageId) {
   return page || null;
 }
 
-// What they liked, newest first. 18+ jokes are never on the page.
-async function getPageJokes(page, limit = 50) {
+// What they liked: the really funny ones first, then the newest. 18+ jokes are never on the page.
+const PAGE_LIKES = `FROM user_ratings ur JOIN jokes j ON j.id = ur.joke_id
+    WHERE ur.session_id = $1 AND ur.rating IN ('funny', 'really') AND ${LIVE} AND is_nsfw = 0`;
+
+async function getPageJokes(page, { category = null, really = false, limit = 20, offset = 0 } = {}) {
   const { rows } = await pool.query(`
-    SELECT j.id, j.title, j.category, j.story, j.punchline, ur.rating, COUNT(*) OVER ()::int AS total
-    FROM user_ratings ur JOIN jokes j ON j.id = ur.joke_id
-    WHERE ur.session_id = $1 AND ur.rating IN ('funny', 'really') AND ${LIVE} AND is_nsfw = 0
-    ORDER BY ur.rated_at DESC LIMIT $2
-  `, [page.session_id, limit]);
+    SELECT j.id, j.title, j.category, j.story, j.punchline, ur.rating ${PAGE_LIKES}
+      AND ($2::text IS NULL OR j.category = $2) AND ($3 = 0 OR ur.rating = 'really')
+    ORDER BY ur.rating DESC, ur.rated_at DESC, j.id LIMIT $4 OFFSET $5
+  `, [page.session_id, category, really ? 1 : 0, limit, offset]);
+  return rows;
+}
+
+// How many there are in each category, the biggest first
+async function getPageCounts(page) {
+  const { rows } = await pool.query(`
+    SELECT j.category AS name, COUNT(*)::int AS n, (COUNT(*) FILTER (WHERE ur.rating = 'really'))::int AS really
+    ${PAGE_LIKES} GROUP BY j.category ORDER BY n DESC, name
+  `, [page.session_id]);
   return rows;
 }
 
@@ -2163,7 +2174,7 @@ module.exports = {
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
-  setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
+  setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
   saveFriend, getFriends, forgetFriend,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
