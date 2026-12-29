@@ -694,6 +694,7 @@ header p{color:#b8b8cc;margin:8px 0 20px}
 button,.cta{display:inline-block;min-height:48px;padding:11px 32px;border-radius:50px;border:1px solid transparent;background:#ff3c6e;color:#fff;
   font:800 1rem/1.5 system-ui,sans-serif;text-decoration:none;cursor:pointer}
 button.on{background:transparent;border-color:#77779a}
+[hidden]{display:none}
 #msg{min-height:1.6em;margin:10px 0 0}
 article{background:#15152a;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:22px;margin-bottom:14px;overflow-wrap:anywhere}
 .mark{color:#ffb347;font-size:.9rem;font-weight:700;margin-bottom:8px}
@@ -737,7 +738,15 @@ function show(on) {
   btn.hidden = false;
 }
 fetch(url, { headers }).then(r => r.json()).then(d => {
-  if (d.mine) msg.textContent = 'This is your page. Send its address to anyone.';
+  if (d.mine) {
+    msg.textContent = 'This is your page. Anyone with the link can see it.';
+    btn.textContent = 'Copy the link';
+    btn.hidden = false;
+    btn.onclick = async () => {
+      try { await navigator.clipboard.writeText(location.href); msg.textContent = 'Link copied. Send it to anyone.'; }
+      catch (e) { msg.textContent = "Your browser didn't let us copy it. Copy the address at the top of the browser instead."; }
+    };
+  }
   else if (!d.error) show(d.following);
 }).catch(() => {});
 btn.onclick = async () => {
