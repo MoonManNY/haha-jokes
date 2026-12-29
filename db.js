@@ -4,14 +4,27 @@ const classics = require('./classics');
 const { madeUpName } = require('./leaderboard');
 const { fixJoke, hasStrayBreaks } = require('./linebreaks');
 const { categoryName } = require('./categories');
+const { findSimilarPairs } = require('./similar');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
 });
 
+// Without this, one dropped database connection stops the whole site. The pool opens a new one.
+pool.on('error', err => console.error('[DB] Lost a connection:', err.message));
+
 // ── Init ──────────────────────────────────────────────────────
 async function initDb() {
+  // Duplicate scans used to run inside the database for hours. One left over from before a restart
+  // blocks the changes to the jokes table below, and the site would never start.
+  const { rows: leftover } = await pool.query(`
+    SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+    WHERE usename = current_user AND datname = current_database() AND pid <> pg_backend_pid()
+      AND state = 'active' AND query ~ '^\\s*INSERT INTO potential_duplicates'
+  `);
+  if (leftover.length) console.log('[DB] Ended an old duplicate scan that was still running.');
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS jokes (
       id            SERIAL PRIMARY KEY,
@@ -1097,18 +1110,25 @@ async function undoCombineCategories() {
 }
 
 // ── Duplicate detection ───────────────────────────────────────
-async function scanForDuplicates() {
+let runningScan = null; // a second click waits for the scan that is already running
+function scanForDuplicates() {
+  runningScan ??= runDuplicateScan().finally(() => { runningScan = null; });
+  return runningScan;
+}
+
+async function runDuplicateScan() {
+  const { rows } = await pool.query(
+    `SELECT id, story || ' ' || punchline AS text FROM jokes WHERE is_archived = 0`);
+  const { rows: known } = await pool.query('SELECT joke_a_id AS a, joke_b_id AS b FROM potential_duplicates');
+  const seen = new Set(known.map(k => `${k.a}-${k.b}`));
+  const pairs = (await findSimilarPairs(rows)).filter(p => !seen.has(`${p.a}-${p.b}`)).slice(0, 500);
+  // Joins jokes, so a joke deleted during the scan is left out
   const { rowCount } = await pool.query(`
     INSERT INTO potential_duplicates (joke_a_id, joke_b_id, similarity)
-    SELECT a.id, b.id,
-      similarity(lower(a.story || ' ' || a.punchline), lower(b.story || ' ' || b.punchline))
-    FROM jokes a
-    JOIN jokes b ON b.id > a.id
-    WHERE a.is_archived = 0 AND b.is_archived = 0
-      AND similarity(lower(a.story || ' ' || a.punchline), lower(b.story || ' ' || b.punchline)) > 0.65
-    LIMIT 500
+    SELECT a.id, b.id, p.s FROM unnest($1::int[], $2::int[], $3::real[]) AS p(a, b, s)
+    JOIN jokes a ON a.id = p.a JOIN jokes b ON b.id = p.b
     ON CONFLICT (joke_a_id, joke_b_id) DO NOTHING
-  `);
+  `, [pairs.map(p => p.a), pairs.map(p => p.b), pairs.map(p => p.similarity)]);
   return rowCount || 0;
 }
 

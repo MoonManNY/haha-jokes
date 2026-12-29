@@ -139,6 +139,7 @@ jokes-app/
   scraper.js         — Reddit + API scraping, dataset import, hate filter
   deduplicator.js    — Claude Haiku AI duplicate detection
   categories.js      — One name for categories that mean the same
+  similar.js         — Finds jokes with nearly the same text (duplicate scan)
   linebreaks.js      — Repairs line breaks in the middle of sentences
   package.json
   public/
