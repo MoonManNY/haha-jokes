@@ -17,6 +17,7 @@ const {
   getLeaderboard, setNickname, getNicknames, removeNickname,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
+  getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
@@ -716,6 +717,22 @@ tick(); setInterval(tick, 1000);
 </body>
 </html>`);
   } catch(e) { res.redirect('/'); }
+});
+
+// Admin: jokes with stray line breaks, before and after repair
+app.get('/api/admin/line-breaks', async (req, res) => {
+  try { res.json(await getLineBreakStatus(Math.max(0, parseInt(req.query.offset) || 0))); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/line-breaks/fix', async (_req, res) => {
+  try { res.json(await applyLineBreakFixes()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/line-breaks/undo', async (_req, res) => {
+  try { res.json(await undoLineBreakFixes()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Admin: scan for duplicates
