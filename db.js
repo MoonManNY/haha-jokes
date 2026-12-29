@@ -2,16 +2,29 @@ const { Pool } = require('pg');
 const crypto   = require('crypto');
 const classics = require('./classics');
 const { madeUpName } = require('./leaderboard');
-const { fixJoke, hasStrayBreaks } = require('./linebreaks');
+const { cleanJoke, isVisible } = require('./cleanup');
 const { categoryName } = require('./categories');
+const { findSimilarPairs } = require('./similar');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false
 });
 
+// Without this, one dropped database connection stops the whole site. The pool opens a new one.
+pool.on('error', err => console.error('[DB] Lost a connection:', err.message));
+
 // ── Init ──────────────────────────────────────────────────────
 async function initDb() {
+  // Duplicate scans used to run inside the database for hours. One left over from before a restart
+  // blocks the changes to the jokes table below, and the site would never start.
+  const { rows: leftover } = await pool.query(`
+    SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+    WHERE usename = current_user AND datname = current_database() AND pid <> pg_backend_pid()
+      AND state = 'active' AND query ~ '^\\s*INSERT INTO potential_duplicates'
+  `);
+  if (leftover.length) console.log('[DB] Ended an old duplicate scan that was still running.');
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS jokes (
       id            SERIAL PRIMARY KEY,
@@ -137,7 +150,7 @@ async function initDb() {
     )
   `);
 
-  // Jokes whose line breaks were repaired from the admin page: the text before and after, for undo
+  // Jokes whose text was cleaned up from the admin page: the text before and after, for undo
   await pool.query(`
     CREATE TABLE IF NOT EXISTS line_break_fixes (
       joke_id       INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
@@ -182,7 +195,7 @@ function shortHash(story) {
 }
 
 // ── Insert (with dedup) ───────────────────────────────────────
-// Every new joke comes through here, so this is where stray line breaks are repaired
+// Every new joke comes through here, so this is where the text is cleaned up
 // and where a category such as "Animal" becomes "Animals".
 // The hashes use the text as it arrived, to keep matching jokes stored before that.
 async function insertJoke(joke) {
@@ -194,7 +207,7 @@ async function insertJoke(joke) {
     'SELECT id FROM jokes WHERE short_hash = $1', [sh]
   );
   if (similar.length > 0) return null;
-  const { title, story, punchline } = fixJoke(joke);
+  const { title, story, punchline } = cleanJoke(joke);
 
   try {
     const { rows } = await pool.query(`
@@ -1007,31 +1020,37 @@ async function purgeHatefulJokes() {
   if (rowCount > 0) console.log(`[DB] Purged ${rowCount} hateful jokes`);
 }
 
-// ── Line break repair for jokes stored earlier ────────────────
-// Jokes that would change, leaving out ones already repaired: any difference since then is an
-// edit made on purpose. "stray" marks the ones with breaks in the wrong place; the others only
-// have invisible leftovers, such as spaces at the end of a line.
-async function findLineBreakFixes() {
+// ── Clean-up of jokes stored earlier ──────────────────────────
+// Jokes that would change. A joke that was edited after an earlier clean-up is left out: any
+// difference there was made on purpose. "visible" is false for leftovers nobody can see, such as
+// spaces at the end of a line.
+async function findCleanups() {
   const { rows } = await pool.query(`
-    SELECT id, title, story, punchline FROM jokes
-    WHERE id NOT IN (SELECT joke_id FROM line_break_fixes) ORDER BY id
+    SELECT j.id, j.title, j.story, j.punchline FROM jokes j
+    LEFT JOIN line_break_fixes f ON f.joke_id = j.id
+    WHERE f.joke_id IS NULL
+       OR (j.title = f.new_title AND j.story = f.new_story AND j.punchline = f.new_punchline)
+    ORDER BY j.id
   `);
-  const letters = j => [j.title, j.story, j.punchline].map(t => (t || '').replace(/\s+/g, '')).join('|');
-  return rows.map(before => ({ id: before.id, before, after: fixJoke(before) }))
-    .filter(({ before, after }) => (before.title || '') !== after.title
-      || before.story !== after.story || before.punchline !== after.punchline)
-    .filter(({ before, after }) => letters(before) === letters(after)) // spacing only, never words
-    .map(f => ({ ...f, stray: hasStrayBreaks(f.before) }));
+  const fixes = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (i % 200 === 199) await new Promise(setImmediate); // lets the site answer visitors in between
+    const before = rows[i], after = cleanJoke(before);
+    if ((before.title || '') !== after.title || before.story !== after.story || before.punchline !== after.punchline) {
+      fixes.push({ id: before.id, before, after, visible: isVisible(before, after) });
+    }
+  }
+  return fixes;
 }
 
 async function getLineBreakStatus(offset = 0, limit = 10) {
-  const stray = (await findLineBreakFixes()).filter(f => f.stray);
+  const visible = (await findCleanups()).filter(f => f.visible);
   const { rows: [{ n }] } = await pool.query('SELECT COUNT(*)::int AS n FROM line_break_fixes');
-  return { total: stray.length, fixed: n, examples: stray.slice(offset, offset + limit) };
+  return { total: visible.length, fixed: n, examples: visible.slice(offset, offset + limit) };
 }
 
 async function applyLineBreakFixes() {
-  const fixes = await findLineBreakFixes();
+  const fixes = await findCleanups();
   return inTransaction(async client => {
     for (let i = 0; i < fixes.length; i += 500) {
       const batch = fixes.slice(i, i + 500);
@@ -1048,16 +1067,17 @@ async function applyLineBreakFixes() {
         )
         INSERT INTO line_break_fixes (joke_id, old_title, old_story, old_punchline, new_title, new_story, new_punchline)
         SELECT f.* FROM f JOIN updated u ON u.id = f.id
-        ON CONFLICT (joke_id) DO NOTHING
+        ON CONFLICT (joke_id) DO UPDATE SET -- the old text stays the original, so undo goes all the way back
+          new_title = EXCLUDED.new_title, new_story = EXCLUDED.new_story, new_punchline = EXCLUDED.new_punchline
       `, [batch.map(f => f.id),
         ...['title', 'story', 'punchline'].map(k => batch.map(f => f.before[k])),
         ...['title', 'story', 'punchline'].map(k => batch.map(f => f.after[k]))]);
     }
-    return { fixed: fixes.filter(f => f.stray).length };
+    return { fixed: fixes.filter(f => f.visible).length };
   });
 }
 
-// Puts the earlier text back, except in jokes that were edited after the repair
+// Puts the earlier text back, except in jokes that were edited after the clean-up
 async function undoLineBreakFixes() {
   return inTransaction(async client => {
     const { rowCount } = await client.query(`
@@ -1119,18 +1139,25 @@ async function undoCombineCategories() {
 }
 
 // ── Duplicate detection ───────────────────────────────────────
-async function scanForDuplicates() {
+let runningScan = null; // a second click waits for the scan that is already running
+function scanForDuplicates() {
+  runningScan ??= runDuplicateScan().finally(() => { runningScan = null; });
+  return runningScan;
+}
+
+async function runDuplicateScan() {
+  const { rows } = await pool.query(
+    `SELECT id, story || ' ' || punchline AS text FROM jokes WHERE is_archived = 0`);
+  const { rows: known } = await pool.query('SELECT joke_a_id AS a, joke_b_id AS b FROM potential_duplicates');
+  const seen = new Set(known.map(k => `${k.a}-${k.b}`));
+  const pairs = (await findSimilarPairs(rows)).filter(p => !seen.has(`${p.a}-${p.b}`)).slice(0, 500);
+  // Joins jokes, so a joke deleted during the scan is left out
   const { rowCount } = await pool.query(`
     INSERT INTO potential_duplicates (joke_a_id, joke_b_id, similarity)
-    SELECT a.id, b.id,
-      similarity(lower(a.story || ' ' || a.punchline), lower(b.story || ' ' || b.punchline))
-    FROM jokes a
-    JOIN jokes b ON b.id > a.id
-    WHERE a.is_archived = 0 AND b.is_archived = 0
-      AND similarity(lower(a.story || ' ' || a.punchline), lower(b.story || ' ' || b.punchline)) > 0.65
-    LIMIT 500
+    SELECT a.id, b.id, p.s FROM unnest($1::int[], $2::int[], $3::real[]) AS p(a, b, s)
+    JOIN jokes a ON a.id = p.a JOIN jokes b ON b.id = p.b
     ON CONFLICT (joke_a_id, joke_b_id) DO NOTHING
-  `);
+  `, [pairs.map(p => p.a), pairs.map(p => p.b), pairs.map(p => p.similarity)]);
   return rowCount || 0;
 }
 

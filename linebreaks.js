@@ -109,9 +109,4 @@ function fixJoke({ title, story, punchline }) {
   };
 }
 
-// True if the joke has breaks in the wrong place, not just untidy spaces nobody can see
-function hasStrayBreaks(joke) {
-  return ['story', 'punchline'].some(f => tidy(joke[f]) !== fixLineBreaks(joke[f]));
-}
-
-module.exports = { fixJoke, fixLineBreaks, hasStrayBreaks };
+module.exports = { fixJoke, fixLineBreaks };
