@@ -1566,9 +1566,11 @@ async function decideScan(jokeId, show) {
 // with no bar they all come back. Visitors have the last word once enough of them have rated a joke, also
 // for jokes nobody has read yet, and a joke John put back always stays.
 
+const DEFAULT_BAR = 7.25; // John's choice from samples, 2026-12-29. The admin page can change it.
 async function getQualityBar() {
   const { rows: [s] } = await pool.query("SELECT value FROM app_settings WHERE key = 'quality_bar'");
-  return s && s.value ? Number(s.value) : null;
+  if (!s) return DEFAULT_BAR;
+  return s.value ? Number(s.value) : null; // empty: no bar
 }
 
 async function applyQuality() {
