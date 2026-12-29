@@ -622,7 +622,7 @@ async function scrapeOnce() {
       const jokes = (await source.fetch()).filter(j => !isHateful(j));
       let added = 0;
       for (const joke of jokes) {
-        if (await insertJoke(joke)) added++;
+        if (await insertJoke({ ...joke, is_waiting: true })) added++; // off the site until it is checked
       }
       totalAdded += added;
       console.log(`[Scraper]   ${source.name}: fetched ${jokes.length}, added ${added} new`);
@@ -652,6 +652,8 @@ function isHateful(joke) {
 
 // ── One-time dataset import ───────────────────────────────────
 async function importDatasets() {
+  // The first import fills an empty site. Anything that turns up later has to be checked first.
+  const is_waiting = await getTotalCount() >= 2000;
   const datasets = [
     {
       name: 'stupidstuff.json',
@@ -729,7 +731,7 @@ async function importDatasets() {
       const jokes = ds.parse(raw).filter(j => !isHateful(j));
       let added = 0;
       for (const joke of jokes) {
-        if (await insertJoke(joke)) added++;
+        if (await insertJoke({ ...joke, is_waiting })) added++;
       }
       console.log(`[Scraper] ${ds.name}: ${jokes.length} parsed, ${added} added`);
     } catch(err) {
