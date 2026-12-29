@@ -1188,7 +1188,7 @@ async function changeRating(id, rating) {
   if (!joke || joke.rating === rating) return toggleChange(id, false);
   const btns = document.querySelectorAll(`#cr${id} .srbtn`);
   btns.forEach(b => { b.disabled = true; });
-  const saved = await POST(`/api/jokes/${id}/rate`, { rating }).catch(() => ({ error: true }));
+  const saved = await SAVE(`/api/jokes/${id}/rate`, { rating }).catch(() => ({ error: true }));
   if (!saved.ok) {
     btns.forEach(b => { b.disabled = false; });
     return showToast('That didn\'t save. Please try again in a minute.');
