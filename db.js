@@ -350,7 +350,8 @@ async function getNextJoke(sessionId, category, adult = false, categories = null
 // ── Rate a joke ───────────────────────────────────────────────
 const RATING_COLUMN = { not: 'not_count', funny: 'funny_count', really: 'really_count' };
 
-// Each session counts once per joke. Rating again moves the vote instead of adding another.
+// Each session counts once per joke. Rating again moves the vote instead of adding another,
+// and keeps the first date so that old jokes don't count again for the week or the streak.
 async function rateJoke(sessionId, jokeId, rating) {
   const client = await pool.connect();
   try {
@@ -367,7 +368,9 @@ async function rateJoke(sessionId, jokeId, rating) {
       );
       previous = rows[0]?.rating;
       await client.query(
-        'UPDATE user_ratings SET rating = $3, rated_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND joke_id = $2',
+        `UPDATE user_ratings SET rating = $3,
+           rated_at = CASE WHEN rating = 'skip' THEN CURRENT_TIMESTAMP ELSE rated_at END
+         WHERE session_id = $1 AND joke_id = $2`,
         [sessionId, jokeId, rating]
       );
     }
@@ -398,16 +401,16 @@ async function rateJoke(sessionId, jokeId, rating) {
   }
 }
 
-// ── My Laughs (rated funny/really) ───────────────────────────
-async function getRatedJokes(sessionId) {
+// ── My Laughs (rated funny/really, and not funny when asked) ──
+async function getRatedJokes(sessionId, withNot = false) {
   const { rows } = await pool.query(`
     SELECT j.*, ur.rating, ur.rated_at
     FROM jokes j
     JOIN user_ratings ur ON j.id = ur.joke_id
-    WHERE ur.session_id = $1 AND ur.rating IN ('funny','really')
+    WHERE ur.session_id = $1 AND ur.rating = ANY($2)
     AND ${LIVE}
     ORDER BY ur.rated_at DESC
-  `, [sessionId]);
+  `, [sessionId, withNot ? ['funny', 'really', 'not'] : ['funny', 'really']]);
   return rows;
 }
 

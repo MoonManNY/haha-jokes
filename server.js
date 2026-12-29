@@ -135,9 +135,10 @@ app.post('/api/jokes/:id/rate', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// My Laughs — jokes rated funny or really
+// My Laughs — jokes rated funny or really. not=1 adds the ones rated not funny, so that rating
+// can be changed too. Pages saved by the browser before that existed don't ask for them.
 app.get('/api/jokes/rated', async (req, res) => {
-  try { res.json((await getRatedJokes(req.sid)).map(publicJoke)); }
+  try { res.json((await getRatedJokes(req.sid, req.query.not === '1')).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 

@@ -209,12 +209,14 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 .lcard:hover{border-color:rgba(255,255,255,.13)}
 .lcard.really{border-left:3px solid var(--green)}
 .lcard.funny{border-left:3px solid var(--yellow)}
+.lcard.not{border-left:3px solid var(--red)}
 .lcard-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .lcard-title{font-size:clamp(.9rem,3.5vw,1.05rem);font-weight:800;color:#fff;line-height:1.3}
 .rating-badge{padding:3px 11px;border-radius:50px;font-size:11px;font-weight:700;
   white-space:nowrap;flex-shrink:0}
 .rb-really{background:rgba(0,230,118,.15);color:var(--green);border:1px solid rgba(0,230,118,.3)}
 .rb-funny{background:rgba(255,224,0,.13);color:var(--yellow);border:1px solid rgba(255,224,0,.3)}
+.rb-not{background:rgba(255,82,82,.12);color:var(--red);border:1px solid rgba(255,82,82,.3)}
 .lcard-story{color:#b0b0c8;line-height:1.75;font-size:clamp(.82rem,2.8vw,.92rem);
   max-height:120px;overflow:hidden;position:relative;transition:max-height .4s}
 .lcard-story.expanded{max-height:1000px}
@@ -224,7 +226,13 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 .lcard-punch{color:var(--a2);font-weight:700;font-style:italic;
   font-size:clamp(.82rem,2.8vw,.92rem);line-height:1.5;border-left:2px solid var(--a2);
   padding-left:12px}
-.lcard-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lcard-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lcard-foot .lcard-date{margin-left:auto}
+.lcard-foot .expand-btn,.lcard-change .srbtn:not(.sn,.sf,.sr){color:#b0b0c8}
+.lcard-change{display:flex;gap:8px}
+.lcard-change[hidden]{display:none}
+.lcard-change .srbtn{flex:1;padding:10px 4px}
+.lcard-change .srbtn:disabled{opacity:.5;cursor:default}
 .expand-btn{background:transparent;border:1px solid var(--border);color:var(--muted);
   padding:5px 14px;border-radius:50px;cursor:pointer;font-size:11px;transition:all .15s}
 .expand-btn:hover{border-color:rgba(255,255,255,.18);color:var(--text)}
@@ -656,9 +664,10 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div class="laughs-header">My Laughs <span id="laughsCount"></span></div>
       <div class="lb-name" id="laughsName"></div>
       <div class="laughs-filter">
-        <button class="filter-btn on" data-f="all"    onclick="setFilter(this,'all')">All</button>
+        <button class="filter-btn on" data-f="all"    onclick="setFilter(this,'all')">All Laughs</button>
         <button class="filter-btn"   data-f="really"  onclick="setFilter(this,'really')">🤣 Really Funny</button>
         <button class="filter-btn"   data-f="funny"   onclick="setFilter(this,'funny')">😄 Funny</button>
+        <button class="filter-btn"   data-f="not"     onclick="setFilter(this,'not')">😑 Not Funny</button>
       </div>
       <div id="laughsList"></div>
     </div>
@@ -1105,13 +1114,21 @@ function setFilter(btn, f) {
 }
 
 async function refreshLaughs() {
-  try { laughsData = await GET('/api/jokes/rated'); renderLaughs(); }
+  try { laughsData = await GET('/api/jokes/rated?not=1'); renderLaughs(); }
   catch(e) {}
+}
+
+const RATINGS = { not: '😑 Not Funny', funny: '😄 Funny', really: '🤣 Really Funny' };
+
+function showLaughsCount() {
+  const laughs = laughsData.filter(j => j.rating !== 'not').length;
+  document.getElementById('laughsCount').textContent = laughs ? `(${laughs})` : '';
+  document.getElementById('laughsDot').classList.toggle('on', laughs > 0);
 }
 
 function renderLaughs() {
   const rated = laughsFilter === 'all'
-    ? laughsData
+    ? laughsData.filter(j => j.rating !== 'not')
     : laughsData.filter(j => j.rating === laughsFilter);
   const data   = adultMode ? rated : rated.filter(j => !j.is_nsfw);
   const hidden = rated.length - data.length;
@@ -1119,10 +1136,7 @@ function renderLaughs() {
     <button class="modal-link" onclick="openAdult()">Show</button></div>` : '';
 
   const list = document.getElementById('laughsList');
-  const dot  = document.getElementById('laughsDot');
-  document.getElementById('laughsCount').textContent =
-    laughsData.length ? `(${laughsData.length})` : '';
-  dot.classList.toggle('on', laughsData.length > 0);
+  showLaughsCount();
 
   if (data.length === 0) {
     list.innerHTML = note + `<div class="laughs-empty">
@@ -1133,16 +1147,13 @@ function renderLaughs() {
   }
 
   list.innerHTML = note + data.map(j => {
-    const badge = j.rating === 'really'
-      ? '<span class="rating-badge rb-really">🤣 Really Funny</span>'
-      : '<span class="rating-badge rb-funny">😄 Funny</span>';
     const dateStr = new Date(j.rated_at).toLocaleDateString(undefined,{month:'short',day:'numeric'});
     const preview = j.story.split('\n\n')[0].replace(/\n/g,' ');
     return `
-    <div class="lcard ${j.rating}">
+    <div class="lcard ${j.rating}" id="lc${j.id}">
       <div class="lcard-top">
         <div class="lcard-title">${esc(j.title || j.category)}</div>
-        ${badge}
+        <span class="rating-badge rb-${j.rating}">${RATINGS[j.rating]}</span>
       </div>
       <div class="lcard-story" id="ls${j.id}">${esc(preview)}</div>
       <div class="lcard-punch">${esc(j.punchline)}</div>
@@ -1150,10 +1161,53 @@ function renderLaughs() {
         <button class="expand-btn" onclick="expandStory(${j.id})" id="eb${j.id}">
           Read full story ↓
         </button>
+        <button class="expand-btn" onclick="toggleChange(${j.id})" id="cb${j.id}" aria-expanded="false">Change rating</button>
         <span class="lcard-date">${dateStr}</span>
       </div>
+      <div class="lcard-change" id="cr${j.id}" hidden>${changeButtons(j)}</div>
     </div>`;
   }).join('');
+}
+
+function changeButtons(j) {
+  return [['not', 'sn', '😑 Not'], ['funny', 'sf', '😄 Funny'], ['really', 'sr', '🤣 Really']].map(([r, cls, label]) =>
+    `<button class="srbtn ${j.rating === r ? cls : ''}" aria-pressed="${j.rating === r}" onclick="changeRating(${j.id},'${r}')">${label}</button>`
+  ).join('');
+}
+
+function toggleChange(id, open = document.getElementById('cr'+id).hidden) {
+  document.getElementById('cr'+id).hidden = !open;
+  const btn = document.getElementById('cb'+id);
+  btn.textContent = open ? 'Cancel' : 'Change rating';
+  btn.setAttribute('aria-expanded', open);
+}
+
+// The card stays where it is, even under a filter it no longer fits, so a wrong tap is easy to fix
+async function changeRating(id, rating) {
+  const joke = laughsData.find(j => j.id === id);
+  if (!joke || joke.rating === rating) return toggleChange(id, false);
+  const btns = document.querySelectorAll(`#cr${id} .srbtn`);
+  btns.forEach(b => { b.disabled = true; });
+  const saved = await SAVE(`/api/jokes/${id}/rate`, { rating }).catch(() => ({ error: true }));
+  if (!saved.ok) {
+    btns.forEach(b => { b.disabled = false; });
+    return showToast('That didn\'t save. Please try again in a minute.');
+  }
+  // The list may have been loaded or drawn again while saving
+  const now = laughsData.find(j => j.id === id);
+  if (now) now.rating = rating;
+  if (searchCache[id]) searchCache[id].user_rating = rating;
+  showLaughsCount();
+  refreshStats();
+  showToast(`Changed to ${RATINGS[rating]}`);
+  const card = document.getElementById('lc'+id);
+  if (!card || !now) return;
+  card.className = `lcard ${rating}`;
+  const badge = card.querySelector('.rating-badge');
+  badge.className = `rating-badge rb-${rating}`;
+  badge.textContent = RATINGS[rating];
+  document.getElementById('cr'+id).innerHTML = changeButtons(now);
+  toggleChange(id, false);
 }
 
 function expandStory(id) {
