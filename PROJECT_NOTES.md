@@ -32,8 +32,10 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
       Others can follow it, and see what those people like in Top, under Following
 - [x] Daily joke page — `/daily` with countdown to next joke, OG tags
 - [x] PWA (service worker registered, installable)
-- [x] Sitemap — `/sitemap.xml` dynamically generated from DB
-- [x] Schema.org JSON-LD on share and daily pages (SEO)
+- [x] Joke topics for Google, `/jokes` and `/jokes/dad-jokes` and so on (`topics.js`): only checked jokes with
+      finished text, no NSFW. A topic opens by itself at 20 jokes
+- [x] Sitemap — `/sitemap.xml`: topics and checked jokes. Unchecked jokes, and everything on a railway.app
+      address, tell Google not to list them. Once `APP_URL` is https://haha.com the links name that address
 - [x] PNG og:image generated server-side via `@resvg/resvg-js` (no native deps)
 
 ### Admin Panel (`/admin.html`)

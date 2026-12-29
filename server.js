@@ -18,7 +18,7 @@ const {
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
   bookJokeEmail, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
-  getAllJokeIds, purgeHatefulJokes,
+  getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
@@ -29,6 +29,7 @@ const {
 const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
+const { openTopics, topicPage, topicList } = require('./topics');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -125,6 +126,17 @@ const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 
 app.use(express.json());
 app.use('/admin.html', adminAuth, rememberAdmin);
+
+// Google should only know haha.com, not the Railway address the site is tested on. This stops by itself
+// for visitors who come in through haha.com.
+app.use((req, res, next) => {
+  if (/\.railway\.app$/i.test(req.hostname)) res.set('X-Robots-Tag', 'noindex');
+  next();
+});
+// The main page also opens as /?joke=5 and so on. This tells Google that it is all one page.
+const mainPage = (req, res) => res.set('Link', `<${siteUrl(req)}/>; rel="canonical"`)
+  .sendFile(path.join(__dirname, 'public', 'index.html'));
+app.get('/', mainPage);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ── Session middleware ─────────────────────────────────────────
@@ -784,23 +796,19 @@ app.get('/share/:id(\\d+)', async (req, res) => {
     const title   = escHtml(joke.title || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
     const desc    = escHtml((preview + ' …' + joke.punchline).substring(0, 300));
-    const url     = `${req.protocol}://${req.get('host')}/share/${joke.id}`;
+    const url     = `${siteUrl(req)}/share/${joke.id}`;
     // ?by= names the person who shared it, if they have a page
     const by      = req.query.by ? await getPage(String(req.query.by)) : null;
     const image   = `${req.protocol}://${req.get('host')}/api/jokes/${joke.id}/og-image?v=2`; // new number = apps fetch it again
-    const schema  = jsonForScript({
-      '@context': 'https://schema.org', '@type': 'Joke',
-      name: joke.title || joke.category,
-      text: (joke.story + ' ' + joke.punchline).substring(0, 500),
-      url, inLanguage: 'en', genre: joke.category,
-      author: { '@type': 'Organization', name: 'HaHa.com' }
-    });
+    // Google gets the page once the joke has been checked, so it sees only good ones
+    const checked = await isChecked(joke.id);
     res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${title} — HaHa.com</title>
+${checked ? '' : '<meta name="robots" content="noindex"/>\n'}<link rel="canonical" href="${url}"/>
 <meta name="description" content="${desc}"/>
 <meta property="og:title" content="${by ? escHtml(by.name) : 'Somebody'} thinks you'll laugh at this"/>
 <meta property="og:description" content="Tap for the punchline. There are thousands more jokes on HaHa.com."/>
@@ -812,7 +820,6 @@ app.get('/share/:id(\\d+)', async (req, res) => {
 <meta property="og:image:height" content="630"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="theme-color" content="#ff3c6e"/>
-<script type="application/ld+json">${schema}</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;
@@ -869,25 +876,19 @@ app.get('/daily', async (req, res) => {
   try {
     const joke = await getDailyJoke();
     if (!joke) return res.redirect('/');
-    const host     = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+    const host     = siteUrl(req);
     const dailyUrl = `${host}/daily`;
     const imgUrl   = `${host}/api/jokes/${joke.id}/og-image?v=2`;
     const dateStr  = new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' });
     const title    = escHtml(joke.title || joke.category);
     const desc     = escHtml((joke.story.split('\n\n')[0].substring(0, 200) + ' … ' + joke.punchline).substring(0, 300));
-    const schema   = jsonForScript({
-      '@context': 'https://schema.org', '@type': 'Joke',
-      name: 'Joke of the Day — ' + (joke.title || joke.category),
-      text: (joke.story + ' ' + joke.punchline).substring(0, 500),
-      url: dailyUrl, inLanguage: 'en', genre: joke.category,
-      author: { '@type': 'Organization', name: 'HaHa.com' }
-    });
     res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>Joke of the Day — HaHa.com</title>
+<link rel="canonical" href="${dailyUrl}"/>
 <meta name="description" content="${desc}"/>
 <meta property="og:title" content="Joke of the Day — HaHa.com"/>
 <meta property="og:description" content="Tap for the punchline."/>
@@ -900,7 +901,6 @@ app.get('/daily', async (req, res) => {
 <meta name="twitter:description" content="Tap for the punchline."/>
 <meta name="twitter:image" content="${imgUrl}"/>
 <meta name="theme-color" content="#ff3c6e"/>
-<script type="application/ld+json">${schema}</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;
@@ -1102,28 +1102,53 @@ app.post('/api/admin/duplicates/ai-review', adminAuth, async (_req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// Sitemap
+// ── Joke topics (topics.js) ────────────────────────────────────
+// Read at most once a minute: a removed joke is gone from the pages after that
+let checked = null;
+async function checkedJokes() {
+  if (!checked || Date.now() - checked.at > 60 * 1000) {
+    const jokes = await getCheckedJokes();
+    checked = { at: Date.now(), jokes, topics: openTopics(jokes) };
+  }
+  return checked;
+}
+
+app.get('/jokes', async (req, res) => {
+  try { res.send(topicList((await checkedJokes()).topics, siteUrl(req))); }
+  catch (e) { res.redirect('/'); }
+});
+
+app.get('/jokes/:slug', async (req, res) => {
+  try {
+    const { topics } = await checkedJokes();
+    const topic = topics.find(t => t.slug === req.params.slug);
+    // Not a lasting redirect: a topic can close and open again as its number of jokes changes
+    if (!topic) return res.redirect('/jokes');
+    res.send(topicPage(topic, topics, siteUrl(req)));
+  } catch (e) { res.redirect('/'); }
+});
+
+// Sitemap: the pages Google should look at
 app.get('/sitemap.xml', async (req, res) => {
   try {
-    const ids  = await getAllJokeIds();
-    const host = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const locs = ids.map(id => `  <url><loc>${host}/share/${id}</loc><changefreq>monthly</changefreq></url>`).join('\n');
-    res.setHeader('Content-Type', 'application/xml');
-    res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${host}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n  <url><loc>${host}/daily</loc><changefreq>daily</changefreq><priority>0.9</priority></url>\n${locs}\n</urlset>`);
+    const { jokes, topics } = await checkedJokes();
+    const pages = ['/', '/daily', '/jokes', ...topics.map(t => `/jokes/${t.slug}`), ...jokes.map(j => `/share/${j.id}`)];
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
+</urlset>`);
   } catch(e) { res.status(500).end(); }
 });
 
 // Robots.txt
 app.get('/robots.txt', (req, res) => {
-  const host = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
   res.type('text/plain');
-  res.send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/admin/\nSitemap: ${host}/sitemap.xml\n`);
+  res.send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/admin/\nSitemap: ${siteUrl(req)}/sitemap.xml\n`);
 });
 
-// Catch-all → SPA
-app.get('*', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
+app.get('/leaderboard', mainPage);
+// Any other address shows the main page too, but Google hears that it doesn't exist
+app.get('*', (req, res) => mainPage(req, res.status(404)));
 
 // ── Boot ───────────────────────────────────────────────────────
 initDb()
