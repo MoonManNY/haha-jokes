@@ -173,6 +173,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <div class="filters">
       <button class="filt on" data-f="all"      onclick="setFilter(this,'all')">All</button>
       <button class="filt"    data-f="active"   onclick="setFilter(this,'active')">Active</button>
+      <button class="filt"    data-f="pending"  onclick="setFilter(this,'pending')">⏳ Waiting for approval (<span id="pendingCount">…</span>)</button>
       <button class="filt"    data-f="archived" onclick="setFilter(this,'archived')">Archived</button>
       <button class="filt"    data-f="nsfw"     onclick="setFilter(this,'nsfw')">NSFW</button>
     </div>
@@ -276,7 +277,9 @@ async function loadStats() {
   // active / archived counts from sources breakdown
   const all = await api('GET', '/api/admin/jokes?filter=all&limit=1');
   const arc = await api('GET', '/api/admin/jokes?filter=archived&limit=1');
-  document.getElementById('sActive').textContent   = (all.total - arc.total).toLocaleString();
+  const pen = await api('GET', '/api/admin/jokes?filter=pending&limit=1');
+  document.getElementById('pendingCount').textContent = pen.total.toLocaleString();
+  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total).toLocaleString();
   document.getElementById('sArchived').textContent = arc.total.toLocaleString();
 }
 
@@ -305,7 +308,7 @@ function renderJokes(jokes) {
           <span class="badge b-src">${esc(j.source)}</span>
           ${j.is_hot      ? '<span class="badge b-hot">🔥 Hot</span>'      : ''}
           ${j.is_nsfw     ? '<span class="badge b-nsfw">🔞 NSFW</span>'    : ''}
-          ${j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
+          ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
         </div>
       </div>
       <div class="jc-preview">${esc(j.story_preview)}${j.story_preview && j.story_preview.length >= 120 ? '…' : ''}</div>
@@ -313,7 +316,10 @@ function renderJokes(jokes) {
       <div class="jc-meta">😄 ${j.funny_count} &nbsp; 🤣 ${j.really_count} &nbsp; 😑 ${j.not_count} &nbsp; 👁 ${j.times_shown} shown</div>
       <div class="jc-actions">
         <button class="btn btn-sm btn-edit"    onclick="openEdit(${j.id})">✏️ Edit</button>
-        ${j.is_archived
+        ${j.is_pending
+          ? `<button class="btn btn-sm btn-restore" onclick="toggleArchive(${j.id},false)">✅ Approve</button>
+             <button class="btn btn-sm btn-archive" onclick="toggleArchive(${j.id},true)">🚫 Reject</button>`
+          : j.is_archived
           ? `<button class="btn btn-sm btn-restore" onclick="toggleArchive(${j.id},false)">✅ Restore</button>`
           : `<button class="btn btn-sm btn-archive" onclick="toggleArchive(${j.id},true)">📦 Archive</button>`
         }
@@ -370,7 +376,7 @@ let jokeCache = {};
 
 async function openEdit(id) {
   // Fetch full joke
-  const j = await api('GET', `/api/jokes/${id}`);
+  const j = await api('GET', `/api/admin/jokes/${id}`);
   jokeCache[id] = j;
   editingId = id;
   document.getElementById('editId').textContent = `#${id}`;
@@ -418,7 +424,7 @@ async function scrape() {
 
 // ── Helpers ──────────────────────────────────────────────────
 function esc(s) {
-  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 // ── Reports ──────────────────────────────────────────────────
@@ -502,7 +508,7 @@ async function loadDuplicates() {
   document.getElementById('dupList').innerHTML = dups.map(d => `
     <div class="dup-pair" id="dp${d.id}">
       <div class="sim-badge">${Math.round(d.similarity * 100)}% similar
-        ${d.ai_verdict ? `<span class="dup-verdict ${d.ai_verdict}">${d.ai_verdict}</span>` : ''}
+        ${d.ai_verdict ? `<span class="dup-verdict ${esc(d.ai_verdict)}">${esc(d.ai_verdict)}</span>` : ''}
       </div>
       <div class="dup-side">
         <div class="dup-id">Joke #${d.joke_a_id} · ${esc(d.a_category)} · ${esc(d.a_source)}</div>

@@ -50,6 +50,8 @@ async function initDb() {
   // Migrations for existing databases
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_nsfw     INTEGER DEFAULT 0`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_archived INTEGER DEFAULT 0`);
+  // Visitor submissions wait here (is_pending = 1, is_archived = 1) until an admin approves them
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_pending  INTEGER DEFAULT 0`);
   // Archive Chuck Norris jokes — not story-format
   await pool.query(`UPDATE jokes SET is_archived = 1 WHERE source = 'chucknorris.io'`);
 
@@ -71,6 +73,15 @@ async function initDb() {
       session_id TEXT,
       active     INTEGER DEFAULT 1,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS restore_codes (
+      email      TEXT PRIMARY KEY,
+      code_hash  TEXT NOT NULL,
+      attempts   INTEGER DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
 
@@ -126,8 +137,8 @@ async function insertJoke(joke) {
   try {
     const { rows } = await pool.query(`
       INSERT INTO jokes (external_id, source, category, title, story, punchline,
-                         content_hash, short_hash, is_hot, is_nsfw)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                         content_hash, short_hash, is_hot, is_nsfw, is_pending, is_archived)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)
       RETURNING id
     `, [
       joke.external_id || null,
@@ -138,7 +149,8 @@ async function insertJoke(joke) {
       joke.punchline,
       ch, sh,
       joke.is_hot  ? 1 : 0,
-      joke.is_nsfw ? 1 : 0
+      joke.is_nsfw ? 1 : 0,
+      joke.is_pending ? 1 : 0
     ]);
     return rows[0].id;
   } catch (e) {
@@ -350,6 +362,12 @@ async function getJokeById(id) {
   return rows[0] || null;
 }
 
+// Same, but hides submissions that are still waiting for approval
+async function getPublicJokeById(id) {
+  const joke = await getJokeById(id);
+  return joke && !joke.is_pending ? joke : null;
+}
+
 // ── Joke of the Day (deterministic per calendar day) ──────────
 async function getDailyJoke() {
   const { rows } = await pool.query(`
@@ -388,14 +406,15 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
   const conditions = [];
   if (q) conditions.push(`(title ILIKE $1 OR story ILIKE $1 OR source ILIKE $1 OR category ILIKE $1)`);
   if (filter === 'active')   conditions.push('is_archived = 0');
-  if (filter === 'archived') conditions.push('is_archived = 1');
+  if (filter === 'archived') conditions.push('is_archived = 1 AND is_pending = 0');
+  if (filter === 'pending')  conditions.push('is_pending = 1');
   if (filter === 'nsfw')     conditions.push('is_nsfw = 1');
 
   const where  = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
   const params = q ? [q] : [];
 
   const { rows } = await pool.query(
-    `SELECT id, title, category, source, is_hot, is_nsfw, is_archived,
+    `SELECT id, title, category, source, is_hot, is_nsfw, is_archived, is_pending,
             not_count, funny_count, really_count, times_shown,
             LEFT(story, 120) AS story_preview,
             LEFT(punchline, 100) AS punchline_preview,
@@ -419,14 +438,15 @@ async function updateJoke(id, fields) {
     if (allowed.includes(k)) { sets.push(`${k} = $${sets.length + 1}`); vals.push(v); }
   }
   if (!sets.length) return false;
+  if (fields.is_archived === 0) sets.push('is_pending = 0'); // un-archiving a submission approves it
   vals.push(id);
   await pool.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   return true;
 }
 
-// ── Admin: archive / restore a joke ──────────────────────────
+// ── Admin: archive / restore a joke (also settles a pending submission) ──────────────────────────
 async function archiveJoke(id, archive = true) {
-  await pool.query('UPDATE jokes SET is_archived = $1 WHERE id = $2', [archive ? 1 : 0, id]);
+  await pool.query('UPDATE jokes SET is_archived = $1, is_pending = 0 WHERE id = $2', [archive ? 1 : 0, id]);
 }
 
 // ── Admin: permanently delete a joke ─────────────────────────
@@ -490,11 +510,13 @@ async function getRelatedJokes(jokeId, category, sessionId, limit = 3) {
 }
 
 // ── Email subscribers ─────────────────────────────────────────
+// An email keeps the session it was first linked to, so nobody else can re-point it.
 async function subscribeEmail(email, sessionId) {
   await pool.query(`
     INSERT INTO email_subscribers (email, session_id)
     VALUES ($1, $2)
-    ON CONFLICT (email) DO UPDATE SET session_id = EXCLUDED.session_id, active = 1
+    ON CONFLICT (email) DO UPDATE
+      SET session_id = COALESCE(email_subscribers.session_id, EXCLUDED.session_id), active = 1
   `, [email, sessionId]);
 }
 
@@ -511,6 +533,38 @@ async function getSessionForEmail(email) {
     [email]
   );
   return rows[0]?.session_id || null;
+}
+
+// ── Restore codes (prove you own the email before getting its session) ──
+const hashCode = code => crypto.createHash('sha256').update(code).digest('hex');
+
+// Returns a new code, or null if the email is unknown or got a code in the last 2 minutes.
+async function createRestoreCode(email) {
+  if (!await getSessionForEmail(email)) return null;
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alike characters
+  const code = Array.from({ length: 8 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
+  const { rowCount } = await pool.query(`
+    INSERT INTO restore_codes (email, code_hash) VALUES ($1, $2)
+    ON CONFLICT (email) DO UPDATE
+      SET code_hash = EXCLUDED.code_hash, attempts = 0, created_at = NOW()
+      WHERE restore_codes.created_at < NOW() - INTERVAL '2 minutes'
+  `, [email, hashCode(code)]);
+  return rowCount ? code : null;
+}
+
+// Codes last 15 minutes, allow 5 tries, and work once. Returns the session id or null.
+async function redeemRestoreCode(email, code) {
+  const { rowCount: tried } = await pool.query(`
+    UPDATE restore_codes SET attempts = attempts + 1
+    WHERE email = $1 AND attempts < 5 AND created_at > NOW() - INTERVAL '15 minutes'
+  `, [email]);
+  if (!tried) return null;
+  // The code is spent but the row stays, so the 2-minute resend limit still applies.
+  const { rowCount: matched } = await pool.query(
+    `UPDATE restore_codes SET attempts = 5, code_hash = '' WHERE email = $1 AND code_hash = $2`,
+    [email, hashCode(code)]
+  );
+  return matched ? getSessionForEmail(email) : null;
 }
 
 async function getAllJokeIds() {
@@ -598,11 +652,11 @@ module.exports = {
   getNextJoke, rateJoke,
   getRatedJokes, getTopJokes,
   getStats, getCategories, getTotalCount,
-  searchJokes, getJokeById, getDailyJoke,
+  searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, getSessionForEmail,
+  subscribeEmail, getSubscribers, createRestoreCode, redeemRestoreCode,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool

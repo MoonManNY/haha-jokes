@@ -673,6 +673,10 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
           <button class="sub-btn" style="background:linear-gradient(135deg,var(--green),var(--a2));color:#111" onclick="saveProgress()">Save</button>
         </div>
         <div class="sub-msg" id="saveMsg"></div>
+        <div class="sub-row" id="codeRow" style="display:none;margin-top:8px">
+          <input class="sub-input" id="restoreCode" type="text" placeholder="Code from the email" autocomplete="one-time-code" maxlength="12"/>
+          <button class="sub-btn" onclick="confirmRestore()">Restore</button>
+        </div>
         <div class="modal-restore">Already saved? <button class="modal-link" onclick="restoreProgress()">Restore from email →</button></div>
       </div>
     </div>
@@ -806,8 +810,14 @@ function showPlayMsg(html) {
   if (old) old.remove();
 }
 
+// Escapes joke text for HTML. Entities already in imported jokes (&quot; …) are kept.
+function esc(s) {
+  return String(s || '').replace(/&(?!#?\w+;)/g,'&amp;')
+    .replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
 function storyHtml(story) {
-  return story.split(/\n{2,}/)
+  return esc(story).split(/\n{2,}/)
     .map(p => p.trim()).filter(Boolean)
     .map(p => `<p>${p.replace(/\n/g,'<br>')}</p>`)
     .join('');
@@ -823,12 +833,12 @@ function buildCard(joke, isDaily = false) {
     : '<span class="tag ta">Fresh</span>';
   el.innerHTML = `
     <div class="card-tags">
-      <span class="tag tc">${joke.category}</span>
+      <span class="tag tc">${esc(joke.category)}</span>
       ${jotdTag}${hotTag}${sourceTag}
     </div>
-    <div class="card-title">${joke.title || joke.category}</div>
+    <div class="card-title">${esc(joke.title || joke.category)}</div>
     <div class="card-story">${storyHtml(joke.story)}</div>
-    <div class="punchline">${joke.punchline}</div>
+    <div class="punchline">${esc(joke.punchline)}</div>
     <div class="card-foot">
       <button class="share-btn" onclick="shareJoke(${joke.id},event)">🔗 Share</button>
       <button class="report-btn" onclick="openReport(${joke.id},event)" title="Report this joke">🚩</button>
@@ -984,13 +994,13 @@ function renderLaughs() {
     return `
     <div class="lcard ${j.rating}">
       <div class="lcard-top">
-        <div class="lcard-title">${j.title || j.category}</div>
+        <div class="lcard-title">${esc(j.title || j.category)}</div>
         ${badge}
       </div>
-      <div class="lcard-story" id="ls${j.id}">${preview}</div>
-      <div class="lcard-punch">${j.punchline}</div>
+      <div class="lcard-story" id="ls${j.id}">${esc(preview)}</div>
+      <div class="lcard-punch">${esc(j.punchline)}</div>
       <div class="lcard-foot">
-        <button class="expand-btn" onclick="expandStory(${j.id},${JSON.stringify(storyHtml(j.story)).replace(/'/g,"\\'")})" id="eb${j.id}">
+        <button class="expand-btn" onclick="expandStory(${j.id})" id="eb${j.id}">
           Read full story ↓
         </button>
         <span class="lcard-date">${dateStr}</span>
@@ -999,7 +1009,7 @@ function renderLaughs() {
   }).join('');
 }
 
-function expandStory(id, html) {
+function expandStory(id) {
   const el = document.getElementById('ls'+id);
   const btn = document.getElementById('eb'+id);
   if (el.classList.contains('expanded')) {
@@ -1008,7 +1018,7 @@ function expandStory(id, html) {
     btn.textContent = 'Read full story ↓';
   } else {
     el.dataset.preview = el.innerHTML;
-    el.innerHTML = html;
+    el.innerHTML = storyHtml(laughsData.find(j => j.id === id)?.story || '');
     el.classList.add('expanded');
     btn.textContent = 'Collapse ↑';
   }
@@ -1028,15 +1038,15 @@ function renderTop(jokes) {
         <div class="top-card">
           <div class="top-rank">${i+1}</div>
           <div class="top-body">
-            <div class="top-title">${j.title || j.category}</div>
-            <div class="top-preview">${j.story.split('\n\n')[0].replace(/\n/g,' ')}</div>
+            <div class="top-title">${esc(j.title || j.category)}</div>
+            <div class="top-preview">${esc(j.story.split('\n\n')[0].replace(/\n/g,' '))}</div>
             <div class="top-meta">
               <div class="score-bar-wrap">
                 <div class="score-bar"><div class="score-fill" style="width:${pct}%"></div></div>
                 <span class="score-pct">${pct}% love it</span>
               </div>
               <span class="vote-counts">🤣${j.really_count||0} 😄${j.funny_count||0} 😑${j.not_count||0}</span>
-              <span class="tag tc" style="font-size:10px">${j.category}</span>
+              <span class="tag tc" style="font-size:10px">${esc(j.category)}</span>
             </div>
           </div>
         </div>`;
@@ -1167,9 +1177,11 @@ async function doSearch(q) {
 }
 
 function highlight(text, q) {
-  if (!q) return text;
-  const esc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.replace(new RegExp(`(${esc})`, 'gi'), '<mark>$1</mark>');
+  if (!q) return esc(text);
+  const pattern = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Odd pieces are the matches; escape every piece separately
+  return String(text || '').split(new RegExp(`(${pattern})`, 'gi'))
+    .map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
 }
 
 function renderSearchResults(jokes, q) {
@@ -1180,7 +1192,7 @@ function renderSearchResults(jokes, q) {
     status.textContent = '';
     list.innerHTML = `<div class="search-empty">
       <div class="big">🔎</div>
-      <p>No jokes found for "<strong>${q}</strong>"</p>
+      <p>No jokes found for "<strong>${esc(q)}</strong>"</p>
       <p style="font-size:.85rem">Try different keywords or categories</p>
     </div>`;
     return;
@@ -1203,7 +1215,7 @@ function renderSearchResults(jokes, q) {
       <div class="scard-top">
         <div class="scard-title">${highlight(j.title || j.category, q)}</div>
         <div class="scard-tags">
-          <span class="tag tc">${j.category}</span>
+          <span class="tag tc">${esc(j.category)}</span>
           ${j.is_hot ? '<span class="tag th">🔥</span>' : ''}
         </div>
       </div>
@@ -1360,7 +1372,7 @@ async function submitJoke() {
     const r = await POST('/api/jokes/submit', { story, punchline: punch, category: cat });
     if (r.ok) {
       msg.className = 'submit-msg ok';
-      msg.textContent = '🎉 Submitted! Your joke is now in the rotation.';
+      msg.textContent = '🎉 Submitted! Your joke will appear once it has been approved.';
       document.getElementById('submitStory').value = '';
       document.getElementById('submitPunch').value = '';
     } else {
@@ -1402,7 +1414,7 @@ async function loadRelated(joke) {
     const related = await GET(`/api/jokes/${joke.id}/related`);
     if (!related || related.length === 0) return;
     list.innerHTML = related.map(j =>
-      `<button class="rel-chip" onclick="loadSpecificJoke(${j.id})">${j.title || j.category}</button>`
+      `<button class="rel-chip" onclick="loadSpecificJoke(${j.id})">${esc(j.title || j.category)}</button>`
     ).join('');
     wrap.style.display = 'flex';
   } catch(e) {}
@@ -1495,7 +1507,7 @@ async function saveProgress() {
     const r = await POST('/api/subscribe', { email });
     if (r.ok) {
       msg.className = 'sub-msg ok';
-      msg.textContent = 'Progress saved! Use this email to restore on any device.';
+      msg.textContent = 'Saved! If this email was already linked to earlier progress, use Restore to get that back.';
       document.getElementById('saveEmail').value = '';
     } else {
       msg.className = 'sub-msg err'; msg.textContent = r.error || 'Something went wrong.';
@@ -1503,21 +1515,42 @@ async function saveProgress() {
   } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
 }
 
+let restoreEmail = '';
+
 async function restoreProgress() {
   const email = document.getElementById('saveEmail').value.trim();
   const msg   = document.getElementById('saveMsg');
   msg.className = 'sub-msg';
   if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter your saved email first.'; return; }
-  msg.textContent = 'Looking up…';
+  msg.textContent = 'Sending code…';
   try {
     const r = await POST('/api/auth/restore', { email });
+    if (r.sent) {
+      restoreEmail = email;
+      document.getElementById('codeRow').style.display = '';
+      msg.className = 'sub-msg ok';
+      msg.textContent = 'If that email has saved progress, a code is on its way. Enter it here.';
+    } else {
+      msg.className = 'sub-msg err'; msg.textContent = r.error || 'Something went wrong.';
+    }
+  } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
+}
+
+async function confirmRestore() {
+  const code = document.getElementById('restoreCode').value.trim();
+  const msg  = document.getElementById('saveMsg');
+  msg.className = 'sub-msg';
+  if (!code) { msg.className='sub-msg err'; msg.textContent='Enter the code from the email.'; return; }
+  msg.textContent = 'Checking…';
+  try {
+    const r = await POST('/api/auth/restore/verify', { email: restoreEmail, code });
     if (r.found && r.session_id) {
       localStorage.setItem('haha_sid', r.session_id);
       msg.className = 'sub-msg ok';
       msg.textContent = 'Progress restored! Reloading…';
       setTimeout(() => location.reload(), 1200);
     } else {
-      msg.className = 'sub-msg err'; msg.textContent = 'No saved progress found for that email.';
+      msg.className = 'sub-msg err'; msg.textContent = r.error || 'That code is wrong or has expired.';
     }
   } catch(e) { msg.className='sub-msg err'; msg.textContent='Connection error.'; }
 }

@@ -22,6 +22,10 @@ function getTransport() {
   });
 }
 
+function isEmailConfigured() {
+  return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
 function jokeBlock(j, rank) {
   const title    = String(j.title || j.category).replace(/</g,'&lt;');
   const story    = j.story.split('\n\n')[0].replace(/</g,'&lt;').replace(/\n/g,'<br>');
@@ -29,7 +33,7 @@ function jokeBlock(j, rank) {
   const base     = process.env.APP_URL || '';
   return `
   <div style="margin:20px 0;padding:20px;background:#1a1a2e;border-radius:12px;border-left:4px solid #ff3c6e;font-family:system-ui,sans-serif">
-    <div style="font-size:11px;color:#7b61ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">#${rank} &middot; ${j.category}</div>
+    <div style="font-size:11px;color:#7b61ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">#${rank} &middot; ${String(j.category).replace(/</g,'&lt;')}</div>
     <div style="font-size:18px;font-weight:800;color:#fff;margin-bottom:10px">${title}</div>
     <div style="color:#b0b0cc;line-height:1.7;margin-bottom:12px">${story}</div>
     <div style="color:#ffb347;font-style:italic;border-left:3px solid #ffb347;padding-left:12px;font-weight:700">${punchline}</div>
@@ -80,4 +84,15 @@ async function sendDigest(subscribers, topJokes) {
   return results;
 }
 
-module.exports = { sendDigest };
+async function sendRestoreCode(email, code) {
+  await getTransport().sendMail({
+    from:    `HaHa.com <${process.env.SMTP_USER}>`,
+    to:      email,
+    subject: 'Your HaHa.com restore code',
+    text:    `Your code to restore your HaHa.com progress is: ${code}\n\n` +
+             `It works once and expires in 15 minutes.\n` +
+             `If you didn't ask for this, you can ignore this email.`
+  });
+}
+
+module.exports = { sendDigest, sendRestoreCode, isEmailConfigured };
