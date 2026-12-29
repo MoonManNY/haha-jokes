@@ -569,6 +569,16 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 #shareForm label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
 #shareForm .share-check{flex-direction:row;align-items:center;gap:12px;min-height:44px;color:var(--text);cursor:pointer}
 .share-check input{flex:none;width:22px;height:22px;accent-color:var(--accent)}
+#shareModal .modal-box{max-height:100vh;max-height:100dvh;overflow-y:auto}
+.friends-head{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px;min-height:44px}
+.friends-head button{background:none;border:0;color:#b39ddb;font:inherit;text-decoration:underline;min-height:44px;padding:0 4px;cursor:pointer}
+#friendList{list-style:none;max-height:156px;overflow-y:auto;border:1px solid rgba(255,255,255,.12);border-radius:14px}
+#friendList li{display:flex}
+#friendList li+li{border-top:1px solid rgba(255,255,255,.08)}
+#friendList button{background:none;border:0;color:var(--text);font:inherit;font-size:15px;min-height:48px;cursor:pointer}
+#friendList .pick{flex:1;min-width:0;text-align:left;padding:0 0 0 16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#friendList .pick.on{color:#ffcf6b;font-weight:700}
+#friendList .drop{flex:none;width:52px;color:#b8b8cc}
 #sharePick,#shareLogin{display:flex;flex-direction:column;gap:10px}
 #shareModal [hidden]{display:none}
 
@@ -878,8 +888,12 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     </div>
     <form id="shareForm" onsubmit="event.preventDefault();emailJoke()" novalidate hidden>
       <label>Your friend's email<input class="modal-input" id="shareTo" type="email" autocomplete="off"/></label>
+      <div id="shareFriends" hidden>
+        <div class="friends-head"><span>Or pick someone you've emailed</span><button type="button" id="forgetAll" onclick="forgetFriend()">Forget all</button></div>
+        <ul id="friendList"></ul>
+      </div>
       <label>Your name on HaHa.com<input class="modal-input" id="shareName" maxlength="20" autocomplete="off"/></label>
-      <div class="modal-sub">Your friend sees this name and never your email address, so pick one they'll recognize. It's also your name on the leaderboard. We won't sign your friend up for anything.</div>
+      <div class="modal-sub">Your friend sees this name, which is also on the leaderboard, and never your email address. We remember their address for you only, and don't sign them up for anything.</div>
       <label class="share-check" id="sharePageRow"><input type="checkbox" id="sharePage"/>Also show my friend a page with the jokes I like, so they can follow me</label>
       <button class="modal-btn" id="shareSend">Send the joke</button>
       <div class="modal-msg" id="shareMsg" role="status"></div>
@@ -1774,7 +1788,55 @@ function showShare(part) {
   const name = document.getElementById('shareName');
   name.value = '';
   GET('/api/stats').then(s => { if (s.player?.hasNickname && !name.value) name.value = s.player.name; }).catch(() => {});
-  document.getElementById('shareTo').focus();
+  document.getElementById('shareFriends').hidden = true;
+  GET('/api/me/friends').then(list => {
+    showFriends(Array.isArray(list) ? list : []);
+    if (!friends.length) document.getElementById('shareTo').focus(); // on phones the keyboard would cover the list
+  }).catch(() => {});
+}
+
+// ── Friends emailed before, for this account only ─────────
+let friends = [];
+
+function showFriends(list) {
+  friends = list;
+  document.getElementById('shareFriends').hidden = !list.length;
+  document.getElementById('forgetAll').hidden = list.length < 2;
+  const to = document.getElementById('shareTo').value.trim().toLowerCase();
+  document.getElementById('friendList').replaceChildren(...list.map(email => {
+    const li = document.createElement('li'), pick = document.createElement('button'), drop = document.createElement('button');
+    pick.type = drop.type = 'button';
+    pick.className = email === to ? 'pick on' : 'pick';
+    pick.textContent = pick.title = email;
+    pick.setAttribute('aria-pressed', email === to);
+    pick.onclick = () => { document.getElementById('shareTo').value = email; showFriends(friends); };
+    drop.className = 'drop';
+    drop.textContent = '✕';
+    drop.setAttribute('aria-label', 'Forget ' + email);
+    drop.title = 'Forget this address';
+    drop.onclick = () => forgetFriend(email);
+    li.append(pick, drop);
+    return li;
+  }));
+}
+
+// Without an email it forgets everybody
+async function forgetFriend(email) {
+  if (!email && !document.getElementById('forgetAll').dataset.sure) {
+    document.getElementById('forgetAll').dataset.sure = '1';
+    document.getElementById('forgetAll').textContent = 'Tap again to forget all';
+    setTimeout(() => {
+      delete document.getElementById('forgetAll').dataset.sure;
+      document.getElementById('forgetAll').textContent = 'Forget all';
+    }, 4000);
+    return;
+  }
+  const r = await POST('/api/me/friends/forget', email ? { email } : { all: true }).catch(() => ({}));
+  if (!r.ok) return showToast("That didn't work. Please try again.");
+  const to = document.getElementById('shareTo');
+  if (!email || to.value.trim().toLowerCase() === email) to.value = '';
+  showFriends(email ? friends.filter(f => f !== email) : []);
+  showToast(email ? 'Address forgotten' : 'All addresses forgotten');
 }
 
 async function shareInApp() {
