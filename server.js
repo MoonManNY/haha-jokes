@@ -8,19 +8,44 @@ const {
   initDb, insertJoke, getNextJoke, rateJoke,
   getRatedJokes, getTopJokes,
   getStats, getCategories, getTotalCount,
-  searchJokes, getJokeById, getDailyJoke,
+  searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, getSessionForEmail,
+  subscribeEmail, getSubscribers, createRestoreCode, redeemRestoreCode,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
-const { sendDigest } = require('./mailer');
+const { sendDigest, sendRestoreCode, isEmailConfigured } = require('./mailer');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
+
+// Railway puts one proxy in front of the app. Trusting it gives rate limits the
+// visitor's own IP and makes share links and preview images use https.
+app.set('trust proxy', 1);
+
+// ── Output helpers ─────────────────────────────────────────────
+// Escapes joke text for HTML. Entities already in imported jokes (&quot; …) are kept.
+function escHtml(s) {
+  return String(s || '').replace(/&(?!#?\w+;)/g, '&amp;')
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+// JSON that is safe inside a <script> tag
+function jsonForScript(obj) { return JSON.stringify(obj).replace(/</g, '\\u003c'); }
+// external_id of older submissions contains the submitter's session id — never send it out
+function publicJoke(joke) {
+  if (!joke) return joke;
+  const { external_id, ...rest } = joke;
+  return rest;
+}
+
+const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Pun', 'Dark', 'Reddit'];
+
+// Fonts for the share image, bundled because the server has none we can rely on
+const OG_FONTS = ['Lato_400Regular.ttf', 'Lato_700Bold.ttf', 'Lato_700Bold_Italic.ttf']
+  .map(f => path.join(__dirname, 'fonts', f));
 
 // ── Admin auth (HTTP Basic) ────────────────────────────────────
 function adminAuth(req, res, next) {
@@ -44,6 +69,8 @@ function adminAuth(req, res, next) {
 const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many submissions — try again later' } });
 const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
 const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
+const restoreLimiter   = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
+const verifyLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
 
 app.use(express.json());
 app.use('/admin.html', adminAuth);
@@ -66,7 +93,7 @@ app.get('/api/jokes/next', async (req, res) => {
       : null;
     const joke = await getNextJoke(req.sid, req.query.category || null, showNsfw, categories);
     if (!joke) return res.json({ done: true });
-    res.json(joke);
+    res.json(publicJoke(joke));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -83,13 +110,13 @@ app.post('/api/jokes/:id/rate', async (req, res) => {
 
 // My Laughs — jokes rated funny or really
 app.get('/api/jokes/rated', async (req, res) => {
-  try { res.json(await getRatedJokes(req.sid)); }
+  try { res.json((await getRatedJokes(req.sid)).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Top rated by community
 app.get('/api/jokes/top', async (req, res) => {
-  try { res.json(await getTopJokes(Number(req.query.limit) || 50)); }
+  try { res.json((await getTopJokes(Number(req.query.limit) || 50)).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -116,28 +143,31 @@ app.get('/api/jokes/search', async (req, res) => {
   try {
     const q = (req.query.q || '').trim();
     if (q.length < 2) return res.json([]);
-    res.json(await searchJokes(q, req.sid));
+    res.json((await searchJokes(q, req.sid)).map(publicJoke));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Joke of the Day
 app.get('/api/jokes/daily', async (_req, res) => {
-  try { res.json(await getDailyJoke()); }
+  try { res.json(publicJoke(await getDailyJoke())); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Submit a joke
 app.post('/api/jokes/submit', submitLimiter, async (req, res) => {
   try {
-    const { story, punchline, category } = req.body;
-    if (!story || story.trim().length < 20) return res.status(400).json({ error: 'Story must be at least 20 characters' });
-    if (!punchline || punchline.trim().length < 5) return res.status(400).json({ error: 'Punchline too short' });
-    const title = story.trim().split(' ').slice(0, 9).join(' ');
+    const story     = String(req.body.story     || '').trim();
+    const punchline = String(req.body.punchline || '').trim();
+    const category  = SUBMIT_CATEGORIES.includes(req.body.category) ? req.body.category : 'Misc';
+    if (story.length < 20) return res.status(400).json({ error: 'Story must be at least 20 characters' });
+    if (punchline.length < 5) return res.status(400).json({ error: 'Punchline too short' });
+    if (story.length > 5000 || punchline.length > 1000) return res.status(400).json({ error: 'That joke is too long' });
+    const title = story.split(' ').slice(0, 9).join(' ');
     const id = await insertJoke({
-      external_id: `submit_${req.sid}_${Date.now()}`,
-      source: 'community', category: category || 'Misc',
-      title, story: story.trim(), punchline: punchline.trim(),
-      is_hot: false, is_nsfw: false
+      external_id: `submit_${uuid()}`,
+      source: 'community', category,
+      title, story, punchline,
+      is_hot: false, is_nsfw: false, is_pending: true
     });
     if (!id) return res.status(409).json({ error: 'A similar joke already exists!' });
     res.json({ ok: true });
@@ -147,9 +177,9 @@ app.post('/api/jokes/submit', submitLimiter, async (req, res) => {
 // Get joke by ID (for sharing)
 app.get('/api/jokes/:id(\\d+)', async (req, res) => {
   try {
-    const joke = await getJokeById(Number(req.params.id));
+    const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).json({ error: 'Not found' });
-    res.json(joke);
+    res.json(publicJoke(joke));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -171,6 +201,15 @@ app.get('/api/admin/jokes', async (req, res) => {
       filter: req.query.filter          || 'all',
       limit:  parseInt(req.query.limit) || 25
     }));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: one joke, including pending submissions
+app.get('/api/admin/jokes/:id(\\d+)', async (req, res) => {
+  try {
+    const joke = await getJokeById(Number(req.params.id));
+    if (!joke) return res.status(404).json({ error: 'Not found' });
+    res.json(joke);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -200,14 +239,14 @@ app.post('/api/admin/scrape', async (_req, res) => {
 
 // Trending jokes (last 48h)
 app.get('/api/jokes/trending', async (req, res) => {
-  try { res.json(await getTrendingJokes(48, 20)); }
+  try { res.json((await getTrendingJokes(48, 20)).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Related jokes
 app.get('/api/jokes/:id(\\d+)/related', async (req, res) => {
   try {
-    const joke = await getJokeById(Number(req.params.id));
+    const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.json([]);
     res.json(await getRelatedJokes(joke.id, joke.category, req.sid, 3));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -231,12 +270,28 @@ app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Restore session by email
-app.post('/api/auth/restore', async (req, res) => {
+// Restore session by email, step 1: email a one-time code.
+// The reply is the same whether or not the email is known.
+app.post('/api/auth/restore', restoreLimiter, async (req, res) => {
   try {
-    const email = (req.body.email || '').toLowerCase().trim();
+    const email = String(req.body.email || '').toLowerCase().trim();
     if (!email || !email.includes('@')) return res.status(400).json({ error: 'Invalid email' });
-    const session_id = await getSessionForEmail(email);
+    if (!isEmailConfigured()) return res.status(503).json({ error: 'Restore is not available right now' });
+    res.json({ sent: true });
+    const code = await createRestoreCode(email);
+    if (code) await sendRestoreCode(email, code);
+  } catch (e) {
+    console.error('[Restore] Could not send code:', e.message);
+    if (!res.headersSent) res.status(500).json({ error: 'Something went wrong' });
+  }
+});
+
+// Step 2: swap the code for the session
+app.post('/api/auth/restore/verify', verifyLimiter, async (req, res) => {
+  try {
+    const email = String(req.body.email || '').toLowerCase().trim();
+    const code  = String(req.body.code  || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const session_id = await redeemRestoreCode(email, code);
     if (!session_id) return res.json({ found: false });
     res.json({ found: true, session_id });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -274,13 +329,13 @@ app.post('/api/admin/digest', async (_req, res) => {
 // Shared joke page — proper OG meta tags for social link previews
 app.get('/share/:id(\\d+)', async (req, res) => {
   try {
-    const joke = await getJokeById(Number(req.params.id));
+    const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.redirect('/');
-    const title   = (joke.title || joke.category).replace(/"/g, '&quot;');
+    const title   = escHtml(joke.title || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
-    const desc    = (preview + ' …' + joke.punchline).substring(0, 300).replace(/"/g, '&quot;');
+    const desc    = escHtml((preview + ' …' + joke.punchline).substring(0, 300));
     const url     = `${req.protocol}://${req.get('host')}/share/${joke.id}`;
-    const schema  = JSON.stringify({
+    const schema  = jsonForScript({
       '@context': 'https://schema.org', '@type': 'Joke',
       name: joke.title || joke.category,
       text: (joke.story + ' ' + joke.punchline).substring(0, 500),
@@ -328,10 +383,10 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
 <body>
 <div>
   <div class="card">
-    <div class="cat">${joke.category}</div>
+    <div class="cat">${escHtml(joke.category)}</div>
     <h1>${title}</h1>
-    <div class="story">${joke.story.split('\n\n')[0].replace(/\n/g,'<br>')}</div>
-    <div class="punch">${joke.punchline}</div>
+    <div class="story">${escHtml(joke.story.split('\n\n')[0]).replace(/\n/g,'<br>')}</div>
+    <div class="punch">${escHtml(joke.punchline)}</div>
     <a class="cta" href="/?joke=${joke.id}">Read & Rate on HaHa.com &#8594;</a>
   </div>
   <p class="brand">HaHa.com — The World's Funniest Jokes</p>
@@ -344,7 +399,7 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
 // OG image — SVG joke card (1200×630) for social previews
 app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
   try {
-    const joke = await getJokeById(Number(req.params.id));
+    const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).end();
 
     function esc(s) {
@@ -366,9 +421,9 @@ app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
     const storyLines = wrap(joke.story.split('\n\n')[0], 55);
     const punchLines = wrap(joke.punchline, 55);
     const storyY = 220;
-    const storySvg = storyLines.map((l,i) => `<text x="60" y="${storyY + i*34}" font-size="26" fill="#b8b8cc" font-family="system-ui,sans-serif">${esc(l)}</text>`).join('');
+    const storySvg = storyLines.map((l,i) => `<text x="100" y="${storyY + i*34}" font-size="26" fill="#b8b8cc" font-family="Lato">${esc(l)}</text>`).join('');
     const punchStartY = storyY + storyLines.length * 34 + 24;
-    const punchSvg = punchLines.map((l,i) => `<text x="72" y="${punchStartY + i*34}" font-size="26" fill="#ffb347" font-weight="bold" font-style="italic" font-family="system-ui,sans-serif">${esc(l)}</text>`).join('');
+    const punchSvg = punchLines.map((l,i) => `<text x="116" y="${punchStartY + i*34}" font-size="26" fill="#ffb347" font-weight="bold" font-style="italic" font-family="Lato">${esc(l)}</text>`).join('');
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs>
@@ -378,14 +433,16 @@ app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
   <rect width="1200" height="630" fill="url(#bg)"/>
   <rect x="60" y="60" width="1080" height="510" rx="20" fill="#15152a" opacity="0.9"/>
   <rect x="60" y="60" width="1080" height="6" rx="3" fill="url(#bar)"/>
-  <text x="60" y="150" font-size="18" font-weight="bold" fill="#7b61ff" font-family="system-ui,sans-serif" letter-spacing="2" text-transform="uppercase">${esc((joke.category||'').toUpperCase())}</text>
+  <text x="100" y="150" font-size="18" font-weight="bold" fill="#7b61ff" font-family="Lato" letter-spacing="2" text-transform="uppercase">${esc((joke.category||'').toUpperCase())}</text>
   ${storySvg}
-  <rect x="60" y="${punchStartY - 14}" width="4" height="${punchLines.length * 34 + 4}" fill="#ffb347" rx="2"/>
+  <rect x="100" y="${punchStartY - 26}" width="4" height="${punchLines.length * 34 + 4}" fill="#ffb347" rx="2"/>
   ${punchSvg}
-  <text x="1140" y="600" font-size="22" font-weight="bold" fill="#55557a" font-family="system-ui,sans-serif" text-anchor="end">HaHa.com</text>
+  <text x="1140" y="600" font-size="22" font-weight="bold" fill="#55557a" font-family="Lato" text-anchor="end">HaHa.com</text>
 </svg>`;
 
-    const png = new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng();
+    const png = new Resvg(svg, {
+      font: { loadSystemFonts: false, fontFiles: OG_FONTS, defaultFontFamily: 'Lato' }
+    }).render().asPng();
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.end(png);
@@ -401,9 +458,9 @@ app.get('/daily', async (req, res) => {
     const dailyUrl = `${host}/daily`;
     const imgUrl   = `${host}/api/jokes/${joke.id}/og-image`;
     const dateStr  = new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' });
-    const title    = (joke.title || joke.category).replace(/"/g, '&quot;');
-    const desc     = (joke.story.split('\n\n')[0].substring(0, 200) + ' … ' + joke.punchline).substring(0, 300).replace(/"/g, '&quot;');
-    const schema   = JSON.stringify({
+    const title    = escHtml(joke.title || joke.category);
+    const desc     = escHtml((joke.story.split('\n\n')[0].substring(0, 200) + ' … ' + joke.punchline).substring(0, 300));
+    const schema   = jsonForScript({
       '@context': 'https://schema.org', '@type': 'Joke',
       name: 'Joke of the Day — ' + (joke.title || joke.category),
       text: (joke.story + ' ' + joke.punchline).substring(0, 500),
@@ -459,10 +516,10 @@ h1{font-size:1.2rem;font-weight:900;color:#fff;margin-bottom:14px;line-height:1.
   <div class="card">
     <div class="jotd">Joke of the Day</div>
     <div class="date">${dateStr}</div>
-    <div class="cat">${joke.category}</div>
+    <div class="cat">${escHtml(joke.category)}</div>
     <h1>${title}</h1>
-    <div class="story">${joke.story.split('\n\n')[0].replace(/\n/g,'<br>')}</div>
-    <div class="punch">${joke.punchline}</div>
+    <div class="story">${escHtml(joke.story.split('\n\n')[0]).replace(/\n/g,'<br>')}</div>
+    <div class="punch">${escHtml(joke.punchline)}</div>
     <div class="countdown">Next joke in <span id="timer">…</span></div>
     <a class="cta" href="/?joke=${joke.id}">Read & Rate on HaHa.com &#8594;</a>
   </div>

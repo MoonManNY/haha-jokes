@@ -1,4 +1,4 @@
-const CACHE = 'haha-v2';
+const CACHE = 'haha-v3';
 const STATIC = ['/', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', e => {
