@@ -551,6 +551,16 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .reason-btn:hover{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
 .reason-btn:active{transform:scale(.98)}
 
+/* ── Share pop-up ────────────────────────────────────────── */
+.share-row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:0 18px;border-radius:14px;
+  background:var(--surface);border:1px solid rgba(255,255,255,.12);color:var(--text);font:inherit;font-size:16px;font-weight:700;text-align:left;cursor:pointer}
+.share-row:hover{border-color:rgba(255,255,255,.3)}
+.share-row span{font-size:22px}
+#shareForm{display:flex;flex-direction:column;gap:12px}
+#shareForm label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+#sharePick,#shareLogin{display:flex;flex-direction:column;gap:10px}
+#shareModal [hidden]{display:none}
+
 /* ── Log in ──────────────────────────────────────────────── */
 .login-btn{background:linear-gradient(135deg,var(--a3),var(--accent));border:none;color:#fff;
   padding:0 16px;min-height:44px;border-radius:50px;font-size:14px;font-weight:800;
@@ -807,8 +817,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 <!-- Log in modal -->
 <div class="modal-overlay" id="loginModal" onclick="if(event.target===this)closeOverlay('loginModal')">
   <form class="modal-box" id="loginForm" onsubmit="event.preventDefault();sendLogin()" novalidate>
-    <div class="modal-title">👋 Log in</div>
-    <div class="modal-sub">Type your email and we'll send you a link. Click it and your jokes and streak are here, on any device. New here? This works too.</div>
+    <div class="modal-title" id="loginTitle">👋 Log in</div>
+    <div class="modal-sub" id="loginSub">Type your email and we'll send you a link. Click it and your jokes and streak are here, on any device. New here? This works too.</div>
     <input class="modal-input" id="loginEmail" type="email" placeholder="your@email.com" autocomplete="email" aria-label="Your email"/>
     <button class="modal-btn" id="loginSend">Email me a link</button>
     <div class="modal-msg" id="loginMsg" role="status"></div>
@@ -831,6 +841,30 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     </div>
     <button class="modal-btn" onclick="closeOverlay('loginModal')">Keep laughing</button>
     <button class="modal-cancel" onclick="logOut()">Log out</button>
+  </div>
+</div>
+
+<!-- Share -->
+<div class="modal-overlay" id="shareModal" onclick="if(event.target===this)closeOverlay('shareModal')">
+  <div class="modal-box" role="dialog" aria-labelledby="shareTitle" tabindex="-1">
+    <div class="modal-title" id="shareTitle">Share this joke</div>
+    <div id="sharePick">
+      <button class="share-row" id="shareByEmail" onclick="showShare(loggedIn ? 'shareForm' : 'shareLogin')"><span>💌</span>Email it to a friend</button>
+      <button class="share-row" id="shareByApp" onclick="shareInApp()"><span>💬</span>Text it or use another app</button>
+      <button class="share-row" onclick="copyShareLink()"><span>🔗</span>Copy the link</button>
+    </div>
+    <form id="shareForm" onsubmit="event.preventDefault();emailJoke()" novalidate hidden>
+      <label>Your friend's email<input class="modal-input" id="shareTo" type="email" autocomplete="off"/></label>
+      <label>Your name on HaHa.com<input class="modal-input" id="shareName" maxlength="20" autocomplete="off"/></label>
+      <div class="modal-sub">Your friend sees this name and never your email address, so pick one they'll recognize. It's also your name on the leaderboard. We won't sign your friend up for anything.</div>
+      <button class="modal-btn" id="shareSend">Send the joke</button>
+      <div class="modal-msg" id="shareMsg" role="status"></div>
+    </form>
+    <div id="shareLogin" hidden>
+      <div class="modal-sub">To send emails you need to log in once, which keeps spammers out. There's no password, and we'll bring you back to this joke.</div>
+      <button class="modal-btn" onclick="logInToShare()">Log in</button>
+    </div>
+    <button class="modal-cancel" onclick="closeOverlay('shareModal')">Close</button>
   </div>
 </div>
 
@@ -1050,7 +1084,7 @@ function buildCard(joke, isDaily = false) {
     <div class="card-story">${storyHtml(joke.story)}</div>
     <div class="punchline">${esc(joke.punchline)}</div>
     <div class="card-foot">
-      <button class="share-btn" onclick="shareJoke(${joke.id},event)">🔗 Share</button>
+      <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">🔗 Share</button>
       <button class="report-btn" onclick="openReport(${joke.id},event)" >🚩 Report</button>
     </div>
     <div class="related-wrap"><div class="related-label">More like this</div><div class="related-list"></div></div>`;
@@ -1688,20 +1722,73 @@ function setCategory(cat) {
 // ═══════════════════════════════════════════════════════════
 // SHARE
 // ═══════════════════════════════════════════════════════════
-async function shareJoke(id, e) {
+let sharing = null; // the joke in the Share pop-up
+
+function shareJoke(id, adult, e) {
   e.stopPropagation();
-  const url = `${location.origin}?joke=${id}`;
+  openShare(id, !!adult);
+}
+
+function openShare(id, adult) {
+  sharing = { id, url: `${location.origin}/share/${id}` }; // this address has the preview picture
+  document.getElementById('shareByEmail').hidden = adult;
+  document.getElementById('shareByApp').hidden = !navigator.share;
+  showShare('sharePick');
+  document.getElementById('shareModal').classList.add('open');
+  document.querySelector('#shareModal .modal-box').focus();
+}
+
+function showShare(part) {
+  for (const id of ['sharePick', 'shareForm', 'shareLogin']) document.getElementById(id).hidden = id !== part;
+  document.getElementById('shareTitle').textContent = part === 'sharePick' ? 'Share this joke' : 'Email this joke';
+  if (part !== 'shareForm') return;
+  document.getElementById('shareMsg').textContent = '';
+  document.getElementById('shareTo').value = '';
+  const name = document.getElementById('shareName');
+  name.value = '';
+  GET('/api/stats').then(s => { if (s.player?.hasNickname && !name.value) name.value = s.player.name; }).catch(() => {});
+  document.getElementById('shareTo').focus();
+}
+
+async function shareInApp() {
   try {
-    if (navigator.share) {
-      await navigator.share({ title: 'Check out this joke on HaHa.com!', url });
-    } else {
-      await navigator.clipboard.writeText(url);
-      showToast('Link copied! 🔗');
-    }
-  } catch(e) {
-    await navigator.clipboard.writeText(url).catch(()=>{});
+    await navigator.share({ title: 'A joke from HaHa.com', url: sharing.url });
+    closeOverlay('shareModal');
+  } catch(e) {} // closed without picking an app: the pop-up is still there
+}
+
+async function copyShareLink() {
+  try {
+    await navigator.clipboard.writeText(sharing.url);
+    closeOverlay('shareModal');
     showToast('Link copied! 🔗');
-  }
+  } catch(e) { showToast("Your browser didn't let us copy the link."); }
+}
+
+function logInToShare() {
+  localStorage.setItem('haha_share_joke', sharing.id); // the login link opens in a new tab
+  closeOverlay('shareModal');
+  openLogin('share');
+}
+
+async function emailJoke() {
+  const msg  = document.getElementById('shareMsg');
+  const btn  = document.getElementById('shareSend');
+  const name = document.getElementById('shareName').value.trim();
+  msg.className = 'modal-msg';
+  msg.textContent = 'Sending…';
+  btn.disabled = true;
+  let error = 'Connection error. Please try again.';
+  try {
+    const r = await POST(`/api/jokes/${sharing.id}/email`, { email: document.getElementById('shareTo').value, name });
+    error = r.ok ? null : r.error || 'Something went wrong. Please try again.';
+  } catch(e) {}
+  btn.disabled = false;
+  if (error) { msg.className = 'modal-msg err'; msg.textContent = error; return; }
+  localStorage.setItem('haha_nick_asked', '1');
+  refreshStats();
+  closeOverlay('shareModal');
+  showToast('Joke sent! 💌');
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -1967,7 +2054,17 @@ async function subscribeDigest() {
 // ═══════════════════════════════════════════════════════════
 // LOG IN
 // ═══════════════════════════════════════════════════════════
-function openLogin() {
+let loggedIn = false;
+
+// why: 'join' for people who come from a shared joke, 'share' for somebody about to email one
+function openLogin(why) {
+  if (loggedIn && why === 'join') return;
+  const [title, sub] = {
+    join:  ['😂 Join HaHa.com', "It's free and there's no password. Type your email and click the link we send you. Then tap Me to get the 5 funniest jokes every week."],
+    share: ['👋 Log in to send your joke', "Type your email and we'll send you a link. Click it and your joke is waiting, ready to send."]
+  }[why] || ['👋 Log in', "Type your email and we'll send you a link. Click it and your jokes and streak are here, on any device. New here? This works too."];
+  document.getElementById('loginTitle').textContent = title;
+  document.getElementById('loginSub').textContent = sub;
   document.getElementById('loginModal').classList.add('open');
   if (document.getElementById('loginForm').style.display !== 'none') document.getElementById('loginEmail').focus();
   else refreshMe();
@@ -2047,6 +2144,7 @@ function logOut() {
 async function initAccount() {
   const me = await getMe();
   if (!me.email) return;
+  loggedIn = true;
   const btn = document.getElementById('loginBtn');
   btn.textContent = '👤 Me';
   btn.classList.add('in');
@@ -2074,7 +2172,7 @@ const CLUB_LINES = [
   ['The other members stood up when you came in.', 'They were leaving, but still.', "I'll take it"]
 ];
 
-function showClub() {
+function showClub(then) {
   const turn = parseInt(localStorage.getItem('haha_club_turn') || '0') || 0;
   localStorage.setItem('haha_club_turn', turn + 1);
   const [head, line, button] = CLUB_LINES[turn % CLUB_LINES.length];
@@ -2114,6 +2212,7 @@ function showClub() {
     shell.inert = false;
     el.classList.add('bye');
     setTimeout(() => el.remove(), 400);
+    if (then) then();
   }
   window.addEventListener('keydown', onKey, true);
   el.querySelector('button').onclick = close;
@@ -2128,8 +2227,13 @@ window.addEventListener('storage', e => { if (e.key === SID_KEY && e.newValue !=
 // ═══════════════════════════════════════════════════════════
 // BOOT
 // ═══════════════════════════════════════════════════════════
+// Back from logging in to email a joke: show that joke again
+const params = new URLSearchParams(location.search);
+const justLoggedIn = !!sessionStorage.getItem('haha_just_logged_in');
+const toShare = justLoggedIn && localStorage.getItem('haha_share_joke');
+if (justLoggedIn) localStorage.removeItem('haha_share_joke');
 // Check for shared joke in URL
-const sharedId = new URLSearchParams(location.search).get('joke');
+const sharedId = toShare || params.get('joke');
 if (sharedId) {
   GET(`/api/jokes/${sharedId}`)
     .then(j => {
@@ -2146,10 +2250,17 @@ if (location.pathname === '/leaderboard') openLeaderboard();
 refreshStats();
 loadCategories();
 initStreak();
-initAccount().catch(() => {});
-if (sessionStorage.getItem('haha_just_logged_in')) {
+const account = initAccount().catch(() => {});
+if (justLoggedIn) {
   sessionStorage.removeItem('haha_just_logged_in');
-  showClub();
+  showClub(toShare && (async () => {
+    await account;
+    if (!loggedIn) return;
+    openShare(Number(toShare), false);
+    showShare('shareForm');
+  }));
+} else if (params.has('join')) {
+  account.then(() => openLogin('join'));
 }
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 if ('serviceWorker' in navigator) {

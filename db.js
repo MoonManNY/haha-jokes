@@ -158,6 +158,25 @@ async function initDb() {
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
 
+  // Jokes emailed to a friend. The friend never signed up for anything, so only a hash of their
+  // address is kept: enough for the limits and to remember who doesn't want these emails.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS joke_emails (
+      stop_hash  TEXT PRIMARY KEY,
+      sender     TEXT NOT NULL,
+      friend     TEXT NOT NULL,
+      joke_id    INTEGER NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_je_created ON joke_emails(created_at)`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS joke_email_stops (
+      friend     TEXT PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
   // Nicknames people picked for the leaderboard
   await pool.query(`
     CREATE TABLE IF NOT EXISTS players (
@@ -1119,6 +1138,50 @@ async function unsubscribeByToken(token) {
   );
 }
 
+// ── Emailing a joke to a friend ───────────────────────────────
+// Resend's free plan sends 100 emails a day, and login links must always get through, so jokes to
+// friends may use only part of it. The other limits keep anybody from being flooded.
+const JOKE_EMAILS = { perSender: 10, perFriend: 3, everyone: 40 }; // in 24 hours
+
+// Books one email. Returns { token } for its "don't email me" link, or { refused } with the reason.
+async function bookJokeEmail(senderEmail, friendEmail, jokeId) {
+  const token  = crypto.randomBytes(24).toString('base64url');
+  const sender = hashToken(senderEmail), friend = hashToken(friendEmail);
+  return inTransaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('joke_emails'))");
+    // The links in old emails keep working for half a year
+    await client.query("DELETE FROM joke_emails WHERE created_at < NOW() - INTERVAL '180 days'");
+    if ((await client.query('SELECT 1 FROM joke_email_stops WHERE friend = $1', [friend])).rowCount) return { refused: 'stopped' };
+    if ((await client.query(
+      'SELECT 1 FROM joke_emails WHERE sender = $1 AND friend = $2 AND joke_id = $3', [sender, friend, jokeId]
+    )).rowCount) return { refused: 'repeat' };
+    const { rows: [sent] } = await client.query(`
+      SELECT COUNT(*)::int AS everyone, (COUNT(*) FILTER (WHERE sender = $1))::int AS by_sender,
+             (COUNT(*) FILTER (WHERE friend = $2))::int AS to_friend
+      FROM joke_emails WHERE created_at > NOW() - INTERVAL '1 day'
+    `, [sender, friend]);
+    if (sent.by_sender >= JOKE_EMAILS.perSender) return { refused: 'sender' };
+    if (sent.to_friend >= JOKE_EMAILS.perFriend) return { refused: 'friend' };
+    if (sent.everyone  >= JOKE_EMAILS.everyone)  return { refused: 'everyone' };
+    await client.query('INSERT INTO joke_emails (stop_hash, sender, friend, joke_id) VALUES ($1, $2, $3, $4)',
+      [hashToken(token), sender, friend, jokeId]);
+    return { token };
+  });
+}
+
+// The email could not be sent, so it doesn't count
+async function unbookJokeEmail(token) {
+  await pool.query('DELETE FROM joke_emails WHERE stop_hash = $1', [hashToken(token)]);
+}
+
+async function stopJokeEmails(token) {
+  const { rowCount } = await pool.query(`
+    INSERT INTO joke_email_stops (friend) SELECT friend FROM joke_emails WHERE stop_hash = $1
+    ON CONFLICT (friend) DO UPDATE SET friend = EXCLUDED.friend
+  `, [hashToken(token)]);
+  return rowCount > 0;
+}
+
 // ── Login by emailed link ─────────────────────────────────────
 // Logging in puts the account's session id in the browser, so every device shares one history.
 const hashToken = token => crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -1942,6 +2005,7 @@ module.exports = {
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
+  bookJokeEmail, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,

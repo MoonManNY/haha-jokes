@@ -26,6 +26,8 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] Submit a joke form with rate limiting (5/hr per IP)
 - [x] Toast notifications (pinned to bottom of screen)
 - [x] Share joke — `/share/:id` server-rendered with full OG tags
+- [x] Share pop-up: email it to a friend (login needed, limits in `JOKE_EMAILS` in `db.js`, the friend can
+      stop these emails), text it or use another app, copy the link. Link previews show the setup only (`share-image.js`)
 - [x] Daily joke page — `/daily` with countdown to next joke, OG tags
 - [x] PWA (service worker registered, installable)
 - [x] Sitemap — `/sitemap.xml` dynamically generated from DB

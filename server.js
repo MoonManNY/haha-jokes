@@ -3,7 +3,6 @@ const path      = require('path');
 const crypto    = require('crypto');
 const { v4: uuid } = require('uuid');
 const rateLimit = require('express-rate-limit');
-const { Resvg }  = require('@resvg/resvg-js');
 const { aiReviewDuplicates } = require('./deduplicator');
 const {
   initDb, insertJoke, getNextJoke, rateJoke,
@@ -16,6 +15,7 @@ const {
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
+  bookJokeEmail, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
@@ -27,7 +27,8 @@ const {
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
-const { sendWelcome, sendLoginLink, isEmailConfigured } = require('./mailer');
+const { shareImage, plain } = require('./share-image');
+const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
 
@@ -67,10 +68,6 @@ function siteUrl(req) {
 }
 
 const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Puns', 'Dark', 'Reddit'];
-
-// Fonts for the share image, bundled because the server has none we can rely on
-const OG_FONTS = ['Lato_400Regular.ttf', 'Lato_700Bold.ttf', 'Lato_700Bold_Italic.ttf']
-  .map(f => path.join(__dirname, 'fonts', f));
 
 // ── Admin auth (HTTP Basic) ────────────────────────────────────
 function adminAuth(req, res, next) {
@@ -119,6 +116,7 @@ const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHead
 const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
 const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const loginLimiter     = rateLimit({ windowMs: 60*60*1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
+const friendLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many emails — try again later' } });
 const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
 
 const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
@@ -361,6 +359,45 @@ app.post('/api/jokes/:id(\\d+)/report', reportLimiter, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Email a joke to a friend. Only for people who are logged in, with a limit for each
+// of them, and with no free text, so it can't be used to send anything but our own jokes. The friend
+// sees the sender's nickname and never their address.
+const NOT_SENT = {
+  stopped:  "Your friend asked us not to email them. You can copy the link and send it yourself.",
+  repeat:   'You already sent this joke to that friend.',
+  sender:   "That's a lot of jokes for one day. You can send more tomorrow, or copy the link.",
+  friend:   'Your friend already got a few jokes today. Try again tomorrow, or copy the link.',
+  everyone: "We've sent all the jokes we can email today. You can copy the link instead."
+};
+
+app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
+  try {
+    const account = await getAccount(req.sid);
+    if (!account) return res.status(401).json({ error: 'Please log in first.' });
+    const friend = cleanEmail(req.body.email);
+    if (!friend) return res.status(400).json({ error: "Check your friend's email address." });
+    const { name, error } = checkNickname(req.body.name);
+    if (error) return res.status(400).json({ error: `Your name: ${error.replace('nickname', 'name')}.` });
+    const joke = await getPublicJokeById(Number(req.params.id));
+    if (!joke || joke.is_nsfw) return res.status(404).json({ error: "This joke can't be emailed." });
+    if (!isEmailConfigured()) return res.status(503).json({ error: 'Email is not available right now. You can copy the link instead.' });
+    if (!await setNickname(req.sid, name)) return res.status(409).json({ error: 'Somebody already uses that name. Please pick another one.' });
+    const { token, refused } = await bookJokeEmail(account.email, friend, joke.id);
+    if (refused) return res.status(429).json({ error: NOT_SENT[refused] });
+    try {
+      await sendJokeToFriend(friend, name, joke, siteUrl(req), token);
+    } catch (e) {
+      console.error('[Share] Could not send email:', e.message);
+      await unbookJokeEmail(token);
+      return res.status(502).json({ error: "We couldn't send the email. Please try again." });
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('[Share]', e.message);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  }
+});
+
 // Weekly digest signup: sends a welcome email, and nothing more until its link is confirmed.
 // The reply is the same whether or not the address is already signed up.
 app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
@@ -437,6 +474,20 @@ app.post('/unsubscribe/:token', async (req, res) => {
     await unsubscribeByToken(req.params.token);
     res.send(emailLinkPage('Unsubscribe', '<h1>You\'re unsubscribed</h1><p>You won\'t get the weekly digest any more.</p><br/><a href="/">Back to HaHa.com</a>'));
   } catch (e) { res.status(500).send(emailLinkPage('Unsubscribe', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+});
+
+// The link under a joke from a friend
+app.get('/unsubscribe/friend/:token', (_req, res) => {
+  res.send(emailLinkPage('No more jokes from friends', '<h1>Stop jokes from friends?</h1><p>Nobody will be able to email you a joke through HaHa.com.</p><br/><form method="post"><button>Yes, stop them</button></form>'));
+});
+
+app.post('/unsubscribe/friend/:token', async (req, res) => {
+  try {
+    if (await stopJokeEmails(req.params.token)) {
+      return res.send(emailLinkPage('Done', '<h1>Done</h1><p>You won\'t get any more jokes from friends through HaHa.com.</p><br/><a href="/">Go to HaHa.com</a>'));
+    }
+    res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>Please use the link in the newest email you got.</p>'));
+  } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
 // Log in, step 1: email a link. New addresses get one too, so the reply never tells
@@ -603,6 +654,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
     const desc    = escHtml((preview + ' …' + joke.punchline).substring(0, 300));
     const url     = `${req.protocol}://${req.get('host')}/share/${joke.id}`;
+    const image   = `${req.protocol}://${req.get('host')}/api/jokes/${joke.id}/og-image?v=2`; // new number = apps fetch it again
     const schema  = jsonForScript({
       '@context': 'https://schema.org', '@type': 'Joke',
       name: joke.title || joke.category,
@@ -614,18 +666,18 @@ app.get('/share/:id(\\d+)', async (req, res) => {
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>${title} — HaHa.com</title>
 <meta name="description" content="${desc}"/>
-<meta property="og:title" content="${title}"/>
-<meta property="og:description" content="${desc}"/>
+<meta property="og:title" content="Somebody thinks you'll laugh at this"/>
+<meta property="og:description" content="Tap for the punchline. There are thousands more jokes on HaHa.com."/>
 <meta property="og:url" content="${url}"/>
 <meta property="og:site_name" content="HaHa.com"/>
 <meta property="og:type" content="article"/>
-<meta property="og:image" content="${req.protocol}://${req.get('host')}/api/jokes/${joke.id}/og-image"/>
+<meta property="og:image" content="${image}"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
 <meta name="twitter:card" content="summary_large_image"/>
-<meta name="twitter:title" content="${title}"/>
-<meta name="twitter:description" content="${desc}"/>
-<meta name="twitter:image" content="${req.protocol}://${req.get('host')}/api/jokes/${joke.id}/og-image"/>
 <meta name="theme-color" content="#ff3c6e"/>
 <script type="application/ld+json">${schema}</script>
 <style>
@@ -645,7 +697,8 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
   margin-bottom:20px}
 .cta{display:inline-block;background:linear-gradient(135deg,#7b61ff,#ff3c6e);color:#fff;
   text-decoration:none;padding:12px 28px;border-radius:50px;font-weight:800;font-size:.95rem}
-.brand{margin-bottom:4px;font-size:.8rem;color:#55557a;text-align:center;padding-top:16px}
+.brand{margin-bottom:4px;font-size:.9rem;line-height:2;color:#a6a6c4;text-align:center;padding-top:16px}
+.brand a{color:#b39ddb;font-weight:700}
 </style>
 </head>
 <body>
@@ -655,62 +708,22 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
     <h1>${title}</h1>
     <div class="story">${escHtml(joke.story.split('\n\n')[0]).replace(/\n/g,'<br>')}</div>
     <div class="punch">${escHtml(joke.punchline)}</div>
-    <a class="cta" href="/?joke=${joke.id}">Read & Rate on HaHa.com &#8594;</a>
+    <a class="cta" href="/?joke=${joke.id}">Rate it and get another &#8594;</a>
   </div>
-  <p class="brand">HaHa.com — The World's Funniest Jokes</p>
+  <p class="brand">HaHa.com — The World's Funniest Jokes<br/><a href="/?join=1">Join for free</a></p>
 </div>
 </body>
 </html>`);
   } catch (e) { res.redirect('/'); }
 });
 
-// OG image — SVG joke card (1200×630) for social previews
+// The picture in link previews
 app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
   try {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).end();
 
-    function esc(s) {
-      return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
-    function wrap(text, maxCh) {
-      const words = text.split(' ');
-      const lines = [];
-      let line = '';
-      for (const w of words) {
-        if ((line+' '+w).trim().length > maxCh) { if (line) lines.push(line.trim()); line = w; }
-        else line = (line+' '+w).trim();
-        if (lines.length >= 5) { lines[4] += '…'; break; }
-      }
-      if (line && lines.length < 5) lines.push(line.trim());
-      return lines;
-    }
-
-    const storyLines = wrap(joke.is_nsfw ? 'This joke is for adults.' : joke.story.split('\n\n')[0], 55);
-    const punchLines = wrap(joke.is_nsfw ? 'Open it on HaHa.com if you are 18 or older.' : joke.punchline, 55);
-    const storyY = 220;
-    const storySvg = storyLines.map((l,i) => `<text x="100" y="${storyY + i*34}" font-size="26" fill="#b8b8cc" font-family="Lato">${esc(l)}</text>`).join('');
-    const punchStartY = storyY + storyLines.length * 34 + 24;
-    const punchSvg = punchLines.map((l,i) => `<text x="116" y="${punchStartY + i*34}" font-size="26" fill="#ffb347" font-weight="bold" font-style="italic" font-family="Lato">${esc(l)}</text>`).join('');
-
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#08080f"/><stop offset="100%" stop-color="#12122a"/></linearGradient>
-    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7b61ff"/><stop offset="50%" stop-color="#ff3c6e"/><stop offset="100%" stop-color="#ffb347"/></linearGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#bg)"/>
-  <rect x="60" y="60" width="1080" height="510" rx="20" fill="#15152a" opacity="0.9"/>
-  <rect x="60" y="60" width="1080" height="6" rx="3" fill="url(#bar)"/>
-  <text x="100" y="150" font-size="18" font-weight="bold" fill="#7b61ff" font-family="Lato" letter-spacing="2" text-transform="uppercase">${esc((joke.category||'').toUpperCase())}</text>
-  ${storySvg}
-  <rect x="100" y="${punchStartY - 26}" width="4" height="${punchLines.length * 34 + 4}" fill="#ffb347" rx="2"/>
-  ${punchSvg}
-  <text x="1140" y="600" font-size="22" font-weight="bold" fill="#55557a" font-family="Lato" text-anchor="end">HaHa.com</text>
-</svg>`;
-
-    const png = new Resvg(svg, {
-      font: { loadSystemFonts: false, fontFiles: OG_FONTS, defaultFontFamily: 'Lato' }
-    }).render().asPng();
+    const png = shareImage(joke);
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.end(png);
@@ -724,7 +737,7 @@ app.get('/daily', async (req, res) => {
     if (!joke) return res.redirect('/');
     const host     = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
     const dailyUrl = `${host}/daily`;
-    const imgUrl   = `${host}/api/jokes/${joke.id}/og-image`;
+    const imgUrl   = `${host}/api/jokes/${joke.id}/og-image?v=2`;
     const dateStr  = new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' });
     const title    = escHtml(joke.title || joke.category);
     const desc     = escHtml((joke.story.split('\n\n')[0].substring(0, 200) + ' … ' + joke.punchline).substring(0, 300));
@@ -743,14 +756,14 @@ app.get('/daily', async (req, res) => {
 <title>Joke of the Day — HaHa.com</title>
 <meta name="description" content="${desc}"/>
 <meta property="og:title" content="Joke of the Day — HaHa.com"/>
-<meta property="og:description" content="${desc}"/>
+<meta property="og:description" content="Tap for the punchline."/>
 <meta property="og:url" content="${dailyUrl}"/>
 <meta property="og:site_name" content="HaHa.com"/>
 <meta property="og:type" content="article"/>
 <meta property="og:image" content="${imgUrl}"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="Joke of the Day — HaHa.com"/>
-<meta name="twitter:description" content="${desc}"/>
+<meta name="twitter:description" content="Tap for the punchline."/>
 <meta name="twitter:image" content="${imgUrl}"/>
 <meta name="theme-color" content="#ff3c6e"/>
 <script type="application/ld+json">${schema}</script>
