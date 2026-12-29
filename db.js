@@ -7,6 +7,7 @@ const { categoryName } = require('./categories');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
 const jokeScans = require('./joke-scans.json');
+const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhazdadjoke.com, with their scans
 // Which source each kind of joke number in joke-scans.json belongs to
 const SCAN_SOURCES = {
   wocka: 'wocka.com', stupid: 'stupidstuff.org', dadjoke: 'icanhazdadjoke.com', jokeapi: 'jokeapi.dev',
@@ -267,6 +268,10 @@ async function initDb() {
     if (n) console.log(`[DB] Moved ${n} imported jokes to the waiting list`);
   } catch (e) { console.warn('[DB] Could not move imported jokes to the waiting list:', e.message); }
   try {
+    const n = await addDadJokes();
+    if (n) console.log(`[DB] Added ${n} dad jokes`);
+  } catch (e) { console.warn('[DB] Could not add the dad jokes:', e.message); }
+  try {
     const n = await applyScans();
     if (n) console.log(`[DB] Stored the scans of ${n} jokes`);
   } catch (e) { console.warn('[DB] Could not store the joke scans:', e.message); }
@@ -297,11 +302,15 @@ function shortHash(story) {
     .digest('hex');
 }
 
+const DAD_SOURCE = 'icanhazdadjoke.com';
+const dadJokeIds = new Set(dadJokes.map(j => j.id));
+
 // ── Insert (with dedup) ───────────────────────────────────────
 // Every new joke comes through here, so this is where the text is cleaned up
 // and where a category such as "Animal" becomes "Animals".
 // The hashes use the text as it arrived, to keep matching jokes stored before that.
 async function insertJoke(joke) {
+  if (joke.source === DAD_SOURCE && dadJokeIds.has(joke.external_id)) return null; // addDadJokes has it
   const ch = contentHash(joke.story, joke.punchline);
   const sh = shortHash(joke.story);
 
@@ -1439,7 +1448,9 @@ async function undoHandEdit(jokeId) {
 // jokes with advice 'hide', and lets held back and waiting jokes with advice 'keep' onto the site. A waiting
 // joke with advice 'review' stays off the site until John decides.
 async function applyScans() {
-  const col = f => jokeScans.map(f);
+  // The dad jokes already have their final text, so there is nothing to repair in them
+  const scans = [...jokeScans, ...dadJokes.map(({ story, punchline, title, source, category, ...scan }) => scan)];
+  const col = f => scans.map(f);
   return inTransaction(async client => {
     const { rows } = await client.query(`
       WITH s AS (
@@ -1479,6 +1490,39 @@ async function applyScans() {
       ON CONFLICT (joke_a_id, joke_b_id) DO NOTHING
     `, [ids, Object.values(SCAN_SOURCES)]);
     return ids.length;
+  });
+}
+
+// Puts the jokes from dad-jokes.json on the site. Runs just before applyScans, which stores their scans;
+// a joke with a stored scan is done, so later changes on the admin page stay. One the importer
+// already brought in gets the corrected text, unless somebody took it off the site.
+async function addDadJokes() {
+  return inTransaction(async client => {
+    const { rows } = await client.query(`
+      SELECT j.id, j.external_id, j.is_archived = 1 AND j.is_waiting = 0 AS removed, s.joke_id IS NOT NULL AS scanned
+      FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id
+      WHERE j.source = $1 AND j.external_id = ANY($2)
+    `, [DAD_SOURCE, [...dadJokeIds]]);
+    const known = new Map(rows.map(r => [r.external_id, r]));
+    let added = 0;
+    for (const j of dadJokes) {
+      const old = known.get(j.id);
+      if (old && (old.scanned || old.removed)) continue;
+      const text = [categoryName(j.category), j.title, j.story, j.punchline];
+      const { rowCount } = old
+        ? await client.query('UPDATE jokes SET category = $1, title = $2, story = $3, punchline = $4 WHERE id = $5', [...text, old.id])
+        // The same words waiting to be checked under another source become this joke
+        : await client.query(`
+          INSERT INTO jokes (category, title, story, punchline, external_id, source, content_hash, short_hash)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          ON CONFLICT (content_hash) DO UPDATE SET category = EXCLUDED.category, title = EXCLUDED.title,
+            story = EXCLUDED.story, punchline = EXCLUDED.punchline, external_id = EXCLUDED.external_id,
+            source = EXCLUDED.source, is_waiting = 0, is_archived = 0
+          WHERE jokes.is_waiting = 1
+        `, [...text, j.id, DAD_SOURCE, contentHash(j.story, j.punchline), shortHash(j.story)]);
+      added += rowCount;
+    }
+    return added;
   });
 }
 
