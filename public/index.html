@@ -552,6 +552,14 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .reason-btn:hover{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
 .reason-btn:active{transform:scale(.98)}
 
+/* ── News about jokes sent by email ──────────────────────── */
+.news-bar{flex-shrink:0;padding:0 var(--pad)}
+.news-bar div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;padding:8px 8px 8px 16px;
+  border-radius:16px;background:#33245f;color:#fff;font-size:15px;line-height:1.4}
+.news-bar div[hidden]{display:none}
+.news-bar span{min-width:0;overflow-wrap:anywhere}
+.news-bar button{flex:none;min-height:44px}
+
 /* ── Share pop-up ────────────────────────────────────────── */
 .share-row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:0 18px;border-radius:14px;
   background:var(--surface);border:1px solid rgba(255,255,255,.12);color:var(--text);font:inherit;font-size:16px;font-weight:700;text-align:left;cursor:pointer}
@@ -684,6 +692,12 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <span>🔞 NSFW jokes</span>
     <button class="adult-leave" onclick="leaveAdult()">Back to all jokes</button>
   </div>
+
+  <!-- News about jokes sent by email -->
+  <div class="news-bar" role="status"><div id="newsBar" hidden>
+    <span id="newsText"></span>
+    <button class="adult-leave" onclick="document.getElementById('newsBar').hidden = true">OK</button>
+  </div></div>
 
   <!-- Views -->
   <div class="views">
@@ -1784,6 +1798,33 @@ function logInToShare() {
   openLogin('share');
 }
 
+function showNews(text) {
+  document.getElementById('newsText').textContent = text;
+  document.getElementById('newsBar').hidden = false;
+}
+
+// Somebody tapped Funny or Not funny in a joke from a friend. It counts at the first touch, key or
+// mouse movement: mail scanners open every link too, and must not laugh.
+async function answerFriend(token, rating) {
+  const url = '/api/joke-emails/' + encodeURIComponent(token);
+  const { sender } = await GET(url);
+  if (!sender) return;
+  showNews(rating === 'funny' ? `😂 ${sender} will hear that you laughed. Here's another one.` : "😐 Fair enough. Let's see if this one does better.");
+  const signs = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+  const save = e => {
+    if (!e.isTrusted) return;
+    signs.forEach(s => window.removeEventListener(s, save, true));
+    SAVE(url + '/answer', { rating }).then(refreshStats).catch(() => {});
+  };
+  signs.forEach(s => window.addEventListener(s, save, { capture: true, passive: true }));
+}
+
+async function tellLaughs() {
+  const titles = await POST('/api/me/laughs', {});
+  if (titles.length === 1) showNews(`😂 Your friend laughed at “${titles[0].replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&')}”.`);
+  else if (titles.length > 1) showNews(`😂 ${titles.length} of the jokes you emailed made a friend laugh.`);
+}
+
 async function emailJoke() {
   const msg  = document.getElementById('shareMsg');
   const btn  = document.getElementById('shareSend');
@@ -2321,6 +2362,12 @@ if (justLoggedIn) {
   }));
 } else if (params.has('join')) {
   account.then(() => openLogin('join'));
+}
+if (params.has('from') && ['funny', 'not'].includes(params.get('felt'))) {
+  answerFriend(params.get('from'), params.get('felt')).catch(() => {});
+  history.replaceState(null, '', '/'); // reloading must not answer again
+} else {
+  account.then(() => loggedIn && tellLaughs()).catch(() => {});
 }
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 if ('serviceWorker' in navigator) {

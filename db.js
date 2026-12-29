@@ -170,6 +170,9 @@ async function initDb() {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_je_created ON joke_emails(created_at)`);
+  // What the friend thought of it ('funny' or 'not'), and whether the sender has heard about a laugh
+  await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS rating TEXT`);
+  await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS told   INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS joke_email_stops (
       friend     TEXT PRIMARY KEY,
@@ -1245,6 +1248,34 @@ async function unbookJokeEmail(token) {
   await pool.query('DELETE FROM joke_emails WHERE stop_hash = $1', [hashToken(token)]);
 }
 
+// The name of whoever sent an emailed joke
+async function getJokeSender(token) {
+  const { rows: [row] } = await pool.query(`
+    SELECT s.session_id, p.nickname FROM joke_emails e
+    JOIN email_subscribers s ON encode(sha256(convert_to(s.email, 'UTF8')), 'hex') = e.sender AND s.logged_in_at IS NOT NULL
+    LEFT JOIN players p ON p.session_id = s.session_id
+    WHERE e.stop_hash = $1
+  `, [hashToken(token)]);
+  return row ? row.nickname || madeUpName(row.session_id) : null;
+}
+
+// Saves what the friend thought. Returns the joke's id, or null if the link no longer works.
+async function answerJokeEmail(token, rating) {
+  const { rows: [row] } = await pool.query(
+    'UPDATE joke_emails SET rating = $2 WHERE stop_hash = $1 RETURNING joke_id', [hashToken(token), rating]);
+  return row ? row.joke_id : null;
+}
+
+// Laughs the sender hasn't heard about yet. Each one is told once.
+async function takeNewLaughs(senderEmail) {
+  const { rows } = await pool.query(`
+    UPDATE joke_emails e SET told = 1 FROM jokes j
+    WHERE j.id = e.joke_id AND e.sender = $1 AND e.rating = 'funny' AND e.told = 0
+    RETURNING COALESCE(j.title, j.category) AS title
+  `, [hashToken(senderEmail)]);
+  return rows.map(r => r.title);
+}
+
 async function stopJokeEmails(token) {
   const { rowCount } = await pool.query(`
     INSERT INTO joke_email_stops (friend) SELECT friend FROM joke_emails WHERE stop_hash = $1
@@ -2097,7 +2128,7 @@ module.exports = {
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
-  bookJokeEmail, unbookJokeEmail, stopJokeEmails,
+  bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,

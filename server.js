@@ -16,7 +16,7 @@ const {
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
-  bookJokeEmail, unbookJokeEmail, stopJokeEmails,
+  bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
@@ -489,6 +489,35 @@ app.post('/unsubscribe/:token', async (req, res) => {
     await unsubscribeByToken(req.params.token);
     res.send(emailLinkPage('Unsubscribe', '<h1>You\'re unsubscribed</h1><p>You won\'t get the weekly digest any more.</p><br/><a href="/">Back to HaHa.com</a>'));
   } catch (e) { res.status(500).send(emailLinkPage('Unsubscribe', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+});
+
+// Funny and Not funny in a joke from a friend. Mail scanners open links and some even run the page,
+// so the link itself saves nothing: the page sends the answer once somebody touches it.
+app.get('/api/joke-emails/:token', async (req, res) => {
+  try {
+    const sender = await getJokeSender(req.params.token);
+    if (!sender) return res.status(404).json({ error: 'Not found' });
+    res.json({ sender });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/joke-emails/:token/answer', async (req, res) => {
+  try {
+    const { rating } = req.body;
+    if (!['funny', 'not'].includes(rating)) return res.status(400).json({ error: 'Invalid rating' });
+    const jokeId = await answerJokeEmail(req.params.token, rating);
+    if (!jokeId) return res.status(404).json({ error: 'Not found' });
+    await rateJoke(req.sid, jokeId, rating);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Jokes this person emailed that made the friend laugh, each told once
+app.post('/api/me/laughs', async (req, res) => {
+  try {
+    const account = await getAccount(req.sid);
+    res.json(account ? await takeNewLaughs(account.email) : []);
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // The link under a joke from a friend
