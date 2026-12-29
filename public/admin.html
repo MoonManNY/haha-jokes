@@ -61,6 +61,8 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .jc-preview{font-size:.82rem;color:#888;line-height:1.5;margin-bottom:8px}
 .jc-punch{font-size:.82rem;color:#ffb347;font-style:italic;border-left:2px solid #ffb347;padding-left:8px;margin-bottom:10px}
 .jc-meta{font-size:.75rem;color:#55557a;margin-bottom:10px}
+.jc-like{font-size:.82rem;color:#ffb347;margin-bottom:10px}
+.jc-like summary{cursor:pointer;padding:4px 0}
 .jc-actions{display:flex;gap:6px;flex-wrap:wrap}
 
 /* pagination */
@@ -136,17 +138,58 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .dup-verdict.different{background:rgba(0,230,118,.12);color:#00e676;border:1px solid rgba(0,230,118,.25)}
 .dup-verdict.unreviewed{background:rgba(255,255,255,.06);color:#888;border:1px solid rgba(255,255,255,.1)}
 .dup-actions{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;padding-top:4px;border-top:1px solid rgba(255,255,255,.05)}
+.dup-side{min-width:0;overflow-wrap:anywhere}
+.dup-title{font-size:.88rem;font-weight:800;color:#fff;margin-bottom:6px}
+.dup-side.best{outline:2px solid rgba(0,230,118,.55)}
+.dup-side.worse .dup-title,.dup-side.worse .dup-full{opacity:.55}
+.dup-pick{font-size:.78rem;font-weight:700;margin-bottom:8px;color:#ff8a8a}
+.best .dup-pick{color:#00e676}
+.dup-full{white-space:pre-wrap}
+.dup-side-actions{display:flex;gap:6px;flex-wrap:wrap}
+.dup-done{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#111120;color:#b0b0cc;
+  border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:.85rem}
+@media(max-width:640px){#dupList .dup-pair{grid-template-columns:minmax(0,1fr)}}
 .lb-text{white-space:pre-wrap;max-height:260px;overflow-y:auto}
 .lb-old{background:rgba(255,82,82,.4);border-radius:3px}
 .lb-new{background:rgba(0,230,118,.4);border-radius:3px}
 .cat-merge{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.05);font-size:.86rem;color:#aaa}
 .cat-merge strong{color:#fff}
 .sim-badge{font-size:.72rem;color:#7b61ff;font-weight:700;grid-column:1/-1;margin-bottom:6px}
+
+/* menu: a list beside the page on computers, a bar with a drop-down on phones */
+[data-menu]{scroll-margin-top:20px}
+.wrap{padding-bottom:70vh} /* so that the last sections can reach the top too */
+.menu-btn{display:none}
+.menu-list a{display:block;padding:7px 12px;border-radius:8px;border-left:3px solid transparent;color:#b0b0cc;font-size:.88rem;font-weight:700}
+.menu-list a:hover{background:rgba(255,255,255,.05);color:#fff}
+.menu-list a.on{background:rgba(123,97,255,.18);border-left-color:#7b61ff;color:#fff}
+.menu-list small{display:block;font-size:.72rem;font-weight:400;color:#8f8fae;margin-top:1px}
+@media(min-width:960px){
+  body{display:grid;grid-template-columns:215px minmax(0,1000px);gap:28px;justify-content:center}
+  .wrap{width:100%;margin:0}
+  .menu{position:sticky;top:20px;align-self:start;max-height:calc(100vh - 40px);overflow-y:auto}
+}
+@media(max-width:959px){
+  [data-menu]{scroll-margin-top:72px}
+  .menu{position:sticky;top:0;z-index:100;margin:-20px -20px 18px;padding:8px 12px;background:#111120;border-bottom:1px solid rgba(255,255,255,.12)}
+  .menu-btn{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:1px solid rgba(123,97,255,.4);
+    border-radius:10px;background:#15152a;color:#fff;font:inherit;font-size:.95rem;font-weight:700;cursor:pointer}
+  .menu-btn::after{content:'▾';margin-left:auto;color:#b39ddb}
+  .menu-list{display:none;position:absolute;left:0;right:0;top:100%;padding:8px 12px 12px;background:#111120;
+    border-bottom:1px solid rgba(255,255,255,.12);box-shadow:0 16px 30px rgba(0,0,0,.6);max-height:calc(100vh - 70px);overflow-y:auto}
+  .menu.open .menu-list{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  .menu.open .menu-btn::after{content:'▴'}
+  .menu-list a{min-height:44px}
+}
 </style>
 </head>
 <body>
+<nav class="menu" id="menu" aria-label="Sections">
+  <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="menuList">☰ <span id="menuNow">Overview</span></button>
+  <div class="menu-list" id="menuList"></div>
+</nav>
 <div class="wrap">
-  <h1>HaHa<span>.com</span> Admin</h1>
+  <h1 id="overview" data-menu="Overview">HaHa<span>.com</span> Admin</h1>
   <p class="sub"><a href="/">← Back to site</a> &nbsp;·&nbsp; Refreshes on load</p>
 
   <!-- Stats -->
@@ -167,7 +210,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
 
   <!-- Jokes management -->
-  <div class="section-h">
+  <div class="section-h" id="jokes" data-menu="Jokes">
     <h2>Manage Jokes</h2>
     <span class="count-badge" id="jokeCount">…</span>
   </div>
@@ -179,7 +222,9 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
       <button class="filt on" data-f="all"      onclick="setFilter(this,'all')">All</button>
       <button class="filt"    data-f="active"   onclick="setFilter(this,'active')">Active</button>
       <button class="filt"    data-f="pending"  onclick="setFilter(this,'pending')">⏳ Waiting for approval (<span id="pendingCount">…</span>)</button>
+      <button class="filt"    data-f="waiting"  onclick="setFilter(this,'waiting')">📥 Imported, not checked (<span id="waitingCount">…</span>)</button>
       <button class="filt"    data-f="archived" onclick="setFilter(this,'archived')">Archived</button>
+      <button class="filt"    data-f="removed"  onclick="setFilter(this,'removed')">🗑️ Removed by you</button>
       <button class="filt"    data-f="nsfw"     onclick="setFilter(this,'nsfw')">🔞 NSFW</button>
       <button class="filt"    data-f="held"     onclick="setFilter(this,'held')">✋ Held back (<span id="heldCount">…</span>)</button>
     </div>
@@ -192,7 +237,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div class="pager" id="pager"></div>
 
   <!-- Categories -->
-  <div class="section-h">
+  <div class="section-h" id="categories" data-menu="Categories">
     <h2>Categories</h2>
     <span class="count-badge" id="catCount">…</span>
   </div>
@@ -204,7 +249,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="catList"><div class="spinner"></div></div>
 
   <!-- Chuck Norris -->
-  <div class="section-h">
+  <div class="section-h" id="chuck-norris" data-menu="Chuck Norris">
     <h2>Chuck Norris</h2>
     <span class="count-badge" id="cnCount">…</span>
   </div>
@@ -215,11 +260,19 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
 
   <!-- Jokes Claude has read -->
-  <div class="section-h">
+  <div class="section-h" id="repairs" data-menu="Repairs and ratings">
     <h2>Claude's Repairs and Ratings</h2>
     <span class="count-badge" id="scCount">…</span>
   </div>
   <p class="sub">Repairs show on the site only after you approve them. Ratings are only visible here.</p>
+  <div class="btn-row" style="margin-bottom:14px">
+    <label for="qBar">Quality bar, 1 to 10:</label>
+    <input class="search-box" id="qBar" type="number" min="1" max="10" step="0.25" style="width:90px;flex:none"/>
+    <button class="btn btn-sm btn-primary" onclick="saveBar(document.getElementById('qBar').value)">Save</button>
+    <button class="btn btn-sm btn-archive" onclick="saveBar('')">No bar, show them all</button>
+    <span class="msg" id="qMsg"></span>
+  </div>
+  <p class="sub">Jokes rated under the bar are off the site, not deleted. Once 10 visitors have rated a joke, their votes decide.</p>
   <div class="filters" id="scTabs" style="margin-bottom:14px"></div>
   <div class="btn-row">
     <button class="btn btn-primary" id="scAll" onclick="approveAllRepairs()" style="display:none">✅ Approve all</button>
@@ -230,14 +283,14 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div class="pager" id="scPager"></div>
 
   <!-- Hidden or translated by hand -->
-  <div class="section-h">
+  <div class="section-h" id="hidden" data-menu="Hidden or translated">
     <h2>Hidden or Translated Jokes</h2>
     <span class="count-badge" id="heCount">…</span>
   </div>
   <div id="heList"><div class="spinner"></div></div>
 
   <!-- Joke clean-up -->
-  <div class="section-h">
+  <div class="section-h" id="clean-up" data-menu="Clean-up">
     <h2>Joke Clean-up</h2>
     <span class="count-badge" id="lbCount">…</span>
   </div>
@@ -251,7 +304,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div class="pager" id="lbPager"></div>
 
   <!-- Reports -->
-  <div class="section-h">
+  <div class="section-h" id="reports" data-menu="Reports">
     <h2>Reports</h2>
     <span class="count-badge" id="reportCount">…</span>
   </div>
@@ -261,7 +314,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="reportList"><div class="spinner"></div></div>
 
   <!-- Subscribers -->
-  <div class="section-h" style="margin-top:32px">
+  <div class="section-h" id="subscribers" data-menu="Email subscribers" style="margin-top:32px">
     <h2>Email Subscribers</h2>
     <span class="count-badge" id="subCount">…</span>
   </div>
@@ -276,7 +329,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="subList"><div class="spinner"></div></div>
 
   <!-- Leaderboard -->
-  <div class="section-h" style="margin-top:32px">
+  <div class="section-h" id="leaderboard" data-menu="Leaderboard" style="margin-top:32px">
     <h2>Leaderboard</h2>
     <span class="count-badge" id="boardCount">…</span>
   </div>
@@ -284,14 +337,14 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="boardTop"><div class="spinner"></div></div>
 
   <!-- Nicknames -->
-  <div class="section-h" style="margin-top:32px">
+  <div class="section-h" id="nicknames" data-menu="Nicknames" style="margin-top:32px">
     <h2>Leaderboard Nicknames</h2>
     <span class="count-badge" id="nickCount">…</span>
   </div>
   <div id="nickList"><div class="spinner"></div></div>
 
   <!-- Duplicates -->
-  <div class="section-h" style="margin-top:32px">
+  <div class="section-h" id="duplicates" data-menu="Duplicates" style="margin-top:32px">
     <h2>Potential Duplicates</h2>
     <span class="count-badge" id="dupCount">…</span>
   </div>
@@ -299,6 +352,11 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <button class="btn btn-primary" onclick="scanDuplicates()">🔍 Scan for Duplicates</button>
     <button class="btn btn-green" onclick="aiReviewAll()">🤖 AI Review Top 20</button>
     <span class="msg" id="dupMsg"></span>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="matchAccept" onclick="changeMatches('accept')" style="display:none"></button>
+    <button class="btn btn-sm btn-archive" id="matchUndo" onclick="changeMatches('undo')" style="display:none"></button>
+    <span class="msg" id="matchMsg"></span>
   </div>
   <div id="dupList"><div class="spinner"></div></div>
 </div>
@@ -365,9 +423,11 @@ async function loadStats() {
   const arc = await api('GET', '/api/admin/jokes?filter=archived&limit=1');
   const pen = await api('GET', '/api/admin/jokes?filter=pending&limit=1');
   const held = await api('GET', '/api/admin/jokes?filter=held&limit=1');
+  const wait = await api('GET', '/api/admin/jokes?filter=waiting&limit=1');
+  document.getElementById('waitingCount').textContent = wait.total.toLocaleString();
   document.getElementById('heldCount').textContent = held.total.toLocaleString();
   document.getElementById('pendingCount').textContent = pen.total.toLocaleString();
-  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total - held.total).toLocaleString();
+  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total - wait.total - held.total).toLocaleString();
   document.getElementById('sArchived').textContent = arc.total.toLocaleString();
 }
 
@@ -397,11 +457,14 @@ function renderJokes(jokes) {
           ${j.is_hot      ? '<span class="badge b-hot">🔥 Hot</span>'      : ''}
           ${j.is_nsfw     ? '<span class="badge b-nsfw">🔞 NSFW</span>'    : ''}
           ${j.is_held     ? '<span class="badge b-arc">✋ Held back</span>' : ''}
-          ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
+          ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_waiting ? '<span class="badge b-hot">📥 Not checked</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
         </div>
       </div>
       <div class="jc-preview">${esc(j.story_preview)}${j.story_preview && j.story_preview.length >= 120 ? '…' : ''}</div>
       <div class="jc-punch">${esc(j.punchline_preview)}${j.punchline_preview && j.punchline_preview.length >= 100 ? '…' : ''}</div>
+      ${j.similar_joke ? `<details class="jc-like"><summary>⚠️ ${Math.round(j.similarity * 100)}% like joke #${j.similar_joke.id}, which is ${j.similar_joke.on_site ? 'on the site' : 'not on the site'}</summary>
+        <div class="dup-story dup-full">${esc(j.similar_joke.story)}</div>
+        <div class="dup-punch dup-full">${esc(j.similar_joke.punchline)}</div></details>` : ''}
       <div class="jc-meta">😄 ${j.funny_count} &nbsp; 🤣 ${j.really_count} &nbsp; 😑 ${j.not_count} &nbsp; 👁 ${j.times_shown} shown</div>
       <div class="jc-actions">
         <button class="btn btn-sm btn-edit"    onclick="openEdit(${j.id})">✏️ Edit</button>
@@ -432,7 +495,7 @@ function renderPager(total, cur, limit) {
   document.getElementById('pager').innerHTML = html;
 }
 
-function goPage(p) { page = p; loadJokes(); scrollTo(0,0); }
+function goPage(p) { page = p; loadJokes(); document.getElementById('jokes').scrollIntoView(); }
 
 // ── Filters / search ─────────────────────────────────────────
 function setFilter(btn, f) {
@@ -463,7 +526,7 @@ async function setAdult(id, adult) {
 
 // ── Delete ───────────────────────────────────────────────────
 async function confirmDelete(id) {
-  if (!confirm(`Permanently delete joke #${id}?\n\nThis cannot be undone and will remove all ratings for it.`)) return;
+  if (!confirm(`Permanently delete joke #${id}?\n\nThis cannot be undone and will remove all ratings for it. The site still remembers the text, so the same joke is not added again.`)) return;
   await api('DELETE', `/api/admin/jokes/${id}`);
   document.getElementById('jc'+id)?.remove();
   loadStats();
@@ -698,6 +761,7 @@ async function changeChuckNorris(action) {
 const SCAN_TABS = {
   repairs: ['Repairs to approve', 'No repairs are waiting'],
   ask: ['Keep or hide?', 'Nothing to decide'],
+  low: ['Under the quality bar', 'None'],
   hidden: ['Hidden by Claude', 'None'],
   approved: ['Approved', 'You have not approved any repairs yet']
 };
@@ -758,7 +822,7 @@ async function loadScans(view = scView, offset = 0) {
       ${compare
         ? side('Before', markWords(os, j.new_story, 'lb-old'), markWords(op, j.new_punchline, 'lb-old')) +
           side('Repaired', markWords(j.new_story, os, 'lb-new'), markWords(j.new_punchline, op, 'lb-new'))
-        : side(`${view === 'ask' ? 'My doubt' : 'Why it is hidden'}: ${esc(j.data.why || '')}${view === 'ask' ? (j.is_held ? ' (not on the site now)' : ' (on the site now)') : ''}`, esc(j.story), esc(j.punchline))}
+        : side(view === 'low' ? `Quality ${j.quality ?? '?'}` : `${view === 'ask' ? 'My doubt' : 'Why it is hidden'}: ${esc(j.data.why || '')}${view === 'ask' ? (j.is_held ? ' (not on the site now)' : ' (on the site now)') : ''}`, esc(j.story), esc(j.punchline))}
       <div style="grid-column:1/-1">
       ${compare && j.data.note ? `<div class="dup-id">Note: ${esc(j.data.note)}</div>` : ''}
       ${scanFacts(j.data)}
@@ -766,6 +830,7 @@ async function loadScans(view = scView, offset = 0) {
         repairs: btn(j, 'approve', '✅ Approve', 'btn-restore') + btn(j, 'skip', 'Leave as it was', 'btn-archive'),
         approved: btn(j, 'undo', '↩ Undo', 'btn-archive'),
         ask: btn(j, 'show', '👍 Keep on the site', 'btn-restore') + btn(j, 'hide', '🙈 Hide', 'btn-archive'),
+        low: btn(j, 'show', '↩ Put back on the site', 'btn-archive'),
         hidden: btn(j, 'show', '↩ Put back on the site', 'btn-archive')
       }[view]}</div>
       </div>
@@ -786,6 +851,20 @@ async function changeScans(url, done) {
     msg.textContent = done(r);
   } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
   loadScans(scView, scOffset); loadJokes();
+}
+async function loadBar() {
+  const d = await api('GET', '/api/admin/quality');
+  document.getElementById('qBar').value = d.bar ?? '';
+}
+async function saveBar(value) {
+  const msg = document.getElementById('qMsg');
+  msg.textContent = 'Working…';
+  try {
+    const r = await api('POST', '/api/admin/quality', { bar: value === '' ? null : Number(value) });
+    if (r.error) throw new Error(r.error);
+    msg.textContent = r.bar === null ? 'No bar. Every joke shows again.' : `Saved. ${r.hidden.toLocaleString()} jokes are off the site.`;
+  } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
+  loadBar(); loadScans(scView, 0); loadJokes();
 }
 const scanAction = (id, action) => changeScans(`/api/admin/scans/${id}/${action}`,
   r => action === 'approve' && !r.repaired ? 'This joke was edited since I read it, so I left it alone.' : '');
@@ -871,40 +950,117 @@ function undoLineBreaks() {
 }
 
 // ── Duplicates ────────────────────────────────────────────────
+let dupTotal = 0; // when the list was loaded
+
+// 100% matches come with a recommendation. One button follows them all.
+async function loadMatches() {
+  const m = await api('GET', '/api/admin/duplicates/matches');
+  const accept = document.getElementById('matchAccept'), undo = document.getElementById('matchUndo');
+  accept.style.display = m.waiting ? '' : 'none';
+  accept.textContent = `⭐ Accept all recommendations (${m.waiting} ${m.waiting === 1 ? 'pair' : 'pairs'})`;
+  undo.style.display = m.accepted ? '' : 'none';
+  undo.textContent = `↩ Undo the last accept (${m.accepted} ${m.accepted === 1 ? 'joke' : 'jokes'})`;
+}
+
+async function changeMatches(action) {
+  if (!confirm(action === 'accept'
+    ? 'Keep the recommended joke of every 100% match and take the other one off the site? You can undo this.'
+    : 'Put the jokes from the last accept back on the site?')) return;
+  const msg = document.getElementById('matchMsg');
+  const btns = [document.getElementById('matchAccept'), document.getElementById('matchUndo')];
+  msg.textContent = 'Working…';
+  btns.forEach(b => { b.disabled = true; });
+  const r = await api('POST', `/api/admin/duplicates/matches/${action}`).catch(() => ({ error: true }));
+  btns.forEach(b => { b.disabled = false; });
+  msg.textContent = r.error ? 'That did not work. Nothing was changed.'
+    : action === 'accept' ? `Removed ${r.removed} copies from the site` : `Put ${r.restored} jokes back on the site`;
+  loadDuplicates(); loadStats();
+}
+
 async function loadDuplicates() {
+  loadMatches();
   document.getElementById('dupList').innerHTML = '<div class="spinner"></div>';
   const dups = await api('GET', '/api/admin/duplicates?limit=50');
-  document.getElementById('dupCount').textContent = `${dups.length} pending`;
+  dupTotal = dups.length ? dups[0].total : 0;
+  document.getElementById('dupCount').textContent = `${dupTotal.toLocaleString()} pending`;
   if (!dups.length) {
     document.getElementById('dupList').innerHTML = '<div class="empty">No pending duplicates — run a scan first</div>';
     return;
   }
+  const side = (d, s) => `
+      <div class="dup-side${d.keep_id ? d.keep_id === d[`joke_${s}_id`] ? ' best' : ' worse' : ''}">
+        ${d.keep_id ? `<div class="dup-pick">${d.keep_id === d[`joke_${s}_id`] ? '⭐ Recommended to keep. ' + esc(d.why) : 'Recommended to remove'}</div>` : ''}
+        <div class="dup-id">Joke #${d[`joke_${s}_id`]} · ${esc(d[s + '_category'])} · ${esc(d[s + '_source'])}</div>
+        <div class="dup-title">${esc(d[s + '_title'])}</div>
+        <div class="dup-story dup-full">${esc(d[s + '_story'])}</div>
+        <div class="dup-punch dup-full">${esc(d[s + '_punchline'])}</div>
+        <div class="dup-meta">👍 ${d[s + '_votes']} votes</div>
+        <div class="dup-side-actions">
+          <button class="btn btn-sm btn-restore" onclick="resolveDup(${d.id},'keep',${d[`joke_${s}_id`]})">✅ Keep only this one</button>
+          <button class="btn btn-sm btn-edit" onclick="openEdit(${d[`joke_${s}_id`]})">✏️ Edit</button>
+        </div>
+      </div>`;
   document.getElementById('dupList').innerHTML = dups.map(d => `
-    <div class="dup-pair" id="dp${d.id}">
+    <div class="dup-pair" id="dp${d.id}" data-jokes="${d.joke_a_id} ${d.joke_b_id}">
       <div class="sim-badge">${Math.round(d.similarity * 100)}% similar
         ${d.ai_verdict ? `<span class="dup-verdict ${esc(d.ai_verdict)}">${esc(d.ai_verdict)}</span>` : ''}
       </div>
-      <div class="dup-side">
-        <div class="dup-id">Joke #${d.joke_a_id} · ${esc(d.a_category)} · ${esc(d.a_source)}</div>
-        <div class="dup-story">${esc((d.a_story||'').substring(0,180))}</div>
-        <div class="dup-punch">${esc((d.a_punchline||'').substring(0,120))}</div>
-        <div class="dup-meta">👍 ${d.a_votes} votes</div>
-        <button class="btn btn-sm btn-restore" onclick="keepJoke(${d.id},${d.joke_a_id})">Keep A</button>
-      </div>
-      <div class="dup-side">
-        <div class="dup-id">Joke #${d.joke_b_id} · ${esc(d.b_category)} · ${esc(d.b_source)}</div>
-        <div class="dup-story">${esc((d.b_story||'').substring(0,180))}</div>
-        <div class="dup-punch">${esc((d.b_punchline||'').substring(0,120))}</div>
-        <div class="dup-meta">👍 ${d.b_votes} votes</div>
-        <button class="btn btn-sm btn-restore" onclick="keepJoke(${d.id},${d.joke_b_id})">Keep B</button>
-      </div>
+      ${side(d, 'a')}${side(d, 'b')}
       <div class="dup-actions">
-        <button class="btn btn-sm btn-delete" onclick="dismissDup(${d.id})">Not Duplicates</button>
-        <button class="btn btn-sm btn-edit" onclick="openEdit(${d.joke_a_id})">Edit A</button>
-        <button class="btn btn-sm btn-edit" onclick="openEdit(${d.joke_b_id})">Edit B</button>
+        <button class="btn btn-sm btn-delete" onclick="resolveDup(${d.id},'remove_both')">🗑️ Remove both</button>
+        <button class="btn btn-sm btn-archive" onclick="resolveDup(${d.id},'dismiss')">Not duplicates, keep both</button>
       </div>
     </div>
-  `).join('');
+  `).join('') + '<div class="empty" id="dupMore" style="display:none"><button class="btn btn-primary" onclick="loadDuplicates()">Show more pairs</button></div>';
+}
+
+// Marks which pairs lost a joke, or got it back, and shows only the pairs still to decide.
+// Offers more pairs when none are left.
+function updateDupPairs(jokeIds, gone) {
+  let left = 0;
+  const pairs = document.querySelectorAll('.dup-pair[data-jokes]');
+  for (const pair of pairs) {
+    const by = new Set((pair.dataset.gone || '').split(' ').filter(Boolean));
+    for (const id of pair.dataset.jokes.split(' ')) if (jokeIds.includes(Number(id))) gone ? by.add(id) : by.delete(id);
+    pair.dataset.gone = [...by].join(' ');
+    const open = !pair.dataset.done && !by.size;
+    pair.style.display = open ? '' : 'none';
+    left += open;
+  }
+  document.getElementById('dupCount').textContent = `${(dupTotal - pairs.length + left).toLocaleString()} pending`;
+  document.getElementById('dupMore').style.display = left ? 'none' : '';
+}
+
+// The pair makes room for one line with Undo, so the list doesn't jump
+async function resolveDup(dupId, action, keepId) {
+  const pair = document.getElementById('dp' + dupId);
+  const btns = pair.querySelectorAll('button');
+  btns.forEach(b => { b.disabled = true; });
+  const r = await api('POST', `/api/admin/duplicates/${dupId}/resolve`, { action, keepId }).catch(() => ({}));
+  if (!r.ok) {
+    btns.forEach(b => { b.disabled = false; });
+    return alert('That did not work. Nothing was changed.');
+  }
+  const line = document.createElement('div');
+  line.className = 'dup-done';
+  line.id = 'dd' + dupId;
+  line.innerHTML = `<span>${r.removed.length ? 'Removed joke ' + r.removed.map(id => '#' + id).join(' and ') + ' from the site' : 'Kept both'}</span>
+    <button class="btn btn-sm btn-archive">↩ Undo</button>`;
+  line.querySelector('button').onclick = () => undoDup(dupId, r.removed);
+  btns.forEach(b => { b.disabled = false; });
+  pair.dataset.done = '1';
+  pair.after(line);
+  updateDupPairs(r.removed, true);
+  loadStats(); loadMatches();
+}
+
+async function undoDup(dupId, removed) {
+  const r = await api('POST', `/api/admin/duplicates/${dupId}/undo`).catch(() => ({}));
+  if (!r.ok) return alert('That did not work. Please try again.');
+  document.getElementById('dd' + dupId).remove();
+  delete document.getElementById('dp' + dupId).dataset.done;
+  updateDupPairs(removed, false);
+  loadStats(); loadMatches();
 }
 
 async function scanDuplicates() {
@@ -927,15 +1083,47 @@ async function aiReviewAll() {
   } catch(e) { msg.textContent = 'AI review failed — check ANTHROPIC_API_KEY'; }
 }
 
-async function keepJoke(dupId, keepId) {
-  await api('POST', `/api/admin/duplicates/${dupId}/resolve`, { action: 'keep', keepId });
-  document.getElementById('dp' + dupId)?.remove();
-}
+localStorage.setItem('haha_admin', '1'); // the site then asks the server whether to show Remove buttons
 
-async function dismissDup(dupId) {
-  await api('POST', `/api/admin/duplicates/${dupId}/resolve`, { action: 'dismiss' });
-  document.getElementById('dp' + dupId)?.remove();
-}
+// ── Menu ─────────────────────────────────────────────────────
+// Every element with data-menu gets a line here, so a new section only needs an id and data-menu.
+(() => {
+  const menu = document.getElementById('menu'), btn = document.getElementById('menuBtn');
+  const items = [...document.querySelectorAll('[data-menu]')].map(section => {
+    const link = document.createElement('a'), badge = section.querySelector('.count-badge');
+    link.href = '#' + section.id;
+    link.textContent = section.dataset.menu;
+    if (badge) {
+      const count = link.appendChild(document.createElement('small'));
+      const copy = () => { count.textContent = badge.textContent; };
+      copy();
+      new MutationObserver(copy).observe(badge, { childList: true, characterData: true, subtree: true });
+    }
+    document.getElementById('menuList').append(link);
+    return { section, link };
+  });
+
+  const open = on => { menu.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); };
+  btn.addEventListener('click', () => open(!menu.classList.contains('open')));
+  document.addEventListener('click', e => { if (!menu.contains(e.target) || e.target.closest('a')) open(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+
+  // Mark the section being looked at
+  let now;
+  const mark = () => {
+    const item = items.filter(i => i.section.getBoundingClientRect().top <= 100).pop() || items[0];
+    if (item === now) return;
+    now = item;
+    for (const i of items) {
+      i.link.classList.toggle('on', i === item);
+      if (i === item) i.link.setAttribute('aria-current', 'true'); else i.link.removeAttribute('aria-current');
+    }
+    document.getElementById('menuNow').textContent = item.section.dataset.menu;
+  };
+  addEventListener('scroll', mark, { passive: true });
+  addEventListener('resize', mark);
+  mark();
+})();
 
 // ── Boot ─────────────────────────────────────────────────────
 loadStats();
@@ -950,6 +1138,7 @@ loadLineBreaks();
 loadCategories();
 loadChuckNorris();
 loadHandEdits();
+loadBar();
 loadScans();
 </script>
 </body>
