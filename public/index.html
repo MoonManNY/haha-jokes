@@ -425,6 +425,14 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   pointer-events:none;white-space:nowrap;
   transition:transform .35s cubic-bezier(.34,1.4,.64,1);
   box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.owner-btn{background:transparent;border:1px solid rgba(255,82,82,.45);color:#ff8a8a;border-radius:50px;
+  min-height:44px;padding:0 16px;font-size:14px;font-weight:700;cursor:pointer}
+.owner-btn:disabled{opacity:.5}
+.owner-bar{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px);transform:translateX(-50%);z-index:900;
+  display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 24px);background:#22223a;color:#fff;
+  border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px 8px 8px 16px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.owner-bar[hidden]{display:none}
+.owner-bar button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--a2);color:#111;font-weight:800;font-size:14px;cursor:pointer}
 .toast.on{transform:translateX(-50%) translateY(0)}
 
 #ePop{position:fixed;inset:0;z-index:900;pointer-events:none;
@@ -755,6 +763,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="owner-bar" id="ownerBar" role="status" hidden><span id="ownerMsg"></span><button id="ownerUndo">Undo</button></div>
 <div id="ePop" style="display:none"><div id="eInner"></div></div>
 
 <!-- Log in modal -->
@@ -1011,6 +1020,7 @@ function renderCard(joke, isDaily = false) {
     card.classList.add('visible');
   }));
   attachSwipe(card);
+  addRemoveButtons();
   refreshStats();
   loadRelated(joke);
 }
@@ -1443,6 +1453,61 @@ function renderSearchResults(jokes, q) {
       </div>
     </div>`;
   }).join('');
+  addRemoveButtons();
+}
+
+// ═══════════════════════════════════════════════════════════
+// REMOVE BUTTON (only for the site's owner)
+// ═══════════════════════════════════════════════════════════
+// Opening the admin page sets haha_admin in this browser. The server still checks every removal.
+let isOwner = false;
+if (localStorage.getItem('haha_admin')) {
+  GET('/api/owner').then(d => { isOwner = !!d.admin; addRemoveButtons(); }).catch(() => {});
+}
+
+function addRemoveButtons() {
+  if (!isOwner) return;
+  const add = (foot, id) => {
+    if (!foot || foot.querySelector('.owner-btn')) return;
+    const btn = document.createElement('button');
+    btn.className = 'owner-btn';
+    btn.textContent = '🗑️ Remove';
+    btn.onclick = () => removeJoke(id, btn);
+    foot.appendChild(btn);
+  };
+  if (currentJoke) add(document.querySelector('#stage .card:last-of-type .card-foot'), currentJoke.id);
+  document.querySelectorAll('.scard').forEach(c => add(c.querySelector('.scard-foot'), Number(c.id.slice(2))));
+}
+
+async function changeJoke(id, action) {
+  const d = await POST(`/api/owner/jokes/${id}/${action}`, {}).catch(() => ({ error: 'That didn\'t work. Please try again.' }));
+  if (d.error) showToast(d.error);
+  return !d.error;
+}
+
+let ownerT;
+async function removeJoke(id, btn) {
+  btn.disabled = true;
+  if (!await changeJoke(id, 'remove')) { btn.disabled = false; return; }
+  const found = document.getElementById('sc' + id);
+  if (found) found.style.display = 'none';
+  if (currentJoke?.id === id) {
+    currentJoke = null;
+    dismissCard('right', loadNextJoke);
+  }
+  const bar = document.getElementById('ownerBar');
+  document.getElementById('ownerMsg').textContent = 'Joke removed from the site';
+  document.getElementById('ownerUndo').onclick = async () => {
+    if (!await changeJoke(id, 'undo')) return;
+    bar.hidden = true;
+    btn.disabled = false;
+    const card = document.getElementById('sc' + id);
+    if (card) card.style.display = '';
+    showToast('The joke is back on the site');
+  };
+  bar.hidden = false;
+  clearTimeout(ownerT);
+  ownerT = setTimeout(() => { bar.hidden = true; }, 10000);
 }
 
 async function searchRate(jokeId, rating) {

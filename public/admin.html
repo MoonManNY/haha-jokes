@@ -136,6 +136,13 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .dup-verdict.different{background:rgba(0,230,118,.12);color:#00e676;border:1px solid rgba(0,230,118,.25)}
 .dup-verdict.unreviewed{background:rgba(255,255,255,.06);color:#888;border:1px solid rgba(255,255,255,.1)}
 .dup-actions{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;padding-top:4px;border-top:1px solid rgba(255,255,255,.05)}
+.dup-side{min-width:0;overflow-wrap:anywhere}
+.dup-title{font-size:.88rem;font-weight:800;color:#fff;margin-bottom:6px}
+.dup-full{white-space:pre-wrap}
+.dup-side-actions{display:flex;gap:6px;flex-wrap:wrap}
+.dup-done{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#111120;color:#b0b0cc;
+  border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:.85rem}
+@media(max-width:640px){#dupList .dup-pair{grid-template-columns:minmax(0,1fr)}}
 .lb-text{white-space:pre-wrap;max-height:260px;overflow-y:auto}
 .lb-old{background:rgba(255,82,82,.4);border-radius:3px}
 .lb-new{background:rgba(0,230,118,.4);border-radius:3px}
@@ -180,6 +187,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
       <button class="filt"    data-f="active"   onclick="setFilter(this,'active')">Active</button>
       <button class="filt"    data-f="pending"  onclick="setFilter(this,'pending')">⏳ Waiting for approval (<span id="pendingCount">…</span>)</button>
       <button class="filt"    data-f="archived" onclick="setFilter(this,'archived')">Archived</button>
+      <button class="filt"    data-f="removed"  onclick="setFilter(this,'removed')">🗑️ Removed by you</button>
       <button class="filt"    data-f="nsfw"     onclick="setFilter(this,'nsfw')">🔞 NSFW</button>
       <button class="filt"    data-f="held"     onclick="setFilter(this,'held')">✋ Held back (<span id="heldCount">…</span>)</button>
     </div>
@@ -871,40 +879,90 @@ function undoLineBreaks() {
 }
 
 // ── Duplicates ────────────────────────────────────────────────
+let dupTotal = 0; // when the list was loaded
+
 async function loadDuplicates() {
   document.getElementById('dupList').innerHTML = '<div class="spinner"></div>';
   const dups = await api('GET', '/api/admin/duplicates?limit=50');
-  document.getElementById('dupCount').textContent = `${dups.length} pending`;
+  dupTotal = dups.length ? dups[0].total : 0;
+  document.getElementById('dupCount').textContent = `${dupTotal.toLocaleString()} pending`;
   if (!dups.length) {
     document.getElementById('dupList').innerHTML = '<div class="empty">No pending duplicates — run a scan first</div>';
     return;
   }
+  const side = (d, s) => `
+      <div class="dup-side">
+        <div class="dup-id">Joke #${d[`joke_${s}_id`]} · ${esc(d[s + '_category'])} · ${esc(d[s + '_source'])}</div>
+        <div class="dup-title">${esc(d[s + '_title'])}</div>
+        <div class="dup-story dup-full">${esc(d[s + '_story'])}</div>
+        <div class="dup-punch dup-full">${esc(d[s + '_punchline'])}</div>
+        <div class="dup-meta">👍 ${d[s + '_votes']} votes</div>
+        <div class="dup-side-actions">
+          <button class="btn btn-sm btn-restore" onclick="resolveDup(${d.id},'keep',${d[`joke_${s}_id`]})">✅ Keep only this one</button>
+          <button class="btn btn-sm btn-edit" onclick="openEdit(${d[`joke_${s}_id`]})">✏️ Edit</button>
+        </div>
+      </div>`;
   document.getElementById('dupList').innerHTML = dups.map(d => `
-    <div class="dup-pair" id="dp${d.id}">
+    <div class="dup-pair" id="dp${d.id}" data-jokes="${d.joke_a_id} ${d.joke_b_id}">
       <div class="sim-badge">${Math.round(d.similarity * 100)}% similar
         ${d.ai_verdict ? `<span class="dup-verdict ${esc(d.ai_verdict)}">${esc(d.ai_verdict)}</span>` : ''}
       </div>
-      <div class="dup-side">
-        <div class="dup-id">Joke #${d.joke_a_id} · ${esc(d.a_category)} · ${esc(d.a_source)}</div>
-        <div class="dup-story">${esc((d.a_story||'').substring(0,180))}</div>
-        <div class="dup-punch">${esc((d.a_punchline||'').substring(0,120))}</div>
-        <div class="dup-meta">👍 ${d.a_votes} votes</div>
-        <button class="btn btn-sm btn-restore" onclick="keepJoke(${d.id},${d.joke_a_id})">Keep A</button>
-      </div>
-      <div class="dup-side">
-        <div class="dup-id">Joke #${d.joke_b_id} · ${esc(d.b_category)} · ${esc(d.b_source)}</div>
-        <div class="dup-story">${esc((d.b_story||'').substring(0,180))}</div>
-        <div class="dup-punch">${esc((d.b_punchline||'').substring(0,120))}</div>
-        <div class="dup-meta">👍 ${d.b_votes} votes</div>
-        <button class="btn btn-sm btn-restore" onclick="keepJoke(${d.id},${d.joke_b_id})">Keep B</button>
-      </div>
+      ${side(d, 'a')}${side(d, 'b')}
       <div class="dup-actions">
-        <button class="btn btn-sm btn-delete" onclick="dismissDup(${d.id})">Not Duplicates</button>
-        <button class="btn btn-sm btn-edit" onclick="openEdit(${d.joke_a_id})">Edit A</button>
-        <button class="btn btn-sm btn-edit" onclick="openEdit(${d.joke_b_id})">Edit B</button>
+        <button class="btn btn-sm btn-delete" onclick="resolveDup(${d.id},'remove_both')">🗑️ Remove both</button>
+        <button class="btn btn-sm btn-archive" onclick="resolveDup(${d.id},'dismiss')">Not duplicates, keep both</button>
       </div>
     </div>
-  `).join('');
+  `).join('') + '<div class="empty" id="dupMore" style="display:none"><button class="btn btn-primary" onclick="loadDuplicates()">Show more pairs</button></div>';
+}
+
+// Marks which pairs lost a joke, or got it back, and shows only the pairs still to decide.
+// Offers more pairs when none are left.
+function updateDupPairs(jokeIds, gone) {
+  let left = 0;
+  const pairs = document.querySelectorAll('.dup-pair[data-jokes]');
+  for (const pair of pairs) {
+    const by = new Set((pair.dataset.gone || '').split(' ').filter(Boolean));
+    for (const id of pair.dataset.jokes.split(' ')) if (jokeIds.includes(Number(id))) gone ? by.add(id) : by.delete(id);
+    pair.dataset.gone = [...by].join(' ');
+    const open = !pair.dataset.done && !by.size;
+    pair.style.display = open ? '' : 'none';
+    left += open;
+  }
+  document.getElementById('dupCount').textContent = `${(dupTotal - pairs.length + left).toLocaleString()} pending`;
+  document.getElementById('dupMore').style.display = left ? 'none' : '';
+}
+
+// The pair makes room for one line with Undo, so the list doesn't jump
+async function resolveDup(dupId, action, keepId) {
+  const pair = document.getElementById('dp' + dupId);
+  const btns = pair.querySelectorAll('button');
+  btns.forEach(b => { b.disabled = true; });
+  const r = await api('POST', `/api/admin/duplicates/${dupId}/resolve`, { action, keepId }).catch(() => ({}));
+  if (!r.ok) {
+    btns.forEach(b => { b.disabled = false; });
+    return alert('That did not work. Nothing was changed.');
+  }
+  const line = document.createElement('div');
+  line.className = 'dup-done';
+  line.id = 'dd' + dupId;
+  line.innerHTML = `<span>${r.removed.length ? 'Removed joke ' + r.removed.map(id => '#' + id).join(' and ') + ' from the site' : 'Kept both'}</span>
+    <button class="btn btn-sm btn-archive">↩ Undo</button>`;
+  line.querySelector('button').onclick = () => undoDup(dupId, r.removed);
+  btns.forEach(b => { b.disabled = false; });
+  pair.dataset.done = '1';
+  pair.after(line);
+  updateDupPairs(r.removed, true);
+  loadStats();
+}
+
+async function undoDup(dupId, removed) {
+  const r = await api('POST', `/api/admin/duplicates/${dupId}/undo`, { removed }).catch(() => ({}));
+  if (!r.ok) return alert('That did not work. Please try again.');
+  document.getElementById('dd' + dupId).remove();
+  delete document.getElementById('dp' + dupId).dataset.done;
+  updateDupPairs(removed, false);
+  loadStats();
 }
 
 async function scanDuplicates() {
@@ -927,15 +985,7 @@ async function aiReviewAll() {
   } catch(e) { msg.textContent = 'AI review failed — check ANTHROPIC_API_KEY'; }
 }
 
-async function keepJoke(dupId, keepId) {
-  await api('POST', `/api/admin/duplicates/${dupId}/resolve`, { action: 'keep', keepId });
-  document.getElementById('dp' + dupId)?.remove();
-}
-
-async function dismissDup(dupId) {
-  await api('POST', `/api/admin/duplicates/${dupId}/resolve`, { action: 'dismiss' });
-  document.getElementById('dp' + dupId)?.remove();
-}
+localStorage.setItem('haha_admin', '1'); // the site then asks the server whether to show Remove buttons
 
 // ── Boot ─────────────────────────────────────────────────────
 loadStats();

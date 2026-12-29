@@ -82,6 +82,8 @@ async function initDb() {
   // Who decided is_nsfw: 'source' (where the joke came from), 'rule' (adult.js), 'scan' or 'admin'
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS nsfw_by     TEXT`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_held     INTEGER NOT NULL DEFAULT 0`);
+  // When somebody on the admin side took the joke off the site. Only a person puts it back, never a bulk change.
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS removed_at  TIMESTAMPTZ`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS reports (
@@ -601,6 +603,7 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
   if (filter === 'active')   conditions.push(LIVE);
   if (filter === 'archived') conditions.push('is_archived = 1 AND is_pending = 0');
   if (filter === 'pending')  conditions.push('is_pending = 1');
+  if (filter === 'removed')  conditions.push('removed_at IS NOT NULL');
   if (filter === 'nsfw')     conditions.push('is_nsfw = 1 AND ' + LIVE);
   if (filter === 'held')     conditions.push('is_held = 1 AND is_archived = 0');
 
@@ -614,7 +617,7 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
             LEFT(punchline, 100) AS punchline_preview,
             story, punchline, created_at
      FROM jokes ${where}
-     ORDER BY id DESC
+     ORDER BY ${filter === 'removed' ? 'removed_at DESC, ' : ''}id DESC
      LIMIT ${limit} OFFSET ${offset}`,
     params
   );
@@ -638,6 +641,9 @@ async function updateJoke(id, fields) {
   if (!sets.length) return false;
   if (at) sets.push(`nsfw_by = CASE WHEN ${decided} THEN 'admin' ELSE nsfw_by END`);
   if (fields.is_archived === 0) sets.push('is_pending = 0'); // un-archiving a submission approves it
+  // The edit form always sends the archived box too, so only a change counts
+  if (fields.is_archived === 0) sets.push('removed_at = NULL');
+  else if (fields.is_archived)  sets.push('removed_at = CASE WHEN is_archived = 0 THEN NOW() ELSE removed_at END');
   vals.push(id);
   await pool.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   return true;
@@ -647,6 +653,22 @@ async function updateJoke(id, fields) {
 async function archiveJoke(id, archive = true) {
   // Looked at either way, so a restored or approved joke isn't held back any more
   await pool.query('UPDATE jokes SET is_archived = $1, is_pending = 0, is_held = 0 WHERE id = $2', [archive ? 1 : 0, id]);
+  await pool.query(`UPDATE jokes SET removed_at = ${archive ? 'NOW()' : 'NULL'} WHERE id = $1`, [id]);
+}
+
+// Takes jokes off the site with one tap, from the duplicates list or the site itself. Returns the ids
+// it changed. Everything else about the joke stays, so undoing puts it back exactly where it was
+// (a held back joke is held back again).
+async function removeJokes(ids, db = pool) {
+  const { rows } = await db.query(
+    'UPDATE jokes SET is_archived = 1, removed_at = NOW() WHERE id = ANY($1::int[]) AND is_archived = 0 RETURNING id', [ids]);
+  return rows.map(r => r.id);
+}
+
+async function undoRemoveJokes(ids, db = pool) {
+  const { rows } = await db.query(
+    'UPDATE jokes SET is_archived = 0, removed_at = NULL WHERE id = ANY($1::int[]) AND removed_at IS NOT NULL RETURNING id', [ids]);
+  return rows.map(r => r.id);
 }
 
 // ── 18+ jokes ─────────────────────────────────────────────────
@@ -1311,7 +1333,8 @@ async function undoTrimChuckNorris() {
         AND j.title = c.new_title AND j.story = c.new_story AND j.punchline = c.new_punchline
     `);
     const { rowCount } = await client.query(`
-      UPDATE jokes SET is_archived = 0 WHERE id IN (SELECT joke_id FROM chuck_norris_changes WHERE hidden)
+      UPDATE jokes SET is_archived = 0
+      WHERE removed_at IS NULL AND id IN (SELECT joke_id FROM chuck_norris_changes WHERE hidden)
     `);
     await client.query('DELETE FROM chuck_norris_changes');
     return { shown: rowCount };
@@ -1367,7 +1390,7 @@ async function undoHandEdit(jokeId) {
       'UPDATE hand_edits SET undone = TRUE WHERE joke_id = $1 AND NOT undone RETURNING *', [jokeId]);
     if (!e) return { restored: 0 };
     const { rowCount } = e.hidden
-      ? await client.query('UPDATE jokes SET is_archived = 0 WHERE id = $1', [jokeId])
+      ? await client.query('UPDATE jokes SET is_archived = 0, removed_at = NULL WHERE id = $1', [jokeId])
       : await client.query(`
           UPDATE jokes SET title = $2, story = $3, punchline = $4
           WHERE id = $1 AND title = $5 AND story = $6 AND punchline = $7
@@ -1521,9 +1544,11 @@ async function runDuplicateScan() {
   return rowCount || 0;
 }
 
+// Pairs where both jokes are still on the site: once one is gone there is nothing left to choose
 async function getPendingDuplicates(limit = 50) {
   const { rows } = await pool.query(`
     SELECT pd.id, pd.joke_a_id, pd.joke_b_id, pd.similarity, pd.ai_verdict, pd.status,
+      COUNT(*) OVER()::int AS total,
       ja.title AS a_title, ja.story AS a_story, ja.punchline AS a_punchline,
       ja.category AS a_category, ja.source AS a_source,
       (ja.funny_count + ja.really_count) AS a_votes,
@@ -1533,27 +1558,35 @@ async function getPendingDuplicates(limit = 50) {
     FROM potential_duplicates pd
     JOIN jokes ja ON ja.id = pd.joke_a_id
     JOIN jokes jb ON jb.id = pd.joke_b_id
-    WHERE pd.status = 'pending'
-    ORDER BY pd.similarity DESC
+    WHERE pd.status = 'pending' AND ja.is_archived = 0 AND jb.is_archived = 0
+    ORDER BY pd.similarity DESC, pd.id
     LIMIT $1
   `, [limit]);
   return rows;
 }
 
+// action: 'keep' removes the other joke, 'remove_both' removes both, 'dismiss' keeps both.
+// Returns the ids of the jokes it took off the site.
 async function resolveDuplicate(id, action, keepId) {
-  if (action === 'keep' && keepId) {
-    const { rows: [dup] } = await pool.query(
-      'SELECT joke_a_id, joke_b_id FROM potential_duplicates WHERE id = $1', [id]
-    );
-    if (dup) {
-      const archiveId = dup.joke_a_id === parseInt(keepId) ? dup.joke_b_id : dup.joke_a_id;
-      await pool.query('UPDATE jokes SET is_archived = 1 WHERE id = $1', [archiveId]);
-    }
-  }
-  await pool.query(
-    `UPDATE potential_duplicates SET status = $1 WHERE id = $2`,
-    [action === 'dismiss' ? 'dismissed' : 'resolved', id]
-  );
+  return inTransaction(async client => {
+    const { rows: [dup] } = await client.query(
+      "UPDATE potential_duplicates SET status = $1 WHERE id = $2 AND status = 'pending' RETURNING joke_a_id AS a, joke_b_id AS b",
+      [action === 'dismiss' ? 'dismissed' : 'resolved', id]);
+    if (!dup || action === 'dismiss') return [];
+    const ids = [dup.a, dup.b];
+    if (action === 'remove_both') return removeJokes(ids, client);
+    if (!ids.includes(Number(keepId))) throw new Error('That joke is not in this pair');
+    return removeJokes(ids.filter(j => j !== Number(keepId)), client);
+  });
+}
+
+// Puts a pair back on the list, and the jokes that choosing took off the site back on it
+async function undoDuplicate(id, removedIds = []) {
+  return inTransaction(async client => {
+    const { rows: [dup] } = await client.query(
+      "UPDATE potential_duplicates SET status = 'pending' WHERE id = $1 RETURNING joke_a_id AS a, joke_b_id AS b", [id]);
+    if (dup) await undoRemoveJokes([dup.a, dup.b].filter(j => removedIds.includes(j)), client);
+  });
 }
 
 async function updateDuplicateVerdict(id, verdict) {
@@ -1566,7 +1599,7 @@ module.exports = {
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, setAdult, deleteJoke,
+  getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
@@ -1580,6 +1613,6 @@ module.exports = {
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
   getHandEdits, getScans, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
-  scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
+  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   pool
 };
