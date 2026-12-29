@@ -49,7 +49,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
       r/cleanjokes, r/puns, r/AntiJokes, r/offensivejokes, r/3amjokes,
       r/Riddles, r/wordplay, r/darkjokes
 - [x] Sorts: hot, top, new (all three for each subreddit)
-- [x] API sources: JokeAPI, ChuckNorris (15 parallel fetches)
+- [x] API sources: JokeAPI (ChuckNorris removed: about 100 kept in `chuck-norris.js`, the rest hidden, Undo on the admin page)
 - [x] Dataset import: taivop/joke-dataset (stupidstuff.json ~3,773 jokes,
       wocka.json ~10,019 jokes) — imported on first burst if DB < 2000 jokes
 - [x] Hate speech filter — JS-side `isHateful()` blocks bad jokes before insert

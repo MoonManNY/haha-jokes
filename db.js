@@ -4,6 +4,7 @@ const classics = require('./classics');
 const { madeUpName } = require('./leaderboard');
 const { cleanJoke, isVisible } = require('./cleanup');
 const { categoryName } = require('./categories');
+const keptChuckNorris  = require('./chuck-norris');
 const { findSimilarPairs } = require('./similar');
 
 const pool = new Pool({
@@ -68,8 +69,6 @@ async function initDb() {
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_archived INTEGER DEFAULT 0`);
   // Visitor submissions wait here (is_pending = 1, is_archived = 1) until an admin approves them
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_pending  INTEGER DEFAULT 0`);
-  // Archive Chuck Norris jokes — not story-format
-  await pool.query(`UPDATE jokes SET is_archived = 1 WHERE source = 'chucknorris.io'`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS reports (
@@ -169,6 +168,28 @@ async function initDb() {
       moved_at     TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+
+  // Chuck Norris jokes that were hidden or repaired: what they were before, for undo
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS chuck_norris_changes (
+      joke_id       INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      hidden        BOOLEAN NOT NULL,
+      old_title     TEXT, old_story TEXT NOT NULL, old_punchline TEXT NOT NULL,
+      new_title     TEXT, new_story TEXT NOT NULL, new_punchline TEXT NOT NULL
+    )
+  `);
+  // Once only. After an undo on the admin page the setting stays, so a restart doesn't hide them again.
+  const { rowCount: firstTime } = await pool.query(
+    "INSERT INTO app_settings (key, value) VALUES ('chuck_norris_trimmed', NOW()::text) ON CONFLICT DO NOTHING");
+  if (firstTime) {
+    try {
+      const r = await trimChuckNorris();
+      console.log(`[DB] Hid ${r.hidden} Chuck Norris jokes`);
+    } catch (e) { // try again at the next start
+      await pool.query("DELETE FROM app_settings WHERE key = 'chuck_norris_trimmed'");
+      console.warn('[DB] Could not hide Chuck Norris jokes:', e.message);
+    }
+  }
 
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
@@ -1138,6 +1159,71 @@ async function undoCombineCategories() {
   });
 }
 
+// ── Chuck Norris jokes ────────────────────────────────────────
+// The collector once stored thousands of them. Shows only the ones in chuck-norris.js, with
+// repaired text, plus any that a visitor found funny. The rest are hidden, not deleted.
+const CHUCK_SOURCE = 'api.chucknorris.io';
+
+async function trimChuckNorris() {
+  const titleOf = story => {
+    const w = story.split(' ');
+    return w.slice(0, 9).join(' ') + (w.length > 9 ? '…' : '');
+  };
+  return inTransaction(async client => {
+    await client.query(`
+      WITH kept AS (
+        SELECT * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) AS t(hash, title, story, punchline)
+      ), found AS (
+        SELECT j.*, k.title AS new_title, k.story AS new_story, k.punchline AS new_punchline
+        FROM jokes j JOIN kept k ON k.hash = j.content_hash WHERE j.source = $1 AND j.is_archived = 0
+      ), saved AS (
+        INSERT INTO chuck_norris_changes
+        SELECT id, FALSE, title, story, punchline, new_title, new_story, new_punchline FROM found
+        ON CONFLICT DO NOTHING RETURNING *
+      )
+      UPDATE jokes j SET title = s.new_title, story = s.new_story, punchline = s.new_punchline
+      FROM saved s WHERE j.id = s.joke_id
+    `, [CHUCK_SOURCE, keptChuckNorris.map(j => j.hash), keptChuckNorris.map(j => titleOf(j.story)),
+      keptChuckNorris.map(j => j.story), keptChuckNorris.map(j => j.punchline)]);
+    const { rowCount } = await client.query(`
+      WITH saved AS (
+        INSERT INTO chuck_norris_changes
+        SELECT id, TRUE, title, story, punchline, title, story, punchline FROM jokes
+        WHERE source = $1 AND is_archived = 0 AND funny_count + really_count = 0 AND content_hash <> ALL($2::text[])
+        ON CONFLICT DO NOTHING RETURNING joke_id
+      )
+      UPDATE jokes SET is_archived = 1 WHERE id IN (SELECT joke_id FROM saved)
+    `, [CHUCK_SOURCE, keptChuckNorris.map(j => j.hash)]);
+    return { hidden: rowCount };
+  });
+}
+
+// Shows the hidden ones again and puts the earlier text back, except in jokes edited since
+async function undoTrimChuckNorris() {
+  return inTransaction(async client => {
+    await client.query(`
+      UPDATE jokes j SET title = c.old_title, story = c.old_story, punchline = c.old_punchline
+      FROM chuck_norris_changes c
+      WHERE j.id = c.joke_id AND NOT c.hidden
+        AND j.title = c.new_title AND j.story = c.new_story AND j.punchline = c.new_punchline
+    `);
+    const { rowCount } = await client.query(`
+      UPDATE jokes SET is_archived = 0 WHERE id IN (SELECT joke_id FROM chuck_norris_changes WHERE hidden)
+    `);
+    await client.query('DELETE FROM chuck_norris_changes');
+    return { shown: rowCount };
+  });
+}
+
+async function getChuckNorrisStatus() {
+  const { rows: [r] } = await pool.query(`
+    SELECT COUNT(*) FILTER (WHERE is_archived = 0)::int AS shown,
+           (SELECT COUNT(*) FROM chuck_norris_changes WHERE hidden)::int AS hidden
+    FROM jokes WHERE source = $1
+  `, [CHUCK_SOURCE]);
+  return r;
+}
+
 // ── Duplicate detection ───────────────────────────────────────
 let runningScan = null; // a second click waits for the scan that is already running
 function scanForDuplicates() {
@@ -1218,6 +1304,7 @@ module.exports = {
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
+  trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool
 };
