@@ -3,6 +3,10 @@ const { insertJoke, getTotalCount } = require('./db');
 let runCount   = 0;
 let totalAdded = 0;
 
+// Switched off for now: more than half of jokeapi.dev's jokes failed the quality check.
+// Its code stays below for a later, more selective try.
+const PAUSED = /^JokeAPI/;
+
 // ── Sources ───────────────────────────────────────────────────
 const SOURCES = [
   // ── API Sources ──────────────────────────────────────────
@@ -618,6 +622,7 @@ async function scrapeOnce() {
   console.log(`\n[Scraper] Run #${runCount} at ${new Date().toLocaleTimeString()} — DB has ${before} jokes`);
 
   for (const source of SOURCES) {
+    if (PAUSED.test(source.name)) continue;
     try {
       const jokes = (await source.fetch()).filter(j => !isHateful(j));
       let added = 0;
