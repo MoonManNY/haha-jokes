@@ -136,6 +136,8 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .dup-verdict.different{background:rgba(0,230,118,.12);color:#00e676;border:1px solid rgba(0,230,118,.25)}
 .dup-verdict.unreviewed{background:rgba(255,255,255,.06);color:#888;border:1px solid rgba(255,255,255,.1)}
 .dup-actions{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1;padding-top:4px;border-top:1px solid rgba(255,255,255,.05)}
+.lb-text{white-space:pre-wrap;max-height:260px;overflow-y:auto}
+.lb-mark{color:#ff5252;font-weight:700}
 .sim-badge{font-size:.72rem;color:#7b61ff;font-weight:700;grid-column:1/-1;margin-bottom:6px}
 </style>
 </head>
@@ -182,6 +184,19 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div id="jokeList"><div class="spinner"></div></div>
 
   <div class="pager" id="pager"></div>
+
+  <!-- Line breaks -->
+  <div class="section-h">
+    <h2>Line Breaks</h2>
+    <span class="count-badge" id="lbCount">…</span>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="lbFix" onclick="fixLineBreaks()" style="display:none">✨ Fix all</button>
+    <button class="btn btn-sm btn-archive" id="lbUndo" onclick="undoLineBreaks()" style="display:none">↩ Undo the fix</button>
+    <span class="msg" id="lbMsg"></span>
+  </div>
+  <div id="lbList"><div class="spinner"></div></div>
+  <div class="pager" id="lbPager"></div>
 
   <!-- Reports -->
   <div class="section-h">
@@ -541,6 +556,62 @@ async function removeNickname(i) {
   loadNicknames();
 }
 
+// ── Line breaks ───────────────────────────────────────────────
+// Marks each break in the old text that the fix takes out
+function markStray(before, after) {
+  let html = '', k = 0;
+  const old = before.replace(/\r\n?/g, '\n').trim();
+  for (let i = 0; i < old.length;) {
+    if (!/\s/.test(old[i])) { html += esc(old[i++]); k++; continue; }
+    const gap = old.slice(i).match(/^\s+/)[0], now = (after.slice(k).match(/^\s+/) || [''])[0];
+    html += (gap.includes('\n') && !now.includes('\n') ? '<span class="lb-mark"> ↵</span>' : '') + gap;
+    i += gap.length; k += now.length;
+  }
+  return html;
+}
+
+async function loadLineBreaks(offset = 0) {
+  const d = await api('GET', `/api/admin/line-breaks?offset=${offset}`);
+  if (d.error) { document.getElementById('lbCount').textContent = '!'; document.getElementById('lbList').innerHTML = '<div class="empty">Could not check the jokes</div>'; return; }
+  document.getElementById('lbCount').textContent = `${d.total.toLocaleString()} to fix`;
+  document.getElementById('lbFix').style.display = d.total ? '' : 'none';
+  document.getElementById('lbFix').textContent = `✨ Fix all ${d.total.toLocaleString()}`;
+  document.getElementById('lbUndo').style.display = d.fixed ? '' : 'none';
+  document.getElementById('lbList').innerHTML = d.examples.map(x => `
+    <div class="dup-pair">
+      <div class="sim-badge">#${x.id} — ${esc(x.after.title)}</div>
+      ${[['Now', f => markStray(x.before[f], x.after[f])], ['After the fix', f => esc(x.after[f])]].map(([label, text]) => `
+      <div class="dup-side">
+        <div class="dup-id">${label}</div>
+        <div class="dup-story lb-text">${text('story')}</div>
+        <div class="dup-punch lb-text">${text('punchline')}</div>
+      </div>`).join('')}
+    </div>`).join('') || '<div class="empty">No jokes with stray line breaks</div>';
+  document.getElementById('lbPager').innerHTML = d.total <= 10 ? '' :
+    (offset ? `<button class="pager-btn" onclick="loadLineBreaks(${offset - 10})">← Prev</button>` : '') +
+    `<span class="pager-info">${offset + 1}–${Math.min(offset + 10, d.total)} of ${d.total}</span>` +
+    (offset + 10 < d.total ? `<button class="pager-btn" onclick="loadLineBreaks(${offset + 10})">Next →</button>` : '');
+}
+
+async function changeLineBreaks(action, done) {
+  const msg = document.getElementById('lbMsg');
+  msg.textContent = 'Working…';
+  try {
+    const r = await api('POST', `/api/admin/line-breaks/${action}`);
+    if (r.error) throw new Error(r.error);
+    msg.textContent = done(r);
+  } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
+  loadLineBreaks(); loadJokes();
+}
+function fixLineBreaks() {
+  if (!confirm('Fix the line breaks in all these jokes? The old text is kept, so you can undo it.')) return;
+  changeLineBreaks('fix', r => `Fixed ${r.fixed.toLocaleString()} jokes`);
+}
+function undoLineBreaks() {
+  if (!confirm('Put the old line breaks back? Jokes you edited since then stay as they are.')) return;
+  changeLineBreaks('undo', () => 'The old text is back');
+}
+
 // ── Duplicates ────────────────────────────────────────────────
 async function loadDuplicates() {
   document.getElementById('dupList').innerHTML = '<div class="spinner"></div>';
@@ -616,6 +687,7 @@ loadSubscribers();
 api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() => {});
 loadNicknames();
 loadDuplicates();
+loadLineBreaks();
 </script>
 </body>
 </html>
