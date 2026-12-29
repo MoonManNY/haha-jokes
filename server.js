@@ -1,4 +1,5 @@
 const express   = require('express');
+const fs        = require('fs');
 const path      = require('path');
 const crypto    = require('crypto');
 const { v4: uuid } = require('uuid');
@@ -33,6 +34,7 @@ const { openTopics, topicPage, topicList } = require('./topics');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
+const looks = require('./looks');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -122,6 +124,7 @@ const friendLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 const followLimiter    = rateLimit({ windowMs: 60*60*1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
 
+const visitLimiter     = rateLimit({ windowMs: 60*60*1000, max: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 
 app.use(express.json());
@@ -134,8 +137,25 @@ app.use((req, res, next) => {
   next();
 });
 // The main page also opens as /?joke=5 and so on. This tells Google that it is all one page.
-const mainPage = (req, res) => res.set('Link', `<${siteUrl(req)}/>; rel="canonical"`)
-  .sendFile(path.join(__dirname, 'public', 'index.html'));
+const INDEX = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+const ROBOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp/i;
+const lookCookie = req => (/(?:^|;\s*)haha_look=(\w+)/.exec(req.headers.cookie || '') || [])[1];
+const keepLook = (req, res, look) => res.cookie('haha_look', look, { sameSite: 'lax', secure: req.secure, maxAge: 365 * 864e5 });
+
+const mainPage = (req, res) => {
+  // ?look=club shows a finished look to whoever has the link, also while it is switched off. It isn't counted.
+  const preview = looks.isLook(req.query.look) ? req.query.look : null;
+  let look = preview || lookCookie(req);
+  if (!preview && !(look && looks.isOpen(look))) {
+    if (ROBOT.test(req.get('user-agent') || '')) look = looks.isOpen('today') ? 'today' : looks.openLooks()[0].id;
+    else keepLook(req, res, look = looks.randomLook());
+  }
+  const page = { look, preview: !!preview, open: looks.openLooks() };
+  const files = look === 'today' ? '' : `<link rel="stylesheet" href="/looks/${look}.css"/><script src="/looks/${look}.js"></script>`;
+  res.set({ Link: `<${siteUrl(req)}/>; rel="canonical"`, 'Cache-Control': 'no-cache', Vary: 'Cookie' }).type('html')
+    .send(INDEX.replace('<html lang="en">', `<html lang="en" data-look="${look}">`)
+      .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${files}`));
+};
 app.get('/', mainPage);
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -146,6 +166,35 @@ app.use((req, _res, next) => {
 });
 
 // ── API ────────────────────────────────────────────────────────
+
+// The visitor counter and the looks (looks.js). The admin and robots are not visitors.
+app.post('/api/visit', visitLimiter, async (req, res) => {
+  try {
+    const { look, source, referrer } = req.body || {};
+    const agent = req.get('user-agent') || '';
+    if (!req.headers['x-session-id'] || ROBOT.test(agent) || (process.env.ADMIN_PASSWORD && isAdmin(req))) return res.json({});
+    const mine = await looks.countVisit(req.sid, {
+      served: look, phone: /Mobi|Android|iPhone/i.test(agent), cameFrom: looks.cameFrom(source, referrer, req.get('host'))
+    });
+    keepLook(req, res, mine);
+    res.json({ look: mine });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/visit/share', visitLimiter, async (req, res) => {
+  try { await looks.countShare(req.sid); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/look', visitLimiter, async (req, res) => {
+  try {
+    const { look } = req.body || {};
+    if (!looks.isOpen(look)) return res.status(400).json({ error: 'That look is not available' });
+    await looks.chooseLook(req.sid, look);
+    keepLook(req, res, look);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 
 // nsfw=1 asks for the 18+ section: only 18+ jokes. Without it there are none.
 const isAdult = req => req.query.nsfw === '1';
@@ -292,6 +341,19 @@ app.post('/api/owner/jokes/:id(\\d+)/:action(remove|undo)', adminOnly, async (re
 
 // ── Admin auth gate for all /api/admin/* ──────────────────────
 app.use('/api/admin', adminAuth);
+
+app.get('/api/admin/looks', async (_req, res) => {
+  try { res.json(await looks.getLookReport()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/looks', async (req, res) => {
+  try {
+    const r = await looks.switchLook(req.body.look, !!req.body.on);
+    if (r.error) return res.status(400).json(r);
+    res.json(await looks.getLookReport());
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 
 // Admin stats
 app.get('/api/admin/stats', async (_req, res) => {
@@ -571,6 +633,9 @@ app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
   try {
     const session_id = await redeemLoginLink(req.body.token, req.sid);
     if (!session_id) return res.status(404).json({ error: 'This link no longer works' });
+    // Logging in must work even if the counter doesn't
+    await looks.moveVisitor(req.sid, session_id).then(async () => keepLook(req, res, await looks.lookOf(session_id)))
+      .catch(err => console.warn('[Looks]', err.message));
     res.json({ session_id });
   } catch (e) {
     console.error('[Login] Could not log in:', e.message);
@@ -1152,6 +1217,7 @@ app.get('*', (req, res) => mainPage(req, res.status(404)));
 
 // ── Boot ───────────────────────────────────────────────────────
 initDb()
+  .then(looks.initLooks)
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes

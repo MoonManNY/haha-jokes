@@ -288,6 +288,7 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 #vLaughs .lb-name:empty{display:none}
 .lb-link{border:0;cursor:pointer;background:linear-gradient(135deg,var(--a3),var(--accent));color:#fff;
   padding:6px 14px;border-radius:50px;font-size:12px;font-weight:800}
+#lookLink{min-height:36px}
 .lb-period{display:flex;gap:7px}
 .lb-list{list-style:none;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
 .lb-row{display:flex;align-items:center;gap:12px;padding:12px var(--pad);border-top:1px solid var(--border)}
@@ -731,6 +732,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <span id="progLabel" style="font-size:clamp(10px,2.5vw,12px)">Loading…</span>
       <span class="prog-badge" id="progBadge" hidden></span>
       <button class="lb-link" id="lbLink" onclick="openLeaderboard()" hidden>🏆 Leaderboard</button>
+      <button class="lb-link" id="lookLink" onclick="openLooks()" hidden>🎨 Looks</button>
     </div>
   </div>
 
@@ -966,6 +968,16 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <div class="modal-sub" style="color:#b8b8cc">These jokes are for adults: sex, strong language and other things you wouldn't read out at work.</div>
     <button class="modal-btn" onclick="confirmAge()">Yes, I'm 18 or older</button>
     <button class="modal-cancel" onclick="declineAge()">No, take me back</button>
+  </div>
+</div>
+
+<!-- Looks -->
+<div class="modal-overlay" id="lookModal" onclick="if(event.target===this)closeOverlay('lookModal')">
+  <div class="modal-box" role="dialog" aria-labelledby="lookTitle">
+    <div class="modal-title" id="lookTitle">🎨 Pick your look</div>
+    <div class="modal-sub">Same jokes, different clothes. Your ratings come along.</div>
+    <div class="report-reasons" id="lookList"></div>
+    <button class="modal-cancel" onclick="closeOverlay('lookModal')">Close</button>
   </div>
 </div>
 
@@ -1830,6 +1842,7 @@ function showShare(part) {
 async function shareInApp() {
   try {
     await navigator.share({ title: 'A joke from HaHa.com', url: sharing.url });
+    countShare();
     closeOverlay('shareModal');
   } catch(e) {} // closed without picking an app: the pop-up is still there
 }
@@ -1837,6 +1850,7 @@ async function shareInApp() {
 async function copyShareLink() {
   try {
     await navigator.clipboard.writeText(sharing.url);
+    countShare();
     closeOverlay('shareModal');
     showToast('Link copied! 🔗');
   } catch(e) { showToast("Your browser didn't let us copy the link."); }
@@ -1863,6 +1877,7 @@ async function emailJoke() {
   btn.disabled = false;
   if (error) { msg.className = 'modal-msg err'; msg.textContent = error; return; }
   localStorage.setItem('haha_nick_asked', '1');
+  countShare();
   refreshStats();
   closeOverlay('shareModal');
   showToast('Joke sent! 💌');
@@ -2372,6 +2387,51 @@ function showClub(then) {
 window.addEventListener('storage', e => { if (e.key === SID_KEY && e.newValue !== SID) location.reload(); });
 
 // ═══════════════════════════════════════════════════════════
+// LOOKS AND THE VISITOR COUNTER
+// ═══════════════════════════════════════════════════════════
+let visitDay = null;
+
+async function countVisit() {
+  const page = window.LOOK;
+  if (!page || page.preview || visitDay === new Date().toDateString()) return;
+  visitDay = new Date().toDateString();
+  const r = await POST('/api/visit', { look: page.look, source: params.get('utm_source'), referrer: document.referrer }).catch(() => ({}));
+  // This visitor has another look, for example from before their cookies were cleared
+  if (r.look && r.look !== page.look && !sessionStorage.getItem('haha_look_fixed')) {
+    sessionStorage.setItem('haha_look_fixed', '1');
+    location.reload();
+  }
+}
+// A page left open overnight is a new visit once somebody looks at it again
+document.addEventListener('visibilitychange', () => { if (!document.hidden) countVisit(); });
+const countShare = () => POST('/api/visit/share', {}).catch(() => {});
+
+function showLookButton() {
+  document.getElementById('lookLink').hidden = !(window.LOOK && LOOK.open.length > 1);
+}
+
+function openLooks() {
+  document.getElementById('lookList').replaceChildren(...LOOK.open.map(l => {
+    const btn = document.createElement('button');
+    btn.className = 'reason-btn';
+    btn.textContent = l.name + (l.id === LOOK.look ? ' (you have this one)' : '');
+    btn.onclick = () => pickLook(l.id);
+    return btn;
+  }));
+  document.getElementById('lookModal').classList.add('open');
+}
+
+async function pickLook(id) {
+  if (id === LOOK.look) return closeOverlay('lookModal');
+  const r = await POST('/api/look', { look: id }).catch(() => ({ error: true }));
+  if (r.error) return showToast("That didn't work. Please try again.");
+  location.href = '/';
+}
+
+</script>
+<!--look-->
+<script>
+// ═══════════════════════════════════════════════════════════
 // BOOT
 // ═══════════════════════════════════════════════════════════
 // Back from logging in to email a joke: show that joke again
@@ -2398,6 +2458,8 @@ refreshStats();
 loadCategories();
 loadFavorites();
 initStreak();
+showLookButton();
+countVisit();
 const account = initAccount().catch(() => {});
 if (justLoggedIn) {
   sessionStorage.removeItem('haha_just_logged_in');
