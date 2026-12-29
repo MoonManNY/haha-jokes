@@ -12,7 +12,7 @@ const {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  saveProgressEmail, requestDigest, allowConfirmResend, confirmByToken,
+  saveProgressEmail, requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, getConfirmedSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
@@ -283,7 +283,7 @@ app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
     const token = await requestDigest(email, req.sid);
     if (token) {
       try {
-        await sendWelcome(email, `${siteUrl(req)}/confirm/${token}`, await getWelcomeJoke());
+        await sendWelcome(email, siteUrl(req), token, await getWelcomeJoke(req.sid));
       } catch (e) {
         console.error('[Welcome] Could not send email:', e.message);
         await allowConfirmResend(email);
@@ -311,6 +311,7 @@ const emailLinkPage = (title, body) => `<!DOCTYPE html><html lang="en"><head><me
 <title>${title} — HaHa.com</title>
 <style>body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;text-align:center;padding:20vh 24px}
 button{background:#ff3c6e;color:#fff;border:0;border-radius:50px;padding:14px 28px;font-size:1rem;font-weight:800;cursor:pointer}
+form{margin:12px 0}button.alt{background:#1a1a2e;border:1px solid #55557a}
 a{color:#b39ddb}</style></head><body>${body}</body></html>`;
 
 app.get('/confirm/:token', (_req, res) => {
@@ -323,6 +324,28 @@ app.post('/confirm/:token', async (req, res) => {
       return res.send(emailLinkPage('Confirmed', '<h1>You\'re in! 😂</h1><p>The funniest jokes of the week are coming to your inbox.</p><br/><a href="/">Back to HaHa.com</a>'));
     }
     res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>Please sign up again on the site.</p><br/><a href="/">Back to HaHa.com</a>'));
+  } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+});
+
+// Rating buttons in the welcome email. The choice is highlighted and one tap saves it.
+const EMAIL_RATINGS = { really: '🤣 Really Funny', funny: '😄 Funny', not: '😑 Not Funny' };
+
+app.get('/rate/:token/:id(\\d+)/:rating(really|funny|not)', (req, res) => {
+  const { token, id, rating } = req.params;
+  const others = Object.keys(EMAIL_RATINGS).filter(r => r !== rating);
+  const form = (r, label, cls) => `<form method="post" action="/rate/${encodeURIComponent(token)}/${id}/${r}"><button class="${cls}">${label}</button></form>`;
+  res.send(emailLinkPage('Rate this joke',
+    `<h1>${EMAIL_RATINGS[rating]}?</h1>${form(rating, 'Save my rating', '')}<p>Changed your mind?</p>` +
+    others.map(r => form(r, EMAIL_RATINGS[r], 'alt')).join('')));
+});
+
+app.post('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) => {
+  try {
+    const { token, id, rating } = req.params;
+    const result = await rateByToken(token, Number(id), rating);
+    if (!result) return res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>You can still rate jokes on the site.</p><br/><a href="/">Go to HaHa.com</a>'));
+    const more = result.confirmed ? '' : `<p>Want the top 5 jokes every week?</p><form method="post" action="/confirm/${encodeURIComponent(token)}"><button>Yes, send me jokes</button></form>`;
+    res.send(emailLinkPage('Rating saved', `<h1>Rating saved!</h1><p>${EMAIL_RATINGS[rating]}. It's in your HaHa.com ratings.</p>${more}<br/><a href="/">Go to HaHa.com</a>`));
   } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 

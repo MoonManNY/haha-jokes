@@ -98,18 +98,26 @@ async function sendDigest(subscribers, topJokes, base) {
 }
 
 // Welcome email for a digest signup. The digest only starts once the link is confirmed.
-// joke may be null.
-async function sendWelcome(email, confirmUrl, joke) {
+// base: the site's address. joke may be null.
+async function sendWelcome(email, base, token, joke) {
+  const confirmUrl = `${base}/confirm/${token}`;
+  const rateUrl    = rating => `${base}/rate/${token}/${joke.id}/${rating}`;
+  const rateButton = (rating, label) =>
+    `<a href="${rateUrl(rating)}" style="display:inline-block;margin:4px;padding:10px 16px;border:1px solid #55557a;border-radius:50px;color:#fff;font-size:14px;font-weight:700;text-decoration:none">${label}</a>`;
   const html  = s => String(s).replace(/</g, '&lt;').replace(/\n/g, '<br>');
   // Imported jokes can contain entities, which plain text would show as they are
   const plain = s => String(s).replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  const jokeText = joke ? `Here's one to start with:\n\n${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` : '';
+  const jokeText = joke ? `Here's one to start with:\n\n${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
+    `Rate it:\nReally funny: ${rateUrl('really')}\nFunny: ${rateUrl('funny')}\nNot funny: ${rateUrl('not')}\n\n` : '';
   const jokeHtml = joke ? `
     <div style="margin:32px 0 0;padding:20px;background:#1a1a2e;border-radius:12px;border-left:4px solid #ff3c6e;text-align:left">
       <div style="font-size:12px;color:#a594ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px">Here's one to start with</div>
       <div style="color:#d0d0e0;font-size:15px;line-height:1.7;margin-bottom:12px">${html(joke.story)}</div>
       <div style="color:#ffb347;font-size:15px;line-height:1.6;font-style:italic;font-weight:700">${html(joke.punchline)}</div>
+      <div style="text-align:center;margin-top:20px">
+        ${rateButton('really', '&#x1F923; Really Funny')}${rateButton('funny', '&#x1F604; Funny')}${rateButton('not', '&#x1F611; Not Funny')}
+      </div>
     </div>` : '';
   await sendEmail({
     to:      [email],

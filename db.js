@@ -226,25 +226,43 @@ async function getNextJoke(sessionId, category, showNsfw = false, categories = n
 }
 
 // ── Rate a joke ───────────────────────────────────────────────
-async function rateJoke(sessionId, jokeId, rating) {
-  await pool.query(`
-    INSERT INTO user_ratings (session_id, joke_id, rating)
-    VALUES ($1,$2,$3)
-    ON CONFLICT(session_id, joke_id)
-    DO UPDATE SET rating = EXCLUDED.rating, rated_at = CURRENT_TIMESTAMP
-  `, [sessionId, jokeId, rating]);
+const RATING_COLUMN = { not: 'not_count', funny: 'funny_count', really: 'really_count' };
 
-  if (rating !== 'skip') {
-    const col = { not: 'not_count', funny: 'funny_count', really: 'really_count' }[rating];
-    await pool.query(
-      `UPDATE jokes SET ${col} = ${col}+1, times_shown = times_shown+1 WHERE id=$1`,
-      [jokeId]
-    );
-  } else {
-    await pool.query(
-      `UPDATE jokes SET times_shown = times_shown+1 WHERE id=$1`,
-      [jokeId]
-    );
+// Each session counts once per joke. Rating again moves the vote instead of adding another.
+async function rateJoke(sessionId, jokeId, rating) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rowCount: isNew } = await client.query(`
+      INSERT INTO user_ratings (session_id, joke_id, rating) VALUES ($1,$2,$3)
+      ON CONFLICT (session_id, joke_id) DO NOTHING
+    `, [sessionId, jokeId, rating]);
+    let previous = null;
+    if (!isNew) {
+      const { rows } = await client.query(
+        'SELECT rating FROM user_ratings WHERE session_id = $1 AND joke_id = $2 FOR UPDATE',
+        [sessionId, jokeId]
+      );
+      previous = rows[0]?.rating;
+      await client.query(
+        'UPDATE user_ratings SET rating = $3, rated_at = CURRENT_TIMESTAMP WHERE session_id = $1 AND joke_id = $2',
+        [sessionId, jokeId, rating]
+      );
+    }
+    const sets = [];
+    if (isNew) sets.push('times_shown = times_shown + 1');
+    if (previous !== rating) {
+      const from = RATING_COLUMN[previous], to = RATING_COLUMN[rating];
+      if (from) sets.push(`${from} = GREATEST(${from} - 1, 0)`);
+      if (to)   sets.push(`${to} = ${to} + 1`);
+    }
+    if (sets.length) await client.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $1`, [jokeId]);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
   }
 
   // Auto-archive: if 70%+ of votes are "not funny" with at least 5 votes
@@ -299,8 +317,11 @@ async function getTopJokes(limit) {
 // ── Joke for the welcome email ────────────────────────────────
 // A random pick from the 20 best-rated short jokes. The address isn't confirmed yet, so 18+ and
 // dark jokes are left out. Falls back to our own classics until enough jokes have votes.
-async function getWelcomeJoke() {
-  const ok = j => !j.is_nsfw && j.category !== 'Dark' && (j.story + j.punchline).length <= 1000;
+// Skips jokes this session has already rated.
+async function getWelcomeJoke(sessionId) {
+  const { rows: rated } = await pool.query('SELECT joke_id FROM user_ratings WHERE session_id = $1', [sessionId]);
+  const seen = new Set(rated.map(r => r.joke_id));
+  const ok = j => !seen.has(j.id) && !j.is_nsfw && j.category !== 'Dark' && (j.story + j.punchline).length <= 1000;
   let picks = (await getTopJokes(200)).filter(j => Number(j.wilson) > 0 && ok(j)).slice(0, 20);
   if (picks.length < 5) {
     const { rows } = await pool.query("SELECT * FROM jokes WHERE source = 'builtin' AND is_archived = 0");
@@ -543,7 +564,7 @@ async function saveProgressEmail(email, sessionId) {
   `, [email, sessionId]);
 }
 
-// Asks for the digest. Returns the token for the welcome email's confirm link, or null if no
+// Asks for the digest. Returns the token for the links in the welcome email, or null if no
 // email should go out: already confirmed, or this address was sent one too recently.
 // An address gets at most 3 welcome emails a day, 2 minutes apart, so nobody can be flooded.
 async function requestDigest(email, sessionId) {
@@ -579,6 +600,17 @@ async function confirmByToken(token) {
     [token]
   );
   return rowCount > 0;
+}
+
+// Rates a joke from the buttons in the welcome email, in the subscriber's own history.
+// Returns null if the link no longer works, otherwise whether the digest is confirmed yet.
+async function rateByToken(token, jokeId, rating) {
+  const { rows: [sub] } = await pool.query(
+    'SELECT session_id, confirmed_at FROM email_subscribers WHERE confirm_token = $1 AND active = 1', [token]
+  );
+  if (!sub?.session_id || !await getPublicJokeById(jokeId)) return null;
+  await rateJoke(sub.session_id, jokeId, rating);
+  return { confirmed: !!sub.confirmed_at };
 }
 
 // Everyone who asked for the digest, including people who haven't confirmed yet
@@ -737,7 +769,7 @@ module.exports = {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  saveProgressEmail, requestDigest, allowConfirmResend, confirmByToken,
+  saveProgressEmail, requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, getConfirmedSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
