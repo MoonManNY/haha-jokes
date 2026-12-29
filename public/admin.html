@@ -469,8 +469,9 @@ async function resolveReport(id) {
 async function loadSubscribers() {
   document.getElementById('subList').innerHTML = '<div class="spinner"></div>';
   const subs = await api('GET', '/api/admin/subscribers');
-  document.getElementById('subCount').textContent = `${subs.length} subscribers`;
-  document.getElementById('sSubs').textContent = subs.length;
+  const confirmed = subs.filter(s => s.confirmed_at).length;
+  document.getElementById('subCount').textContent = `${confirmed} confirmed, ${subs.length - confirmed} waiting to confirm`;
+  document.getElementById('sSubs').textContent = confirmed;
   if (!subs.length) {
     document.getElementById('subList').innerHTML = '<div class="empty">No subscribers yet</div>';
     return;
@@ -478,7 +479,7 @@ async function loadSubscribers() {
   document.getElementById('subList').innerHTML = subs.map(s => `
     <div class="sub-row">
       <span class="sub-email">${esc(s.email)}</span>
-      <span class="sub-date">${new Date(s.subscribed_at).toLocaleDateString()}</span>
+      <span class="sub-date">${new Date(s.created_at).toLocaleDateString()} · ${s.confirmed_at ? 'Confirmed' : 'Waiting to confirm'}</span>
     </div>
   `).join('');
 }

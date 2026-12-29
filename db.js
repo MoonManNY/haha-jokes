@@ -78,6 +78,11 @@ async function initDb() {
 
   // Private token for each subscriber's unsubscribe link
   await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS unsub_token TEXT DEFAULT gen_random_uuid()::text`);
+  // The digest only goes to people who clicked the link in their welcome email (confirmed_at is set)
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirmed_at    TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_token   TEXT`);
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_sent_at TIMESTAMPTZ`);
+  await pool.query(`ALTER TABLE email_subscribers ADD COLUMN IF NOT EXISTS confirm_sends   INTEGER DEFAULT 0`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS restore_codes (
       email      TEXT PRIMARY KEY,
@@ -289,6 +294,19 @@ async function getTopJokes(limit) {
     LIMIT $1
   `, [limit || 50]);
   return rows;
+}
+
+// ── Joke for the welcome email ────────────────────────────────
+// A random pick from the 20 best-rated short jokes. The address isn't confirmed yet, so 18+ and
+// dark jokes are left out. Falls back to our own classics until enough jokes have votes.
+async function getWelcomeJoke() {
+  const ok = j => !j.is_nsfw && j.category !== 'Dark' && (j.story + j.punchline).length <= 1000;
+  let picks = (await getTopJokes(200)).filter(j => Number(j.wilson) > 0 && ok(j)).slice(0, 20);
+  if (picks.length < 5) {
+    const { rows } = await pool.query("SELECT * FROM jokes WHERE source = 'builtin' AND is_archived = 0");
+    picks = picks.concat(rows.filter(ok));
+  }
+  return picks.length ? picks[crypto.randomInt(picks.length)] : null;
 }
 
 // ── Stats ─────────────────────────────────────────────────────
@@ -512,25 +530,81 @@ async function getRelatedJokes(jokeId, category, sessionId, limit = 3) {
 }
 
 // ── Email subscribers ─────────────────────────────────────────
+// active = 1 means the digest was asked for; it is only sent once confirmed_at is set too.
 // An email keeps the session it was first linked to, so nobody else can re-point it.
-async function subscribeEmail(email, sessionId) {
+
+// Links an email to a session for restoring progress. Does not sign it up for the digest.
+async function saveProgressEmail(email, sessionId) {
+  await pool.query(`
+    INSERT INTO email_subscribers (email, session_id, active)
+    VALUES ($1, $2, 0)
+    ON CONFLICT (email) DO UPDATE
+      SET session_id = COALESCE(email_subscribers.session_id, EXCLUDED.session_id)
+  `, [email, sessionId]);
+}
+
+// Asks for the digest. Returns the token for the welcome email's confirm link, or null if no
+// email should go out: already confirmed, or this address was sent one too recently.
+// An address gets at most 3 welcome emails a day, 2 minutes apart, so nobody can be flooded.
+async function requestDigest(email, sessionId) {
   await pool.query(`
     INSERT INTO email_subscribers (email, session_id)
     VALUES ($1, $2)
     ON CONFLICT (email) DO UPDATE
       SET session_id = COALESCE(email_subscribers.session_id, EXCLUDED.session_id), active = 1
   `, [email, sessionId]);
+  const { rows } = await pool.query(`
+    UPDATE email_subscribers
+    SET confirm_token   = COALESCE(confirm_token, $2),
+        confirm_sends   = CASE WHEN confirm_sent_at > NOW() - INTERVAL '1 day' THEN confirm_sends + 1 ELSE 1 END,
+        confirm_sent_at = NOW()
+    WHERE email = $1 AND confirmed_at IS NULL
+      AND (confirm_sent_at IS NULL
+        OR confirm_sent_at < NOW() - INTERVAL '1 day'
+        OR (confirm_sends < 3 AND confirm_sent_at < NOW() - INTERVAL '2 minutes'))
+    RETURNING confirm_token
+  `, [email, crypto.randomUUID()]);
+  return rows[0]?.confirm_token || null;
 }
 
+// The welcome email could not be sent, so let the person try again straight away
+async function allowConfirmResend(email) {
+  await pool.query('UPDATE email_subscribers SET confirm_sent_at = NULL WHERE email = $1', [email]);
+}
+
+// Returns false if the link is unknown or was cancelled by unsubscribing
+async function confirmByToken(token) {
+  const { rowCount } = await pool.query(
+    'UPDATE email_subscribers SET confirmed_at = COALESCE(confirmed_at, NOW()) WHERE confirm_token = $1 AND active = 1',
+    [token]
+  );
+  return rowCount > 0;
+}
+
+// Everyone who asked for the digest, including people who haven't confirmed yet
 async function getSubscribers() {
   const { rows } = await pool.query(
-    'SELECT * FROM email_subscribers WHERE active = 1 ORDER BY created_at DESC'
+    `SELECT id, email, created_at, confirmed_at FROM email_subscribers
+     WHERE active = 1 ORDER BY created_at DESC`
   );
   return rows;
 }
 
+// The only people the digest may be sent to
+async function getConfirmedSubscribers() {
+  const { rows } = await pool.query(
+    `SELECT email, unsub_token FROM email_subscribers
+     WHERE active = 1 AND confirmed_at IS NOT NULL ORDER BY created_at DESC`
+  );
+  return rows;
+}
+
+// Signing up again after this needs a new confirmation
 async function unsubscribeByToken(token) {
-  await pool.query('UPDATE email_subscribers SET active = 0 WHERE unsub_token = $1', [token]);
+  await pool.query(
+    'UPDATE email_subscribers SET active = 0, confirmed_at = NULL, confirm_token = NULL WHERE unsub_token = $1',
+    [token]
+  );
 }
 
 // Works for unsubscribed emails too, so opting out of the digest doesn't lose progress
@@ -657,13 +731,14 @@ async function updateDuplicateVerdict(id, verdict) {
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
-  getRatedJokes, getTopJokes,
+  getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
+  saveProgressEmail, requestDigest, allowConfirmResend, confirmByToken,
+  getSubscribers, getConfirmedSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool

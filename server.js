@@ -6,18 +6,19 @@ const { Resvg }  = require('@resvg/resvg-js');
 const { aiReviewDuplicates } = require('./deduplicator');
 const {
   initDb, insertJoke, getNextJoke, rateJoke,
-  getRatedJokes, getTopJokes,
+  getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getRelatedJokes,
-  subscribeEmail, getSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
+  saveProgressEmail, requestDigest, allowConfirmResend, confirmByToken,
+  getSubscribers, getConfirmedSubscribers, unsubscribeByToken, createRestoreCode, redeemRestoreCode,
   getAllJokeIds, purgeHatefulJokes,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
-const { sendDigest, sendRestoreCode, isEmailConfigured } = require('./mailer');
+const { sendDigest, sendWelcome, sendRestoreCode, isEmailConfigured } = require('./mailer');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -39,6 +40,18 @@ function publicJoke(joke) {
   if (!joke) return joke;
   const { external_id, ...rest } = joke;
   return rest;
+}
+
+// Plain address only: Resend also accepts "Name <a@b.c>", which would let a stranger add their own text
+function cleanEmail(value) {
+  const email = String(value || '').toLowerCase().trim();
+  return email.length <= 254 && /^[^\s@<>()",;:\\]+@[^\s@<>()",;:\\]+\.[^\s@<>()",;:\\]+$/.test(email) ? email : null;
+}
+// The site's address for links in emails. Railway sets RAILWAY_PUBLIC_DOMAIN itself.
+function siteUrl(req) {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
+  return `${req.protocol}://${req.get('host')}`;
 }
 
 const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Pun', 'Dark', 'Reddit'];
@@ -260,34 +273,69 @@ app.post('/api/jokes/:id(\\d+)/report', reportLimiter, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Email subscribe
+// Weekly digest signup: sends a welcome email, and nothing more until its link is confirmed.
+// The reply is the same whether or not the address is already signed up.
 app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
   try {
-    const email = (req.body.email || '').toLowerCase().trim();
-    if (!email || !email.includes('@')) return res.status(400).json({ error: 'Invalid email' });
-    await subscribeEmail(email, req.sid);
+    const email = cleanEmail(req.body.email);
+    if (!email) return res.status(400).json({ error: 'Invalid email' });
+    if (!isEmailConfigured()) return res.status(503).json({ error: 'Email signup is not available right now' });
+    const token = await requestDigest(email, req.sid);
+    if (token) {
+      try {
+        await sendWelcome(email, `${siteUrl(req)}/confirm/${token}`, await getWelcomeJoke());
+      } catch (e) {
+        console.error('[Welcome] Could not send email:', e.message);
+        await allowConfirmResend(email);
+        return res.status(502).json({ error: 'We couldn\'t send the email. Please try again.' });
+      }
+    }
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Unsubscribe link in the digest. Opening it only asks; mail scanners open links on their own.
-// Mail apps with a one-click unsubscribe button send the POST directly.
-const unsubscribePage = body => `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/>
+// Save progress: links the email to this session, without the digest
+app.post('/api/save-progress', subscribeLimiter, async (req, res) => {
+  try {
+    const email = cleanEmail(req.body.email);
+    if (!email) return res.status(400).json({ error: 'Invalid email' });
+    await saveProgressEmail(email, req.sid);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Pages for the links in our emails. Opening a link only asks, and the button does the work:
+// mail scanners open links on their own, which would confirm people who never agreed.
+const emailLinkPage = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex"/>
-<title>Unsubscribe — HaHa.com</title>
+<title>${title} — HaHa.com</title>
 <style>body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;text-align:center;padding:20vh 24px}
 button{background:#ff3c6e;color:#fff;border:0;border-radius:50px;padding:14px 28px;font-size:1rem;font-weight:800;cursor:pointer}
 a{color:#b39ddb}</style></head><body>${body}</body></html>`;
 
+app.get('/confirm/:token', (_req, res) => {
+  res.send(emailLinkPage('Confirm', '<h1>Get the weekly jokes?</h1><p>The top 5 jokes, once a week. Unsubscribe any time.</p><br/><form method="post"><button>Yes, send me jokes</button></form>'));
+});
+
+app.post('/confirm/:token', async (req, res) => {
+  try {
+    if (await confirmByToken(req.params.token)) {
+      return res.send(emailLinkPage('Confirmed', '<h1>You\'re in! 😂</h1><p>The funniest jokes of the week are coming to your inbox.</p><br/><a href="/">Back to HaHa.com</a>'));
+    }
+    res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>Please sign up again on the site.</p><br/><a href="/">Back to HaHa.com</a>'));
+  } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+});
+
+// Mail apps with a one-click unsubscribe button send the POST directly.
 app.get('/unsubscribe/:token', (_req, res) => {
-  res.send(unsubscribePage('<h1>Stop the weekly jokes?</h1><br/><form method="post"><button>Unsubscribe</button></form>'));
+  res.send(emailLinkPage('Unsubscribe', '<h1>Stop the weekly jokes?</h1><br/><form method="post"><button>Unsubscribe</button></form>'));
 });
 
 app.post('/unsubscribe/:token', async (req, res) => {
   try {
     await unsubscribeByToken(req.params.token);
-    res.send(unsubscribePage('<h1>You\'re unsubscribed</h1><p>You won\'t get the weekly digest any more.</p><br/><a href="/">Back to HaHa.com</a>'));
-  } catch (e) { res.status(500).send(unsubscribePage('<h1>Something went wrong</h1><p>Please try again.</p>')); }
+    res.send(emailLinkPage('Unsubscribe', '<h1>You\'re unsubscribed</h1><p>You won\'t get the weekly digest any more.</p><br/><a href="/">Back to HaHa.com</a>'));
+  } catch (e) { res.status(500).send(emailLinkPage('Unsubscribe', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
 // Restore session by email, step 1: email a one-time code.
@@ -338,9 +386,9 @@ app.get('/api/admin/subscribers', async (_req, res) => {
 // Admin: send weekly digest
 app.post('/api/admin/digest', async (req, res) => {
   try {
-    const [subs, top] = await Promise.all([getSubscribers(), getTopJokes(10)]);
-    if (subs.length === 0) return res.json({ sent: 0, message: 'No subscribers' });
-    const results = await sendDigest(subs, top, process.env.APP_URL || `${req.protocol}://${req.get('host')}`);
+    const [subs, top] = await Promise.all([getConfirmedSubscribers(), getTopJokes(10)]);
+    if (subs.length === 0) return res.json({ sent: 0, message: 'No confirmed subscribers yet' });
+    const results = await sendDigest(subs, top, siteUrl(req));
     const sent = results.filter(r => r.ok).length;
     res.json({ sent, total: subs.length, results });
   } catch (e) { res.status(500).json({ error: e.message }); }

@@ -97,6 +97,48 @@ async function sendDigest(subscribers, topJokes, base) {
   return results;
 }
 
+// Welcome email for a digest signup. The digest only starts once the link is confirmed.
+// joke may be null.
+async function sendWelcome(email, confirmUrl, joke) {
+  const html  = s => String(s).replace(/</g, '&lt;').replace(/\n/g, '<br>');
+  // Imported jokes can contain entities, which plain text would show as they are
+  const plain = s => String(s).replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const jokeText = joke ? `Here's one to start with:\n\n${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` : '';
+  const jokeHtml = joke ? `
+    <div style="margin:32px 0 0;padding:20px;background:#1a1a2e;border-radius:12px;border-left:4px solid #ff3c6e;text-align:left">
+      <div style="font-size:12px;color:#a594ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px">Here's one to start with</div>
+      <div style="color:#d0d0e0;font-size:15px;line-height:1.7;margin-bottom:12px">${html(joke.story)}</div>
+      <div style="color:#ffb347;font-size:15px;line-height:1.6;font-style:italic;font-weight:700">${html(joke.punchline)}</div>
+    </div>` : '';
+  await sendEmail({
+    to:      [email],
+    subject: 'Welcome to HaHa.com! Please confirm your email',
+    text:    `Welcome to HaHa.com!\n\n` +
+             `Please confirm that you'd like the 5 funniest jokes in your inbox every week:\n${confirmUrl}\n\n` +
+             jokeText +
+             `Didn't sign up? Someone may have typed your address by mistake. ` +
+             `Ignore this email and you won't get the weekly jokes.`,
+    html: `<!DOCTYPE html>
+<html>
+<body style="background:#08080f;padding:32px 16px;margin:0">
+  <div style="max-width:520px;margin:0 auto;text-align:center;font-family:system-ui,sans-serif">
+    <div style="font-size:52px">&#x1F602;</div>
+    <h1 style="color:#fff;font-size:26px;margin:8px 0 16px">Welcome to HaHa.com!</h1>
+    <p style="color:#b8b8cc;font-size:16px;line-height:1.6;margin:0 0 28px">
+      One quick step: please confirm that you'd like the 5 funniest jokes in your inbox every week.
+    </p>
+    <a href="${confirmUrl}" style="display:inline-block;background:#ff3c6e;color:#fff;text-decoration:none;padding:14px 32px;border-radius:50px;font-weight:800;font-size:16px">Confirm my email</a>${jokeHtml}
+    <p style="color:#8888a8;font-size:13px;line-height:1.6;margin:32px 0 0">
+      Didn't sign up? Someone may have typed your address by mistake.<br>
+      Ignore this email and you won't get the weekly jokes.
+    </p>
+  </div>
+</body>
+</html>`
+  });
+}
+
 async function sendRestoreCode(email, code) {
   await sendEmail({
     to:      [email],
@@ -107,4 +149,4 @@ async function sendRestoreCode(email, code) {
   });
 }
 
-module.exports = { sendDigest, sendRestoreCode, isEmailConfigured };
+module.exports = { sendDigest, sendWelcome, sendRestoreCode, isEmailConfigured };

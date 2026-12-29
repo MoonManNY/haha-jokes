@@ -1484,12 +1484,12 @@ async function subscribeDigest() {
   const msg   = document.getElementById('subMsg');
   msg.className = 'sub-msg';
   if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter a valid email.'; return; }
-  msg.textContent = 'Subscribing…';
+  msg.textContent = 'Sending your welcome email…';
   try {
     const r = await POST('/api/subscribe', { email });
     if (r.ok) {
       msg.className = 'sub-msg ok';
-      msg.textContent = 'Subscribed! You\'ll get the weekly top jokes.';
+      msg.textContent = 'Almost done! Check your inbox (and spam) and click the link to confirm.';
       document.getElementById('subEmail').value = '';
     } else {
       msg.className = 'sub-msg err'; msg.textContent = r.error || 'Something went wrong.';
@@ -1504,7 +1504,7 @@ async function saveProgress() {
   if (!email || !email.includes('@')) { msg.className='sub-msg err'; msg.textContent='Enter a valid email.'; return; }
   msg.textContent = 'Saving…';
   try {
-    const r = await POST('/api/subscribe', { email });
+    const r = await POST('/api/save-progress', { email });
     if (r.ok) {
       msg.className = 'sub-msg ok';
       msg.textContent = 'Saved! If this email was already linked to earlier progress, use Restore to get that back.';
