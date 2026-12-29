@@ -61,6 +61,8 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .jc-preview{font-size:.82rem;color:#888;line-height:1.5;margin-bottom:8px}
 .jc-punch{font-size:.82rem;color:#ffb347;font-style:italic;border-left:2px solid #ffb347;padding-left:8px;margin-bottom:10px}
 .jc-meta{font-size:.75rem;color:#55557a;margin-bottom:10px}
+.jc-like{font-size:.82rem;color:#ffb347;margin-bottom:10px}
+.jc-like summary{cursor:pointer;padding:4px 0}
 .jc-actions{display:flex;gap:6px;flex-wrap:wrap}
 
 /* pagination */
@@ -430,6 +432,9 @@ function renderJokes(jokes) {
       </div>
       <div class="jc-preview">${esc(j.story_preview)}${j.story_preview && j.story_preview.length >= 120 ? '…' : ''}</div>
       <div class="jc-punch">${esc(j.punchline_preview)}${j.punchline_preview && j.punchline_preview.length >= 100 ? '…' : ''}</div>
+      ${j.similar_joke ? `<details class="jc-like"><summary>⚠️ ${Math.round(j.similarity * 100)}% like joke #${j.similar_joke.id}, which is ${j.similar_joke.on_site ? 'on the site' : 'not on the site'}</summary>
+        <div class="dup-story dup-full">${esc(j.similar_joke.story)}</div>
+        <div class="dup-punch dup-full">${esc(j.similar_joke.punchline)}</div></details>` : ''}
       <div class="jc-meta">😄 ${j.funny_count} &nbsp; 🤣 ${j.really_count} &nbsp; 😑 ${j.not_count} &nbsp; 👁 ${j.times_shown} shown</div>
       <div class="jc-actions">
         <button class="btn btn-sm btn-edit"    onclick="openEdit(${j.id})">✏️ Edit</button>
@@ -491,7 +496,7 @@ async function setAdult(id, adult) {
 
 // ── Delete ───────────────────────────────────────────────────
 async function confirmDelete(id) {
-  if (!confirm(`Permanently delete joke #${id}?\n\nThis cannot be undone and will remove all ratings for it.`)) return;
+  if (!confirm(`Permanently delete joke #${id}?\n\nThis cannot be undone and will remove all ratings for it. The site still remembers the text, so the same joke is not added again.`)) return;
   await api('DELETE', `/api/admin/jokes/${id}`);
   document.getElementById('jc'+id)?.remove();
   loadStats();
