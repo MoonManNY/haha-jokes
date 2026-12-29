@@ -186,6 +186,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
       <button class="filt on" data-f="all"      onclick="setFilter(this,'all')">All</button>
       <button class="filt"    data-f="active"   onclick="setFilter(this,'active')">Active</button>
       <button class="filt"    data-f="pending"  onclick="setFilter(this,'pending')">⏳ Waiting for approval (<span id="pendingCount">…</span>)</button>
+      <button class="filt"    data-f="waiting"  onclick="setFilter(this,'waiting')">📥 Imported, not checked (<span id="waitingCount">…</span>)</button>
       <button class="filt"    data-f="archived" onclick="setFilter(this,'archived')">Archived</button>
       <button class="filt"    data-f="removed"  onclick="setFilter(this,'removed')">🗑️ Removed by you</button>
       <button class="filt"    data-f="nsfw"     onclick="setFilter(this,'nsfw')">🔞 NSFW</button>
@@ -228,6 +229,14 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <span class="count-badge" id="scCount">…</span>
   </div>
   <p class="sub">Repairs show on the site only after you approve them. Ratings are only visible here.</p>
+  <div class="btn-row" style="margin-bottom:14px">
+    <label for="qBar">Quality bar, 1 to 10:</label>
+    <input class="search-box" id="qBar" type="number" min="1" max="10" step="0.25" style="width:90px;flex:none"/>
+    <button class="btn btn-sm btn-primary" onclick="saveBar(document.getElementById('qBar').value)">Save</button>
+    <button class="btn btn-sm btn-archive" onclick="saveBar('')">No bar, show them all</button>
+    <span class="msg" id="qMsg"></span>
+  </div>
+  <p class="sub">Jokes rated under the bar are off the site, not deleted. Once 10 visitors have rated a joke, their votes decide.</p>
   <div class="filters" id="scTabs" style="margin-bottom:14px"></div>
   <div class="btn-row">
     <button class="btn btn-primary" id="scAll" onclick="approveAllRepairs()" style="display:none">✅ Approve all</button>
@@ -373,9 +382,11 @@ async function loadStats() {
   const arc = await api('GET', '/api/admin/jokes?filter=archived&limit=1');
   const pen = await api('GET', '/api/admin/jokes?filter=pending&limit=1');
   const held = await api('GET', '/api/admin/jokes?filter=held&limit=1');
+  const wait = await api('GET', '/api/admin/jokes?filter=waiting&limit=1');
+  document.getElementById('waitingCount').textContent = wait.total.toLocaleString();
   document.getElementById('heldCount').textContent = held.total.toLocaleString();
   document.getElementById('pendingCount').textContent = pen.total.toLocaleString();
-  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total - held.total).toLocaleString();
+  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total - wait.total - held.total).toLocaleString();
   document.getElementById('sArchived').textContent = arc.total.toLocaleString();
 }
 
@@ -405,7 +416,7 @@ function renderJokes(jokes) {
           ${j.is_hot      ? '<span class="badge b-hot">🔥 Hot</span>'      : ''}
           ${j.is_nsfw     ? '<span class="badge b-nsfw">🔞 NSFW</span>'    : ''}
           ${j.is_held     ? '<span class="badge b-arc">✋ Held back</span>' : ''}
-          ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
+          ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_waiting ? '<span class="badge b-hot">📥 Not checked</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
         </div>
       </div>
       <div class="jc-preview">${esc(j.story_preview)}${j.story_preview && j.story_preview.length >= 120 ? '…' : ''}</div>
@@ -706,6 +717,7 @@ async function changeChuckNorris(action) {
 const SCAN_TABS = {
   repairs: ['Repairs to approve', 'No repairs are waiting'],
   ask: ['Keep or hide?', 'Nothing to decide'],
+  low: ['Under the quality bar', 'None'],
   hidden: ['Hidden by Claude', 'None'],
   approved: ['Approved', 'You have not approved any repairs yet']
 };
@@ -766,7 +778,7 @@ async function loadScans(view = scView, offset = 0) {
       ${compare
         ? side('Before', markWords(os, j.new_story, 'lb-old'), markWords(op, j.new_punchline, 'lb-old')) +
           side('Repaired', markWords(j.new_story, os, 'lb-new'), markWords(j.new_punchline, op, 'lb-new'))
-        : side(`${view === 'ask' ? 'My doubt' : 'Why it is hidden'}: ${esc(j.data.why || '')}${view === 'ask' ? (j.is_held ? ' (not on the site now)' : ' (on the site now)') : ''}`, esc(j.story), esc(j.punchline))}
+        : side(view === 'low' ? `Quality ${j.quality ?? '?'}` : `${view === 'ask' ? 'My doubt' : 'Why it is hidden'}: ${esc(j.data.why || '')}${view === 'ask' ? (j.is_held ? ' (not on the site now)' : ' (on the site now)') : ''}`, esc(j.story), esc(j.punchline))}
       <div style="grid-column:1/-1">
       ${compare && j.data.note ? `<div class="dup-id">Note: ${esc(j.data.note)}</div>` : ''}
       ${scanFacts(j.data)}
@@ -774,6 +786,7 @@ async function loadScans(view = scView, offset = 0) {
         repairs: btn(j, 'approve', '✅ Approve', 'btn-restore') + btn(j, 'skip', 'Leave as it was', 'btn-archive'),
         approved: btn(j, 'undo', '↩ Undo', 'btn-archive'),
         ask: btn(j, 'show', '👍 Keep on the site', 'btn-restore') + btn(j, 'hide', '🙈 Hide', 'btn-archive'),
+        low: btn(j, 'show', '↩ Put back on the site', 'btn-archive'),
         hidden: btn(j, 'show', '↩ Put back on the site', 'btn-archive')
       }[view]}</div>
       </div>
@@ -794,6 +807,20 @@ async function changeScans(url, done) {
     msg.textContent = done(r);
   } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
   loadScans(scView, scOffset); loadJokes();
+}
+async function loadBar() {
+  const d = await api('GET', '/api/admin/quality');
+  document.getElementById('qBar').value = d.bar ?? '';
+}
+async function saveBar(value) {
+  const msg = document.getElementById('qMsg');
+  msg.textContent = 'Working…';
+  try {
+    const r = await api('POST', '/api/admin/quality', { bar: value === '' ? null : Number(value) });
+    if (r.error) throw new Error(r.error);
+    msg.textContent = r.bar === null ? 'No bar. Every joke shows again.' : `Saved. ${r.hidden.toLocaleString()} jokes are off the site.`;
+  } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
+  loadBar(); loadScans(scView, 0); loadJokes();
 }
 const scanAction = (id, action) => changeScans(`/api/admin/scans/${id}/${action}`,
   r => action === 'approve' && !r.repaired ? 'This joke was edited since I read it, so I left it alone.' : '');
@@ -1000,6 +1027,7 @@ loadLineBreaks();
 loadCategories();
 loadChuckNorris();
 loadHandEdits();
+loadBar();
 loadScans();
 </script>
 </body>
