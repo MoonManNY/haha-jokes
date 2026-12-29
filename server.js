@@ -20,7 +20,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getScans, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
+  getScans, getWaitingJokes, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
@@ -194,6 +194,14 @@ app.get('/api/jokes/search', async (req, res) => {
     if (q.length < 2) return res.json([]);
     res.json((await searchJokes(q, req.sid, isAdult(req))).map(publicJoke));
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Imported jokes that still have to be checked. Open to all, so the daily check needs no password:
+// they are public jokes from other sites, and visitors' own submissions are never in this list.
+app.get('/api/jokes/waiting', async (_req, res) => {
+  res.set('X-Robots-Tag', 'noindex');
+  try { res.json(await getWaitingJokes()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Joke of the Day

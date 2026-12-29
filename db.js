@@ -7,7 +7,15 @@ const { categoryName } = require('./categories');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
 const jokeScans = require('./joke-scans.json');
-const SCAN_SOURCES = { wocka: 'wocka.com', stupid: 'stupidstuff.org' };
+// Which source each kind of joke number in joke-scans.json belongs to
+const SCAN_SOURCES = {
+  wocka: 'wocka.com', stupid: 'stupidstuff.org', dadjoke: 'icanhazdadjoke.com', jokeapi: 'jokeapi.dev',
+  oja: 'official-joke-api.appspot.com', reddit: 'reddit.com/r/jokes', dadjokes: 'reddit.com/r/dadjokes',
+  darkhumor: 'reddit.com/r/darkhumor', proghumor: 'reddit.com/r/ProgrammerHumor', cleanjokes: 'reddit.com/r/cleanjokes',
+  rpuns: 'reddit.com/r/puns', antijokes: 'reddit.com/r/AntiJokes', offensivejokes: 'reddit.com/r/offensivejokes',
+  amjokes: 'reddit.com/r/3amjokes', riddles: 'reddit.com/r/riddles', wordplay: 'reddit.com/r/wordplay',
+  darkjokes: 'reddit.com/r/darkjokes'
+};
 const { findSimilarPairs } = require('./similar');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
 
@@ -82,6 +90,8 @@ async function initDb() {
   // Who decided is_nsfw: 'source' (where the joke came from), 'rule' (adult.js), 'scan' or 'admin'
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS nsfw_by     TEXT`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_held     INTEGER NOT NULL DEFAULT 0`);
+  // Imported jokes wait here (is_waiting = 1, is_archived = 1) until a scan finds them good enough
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_waiting  INTEGER NOT NULL DEFAULT 0`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS reports (
@@ -238,6 +248,10 @@ async function initDb() {
     )
   `);
   try {
+    const n = await holdUncheckedImports();
+    if (n) console.log(`[DB] Moved ${n} imported jokes to the waiting list`);
+  } catch (e) { console.warn('[DB] Could not move imported jokes to the waiting list:', e.message); }
+  try {
     const n = await applyScans();
     if (n) console.log(`[DB] Stored the scans of ${n} jokes`);
   } catch (e) { console.warn('[DB] Could not store the joke scans:', e.message); }
@@ -285,8 +299,8 @@ async function insertJoke(joke) {
   try {
     const { rows } = await pool.query(`
       INSERT INTO jokes (external_id, source, category, title, story, punchline,
-                         content_hash, short_hash, is_hot, is_nsfw, is_pending, is_archived, nsfw_by, is_held)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$13)
+                         content_hash, short_hash, is_hot, is_nsfw, is_pending, is_waiting, is_archived, nsfw_by, is_held)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
       RETURNING id
     `, [
       joke.external_id || null,
@@ -297,6 +311,8 @@ async function insertJoke(joke) {
       joke.is_hot  ? 1 : 0,
       joke.is_nsfw || check.adult ? 1 : 0,
       joke.is_pending ? 1 : 0,
+      joke.is_waiting ? 1 : 0,
+      joke.is_pending || joke.is_waiting ? 1 : 0,
       joke.is_nsfw ? 'source' : 'rule',
       check.held ? 1 : 0
     ]);
@@ -599,7 +615,8 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
   const conditions = [];
   if (q) conditions.push(`(title ILIKE $1 OR story ILIKE $1 OR source ILIKE $1 OR category ILIKE $1)`);
   if (filter === 'active')   conditions.push(LIVE);
-  if (filter === 'archived') conditions.push('is_archived = 1 AND is_pending = 0');
+  if (filter === 'archived') conditions.push('is_archived = 1 AND is_pending = 0 AND is_waiting = 0');
+  if (filter === 'waiting')  conditions.push('is_waiting = 1');
   if (filter === 'pending')  conditions.push('is_pending = 1');
   if (filter === 'nsfw')     conditions.push('is_nsfw = 1 AND ' + LIVE);
   if (filter === 'held')     conditions.push('is_held = 1 AND is_archived = 0');
@@ -608,7 +625,7 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
   const params = q ? [q] : [];
 
   const { rows } = await pool.query(
-    `SELECT id, title, category, source, is_hot, is_nsfw, is_archived, is_pending, is_held,
+    `SELECT id, title, category, source, is_hot, is_nsfw, is_archived, is_pending, is_held, is_waiting,
             not_count, funny_count, really_count, times_shown,
             LEFT(story, 120) AS story_preview,
             LEFT(punchline, 100) AS punchline_preview,
@@ -637,7 +654,7 @@ async function updateJoke(id, fields) {
   const decided = at && `is_nsfw IS DISTINCT FROM $${at}::int`;
   if (!sets.length) return false;
   if (at) sets.push(`nsfw_by = CASE WHEN ${decided} THEN 'admin' ELSE nsfw_by END`);
-  if (fields.is_archived === 0) sets.push('is_pending = 0'); // un-archiving a submission approves it
+  if (fields.is_archived === 0) sets.push('is_pending = 0, is_waiting = 0'); // un-archiving a submission approves it
   vals.push(id);
   await pool.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   return true;
@@ -646,7 +663,7 @@ async function updateJoke(id, fields) {
 // ── Admin: archive / restore a joke (also settles a pending submission) ──────────────────────────
 async function archiveJoke(id, archive = true) {
   // Looked at either way, so a restored or approved joke isn't held back any more
-  await pool.query('UPDATE jokes SET is_archived = $1, is_pending = 0, is_held = 0 WHERE id = $2', [archive ? 1 : 0, id]);
+  await pool.query('UPDATE jokes SET is_archived = $1, is_pending = 0, is_waiting = 0, is_held = 0 WHERE id = $2', [archive ? 1 : 0, id]);
 }
 
 // ── 18+ jokes ─────────────────────────────────────────────────
@@ -1381,7 +1398,8 @@ async function undoHandEdit(jokeId) {
 //   repair:  'waiting' for approval, 'applied' or 'skipped'. NULL = nothing to repair.
 //   visible: 'hidden' by the scan, 'ask' = John decides, 'shown' or 'removed' = John decided. NULL = fine.
 // Storing a scan settles whether the joke is 18+ (never against the admin page's choice), hides the
-// jokes with advice 'hide', and lets held back jokes with advice 'keep' onto the site.
+// jokes with advice 'hide', and lets held back and waiting jokes with advice 'keep' onto the site. A waiting
+// joke with advice 'review' stays off the site until John decides.
 async function applyScans() {
   const col = f => jokeScans.map(f);
   return inTransaction(async client => {
@@ -1393,7 +1411,7 @@ async function applyScans() {
       INSERT INTO joke_scans (joke_id, data, new_story, new_punchline, repair, visible, scanned_at)
       SELECT DISTINCT ON (j.id) j.id, s.data, s.story, s.punchline,
              CASE WHEN s.story IS NOT NULL THEN 'waiting' END,
-             CASE WHEN j.is_archived = 1 THEN NULL WHEN s.advice = 'hide' THEN 'hidden' WHEN s.advice = 'review' THEN 'ask' END,
+             CASE WHEN j.is_archived = 1 AND j.is_waiting = 0 THEN NULL WHEN s.advice = 'hide' THEN 'hidden' WHEN s.advice = 'review' THEN 'ask' END,
              s.scanned_at
       FROM s JOIN jokes j ON j.external_id = s.external_id AND j.source = s.source
       ORDER BY j.id
@@ -1407,7 +1425,8 @@ async function applyScans() {
         is_nsfw = CASE WHEN nsfw_by = 'admin' THEN is_nsfw WHEN (s.data->>'adult')::boolean THEN 1 ELSE 0 END,
         nsfw_by = CASE WHEN nsfw_by = 'admin' THEN 'admin' ELSE 'scan' END,
         is_held = CASE WHEN s.visible = 'ask' THEN is_held ELSE 0 END,
-        is_archived = CASE WHEN s.visible = 'hidden' THEN 1 ELSE is_archived END
+        is_archived = CASE WHEN s.visible = 'hidden' THEN 1 WHEN is_waiting = 1 AND s.visible IS NULL THEN 0 ELSE is_archived END,
+        is_waiting = CASE WHEN s.visible = 'ask' THEN is_waiting ELSE 0 END
       FROM joke_scans s WHERE s.joke_id = j.id AND j.id = ANY($1)
     `, [ids]);
     // The same joke found twice goes to the duplicates list, where John picks which one stays
@@ -1417,18 +1436,46 @@ async function applyScans() {
       FROM joke_scans s
       JOIN jokes a ON a.id = s.joke_id
       CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(s.data->'same', '[]')) AS t(external_id)
-      JOIN jokes b ON b.external_id = t.external_id AND b.source IN ('wocka.com', 'stupidstuff.org')
+      JOIN jokes b ON b.external_id = t.external_id AND b.source = ANY($2)
       WHERE s.joke_id = ANY($1) AND a.id <> b.id AND a.is_archived = 0 AND b.is_archived = 0
       ON CONFLICT (joke_a_id, joke_b_id) DO NOTHING
-    `, [ids]);
+    `, [ids, Object.values(SCAN_SOURCES)]);
     return ids.length;
   });
+}
+
+// Once: the jokes the importer put on the site before there was a waiting list go on it as well.
+// The two big collections stay, and so does anything a scan or somebody on the admin page approved.
+async function holdUncheckedImports() {
+  return inTransaction(async client => {
+    const { rowCount: first } = await client.query(
+      "INSERT INTO app_settings (key, value) VALUES ('imports_waiting', NOW()::text) ON CONFLICT DO NOTHING");
+    if (!first) return 0;
+    const { rowCount } = await client.query(`
+      UPDATE jokes j SET is_waiting = 1, is_archived = 1
+      WHERE is_archived = 0 AND source = ANY($1) AND nsfw_by IS DISTINCT FROM 'admin'
+        AND NOT EXISTS (SELECT 1 FROM joke_scans s WHERE s.joke_id = j.id)
+    `, [Object.values(SCAN_SOURCES).filter(s => !['wocka.com', 'stupidstuff.org'].includes(s))]);
+    return rowCount;
+  });
+}
+
+// Imported jokes nobody has checked yet, oldest first, for the daily check. Jokes sent in by visitors are never in here.
+async function getWaitingJokes(limit = 200) {
+  const { rows: [{ total }] } = await pool.query(`
+    SELECT COUNT(*)::int AS total FROM jokes j
+    WHERE is_waiting = 1 AND is_pending = 0 AND NOT EXISTS (SELECT 1 FROM joke_scans s WHERE s.joke_id = j.id)`);
+  const { rows } = await pool.query(`
+    SELECT external_id, source, category, title, story, punchline, is_nsfw, created_at FROM jokes j
+    WHERE is_waiting = 1 AND is_pending = 0 AND NOT EXISTS (SELECT 1 FROM joke_scans s WHERE s.joke_id = j.id)
+    ORDER BY id LIMIT $1`, [limit]);
+  return { total, jokes: rows };
 }
 
 const SCAN_VIEWS = {
   repairs: "s.repair = 'waiting' AND j.is_archived = 0",
   approved: "s.repair = 'applied'",
-  ask: "s.visible = 'ask' AND j.is_archived = 0",
+  ask: "s.visible = 'ask' AND (j.is_archived = 0 OR j.is_waiting = 1)",
   hidden: "s.visible = 'hidden' AND j.is_archived = 1"
 };
 
@@ -1579,7 +1626,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, getScans, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
+  getHandEdits, getScans, getWaitingJokes, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, updateDuplicateVerdict,
   pool
 };

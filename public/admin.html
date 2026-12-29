@@ -179,6 +179,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
       <button class="filt on" data-f="all"      onclick="setFilter(this,'all')">All</button>
       <button class="filt"    data-f="active"   onclick="setFilter(this,'active')">Active</button>
       <button class="filt"    data-f="pending"  onclick="setFilter(this,'pending')">⏳ Waiting for approval (<span id="pendingCount">…</span>)</button>
+      <button class="filt"    data-f="waiting"  onclick="setFilter(this,'waiting')">📥 Imported, not checked (<span id="waitingCount">…</span>)</button>
       <button class="filt"    data-f="archived" onclick="setFilter(this,'archived')">Archived</button>
       <button class="filt"    data-f="nsfw"     onclick="setFilter(this,'nsfw')">🔞 NSFW</button>
       <button class="filt"    data-f="held"     onclick="setFilter(this,'held')">✋ Held back (<span id="heldCount">…</span>)</button>
@@ -365,9 +366,11 @@ async function loadStats() {
   const arc = await api('GET', '/api/admin/jokes?filter=archived&limit=1');
   const pen = await api('GET', '/api/admin/jokes?filter=pending&limit=1');
   const held = await api('GET', '/api/admin/jokes?filter=held&limit=1');
+  const wait = await api('GET', '/api/admin/jokes?filter=waiting&limit=1');
+  document.getElementById('waitingCount').textContent = wait.total.toLocaleString();
   document.getElementById('heldCount').textContent = held.total.toLocaleString();
   document.getElementById('pendingCount').textContent = pen.total.toLocaleString();
-  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total - held.total).toLocaleString();
+  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total - wait.total - held.total).toLocaleString();
   document.getElementById('sArchived').textContent = arc.total.toLocaleString();
 }
 
@@ -397,7 +400,7 @@ function renderJokes(jokes) {
           ${j.is_hot      ? '<span class="badge b-hot">🔥 Hot</span>'      : ''}
           ${j.is_nsfw     ? '<span class="badge b-nsfw">🔞 NSFW</span>'    : ''}
           ${j.is_held     ? '<span class="badge b-arc">✋ Held back</span>' : ''}
-          ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
+          ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_waiting ? '<span class="badge b-hot">📥 Not checked</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
         </div>
       </div>
       <div class="jc-preview">${esc(j.story_preview)}${j.story_preview && j.story_preview.length >= 120 ? '…' : ''}</div>

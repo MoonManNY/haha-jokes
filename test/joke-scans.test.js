@@ -6,7 +6,7 @@ const { cleanJoke } = require('../cleanup');
 test('each scan is complete and listed once', () => {
   assert.strictEqual(new Set(scans.map(s => s.id)).size, scans.length);
   for (const s of scans) {
-    assert.match(s.id, /^(wocka|stupid)_\d+$/);
+    assert.match(s.id, /^[a-z]+(_[xs])?_\w+$/);
     assert.match(s.was, /^[0-9a-f]{32}$/, s.id);
     assert.ok(['keep', 'review', 'hide'].includes(s.advice), s.id);
     assert.strictEqual(typeof s.adult, 'boolean', s.id);
