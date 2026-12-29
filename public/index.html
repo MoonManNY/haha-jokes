@@ -533,6 +533,44 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 @media(max-width:480px){#hpDB,#hpSeen{display:none}}
 #loginModal .modal-sub{color:#b8b8cc;overflow-wrap:anywhere}
 
+/* ── The club: welcome screen after logging in ───────────── */
+.club{--velvet:#a3123a;--fold:#5d0a24;--gold:#ffcf6b;--brass:#b9781f;--night:#1c0613;
+  position:fixed;inset:0;z-index:950;overflow:hidden auto;scrollbar-width:none;background:var(--night);color:#fff;
+  display:flex;transition:opacity .35s}
+.club.bye{opacity:0;pointer-events:none}
+.club-rays{position:fixed;left:50%;top:38%;width:200vmax;height:200vmax;margin:-100vmax 0 0 -100vmax;
+  background:repeating-conic-gradient(rgba(255,207,107,.17) 0 7.5deg,transparent 7.5deg 15deg);
+  -webkit-mask-image:radial-gradient(closest-side,#000,transparent 62%);mask-image:radial-gradient(closest-side,#000,transparent 62%);
+  animation:clubSpin 90s linear infinite}
+.club-curtain{position:fixed;top:-2%;bottom:-2%;width:51%;z-index:2;pointer-events:none;
+  background:repeating-linear-gradient(90deg,var(--fold) 0,var(--velvet) 22px,#c92350 34px,var(--velvet) 46px,var(--fold) 68px);
+  box-shadow:0 0 40px rgba(0,0,0,.7);animation:clubOpen 1.5s .35s cubic-bezier(.7,0,.2,1) both}
+.club-curtain.l{left:0;transform-origin:left;border-right:5px solid var(--gold)}
+.club-curtain.r{right:0;transform-origin:right;border-left:5px solid var(--gold)}
+.club-in{position:relative;z-index:3;margin:auto;padding:32px clamp(52px,15vw,120px);max-width:760px;
+  display:flex;flex-direction:column;align-items:center;text-align:center}
+.club-seal{width:min(250px,56vw,36vh);animation:clubStamp .7s 1.25s cubic-bezier(.3,1.7,.5,1) both;
+  filter:drop-shadow(0 10px 28px rgba(0,0,0,.6))}
+.club h2{font:900 clamp(1.7rem,7.4vw,3.1rem)/1.1 Georgia,'Times New Roman',serif;color:var(--gold);
+  margin:26px 0 14px;text-wrap:balance;animation:clubFade .5s 1.7s both}
+.club p{font-size:clamp(1rem,4.2vw,1.3rem);line-height:1.45;color:#ffe9ee;text-wrap:balance;animation:clubFade .5s 2.4s both}
+.club button{margin-top:30px;padding:14px 34px;border:0;border-radius:50px;background:var(--gold);color:#3a0a19;
+  font-family:inherit;font-size:1.05rem;font-weight:800;cursor:pointer;animation:clubFade .5s 2.7s both}
+.club button:focus-visible{outline:3px solid #fff;outline-offset:4px}
+.club-bit{position:fixed;left:50%;top:36%;z-index:4;pointer-events:none;font-size:var(--s);opacity:0;
+  animation:clubBurst var(--t) 1.45s cubic-bezier(.15,.7,.5,1) both}
+@media(max-height:480px){.club-in{padding-block:12px}.club-seal{width:36vh}.club h2{font-size:1.6rem;margin:12px 0 6px}.club button{margin-top:14px;padding-block:11px}}
+@keyframes clubSpin{to{transform:rotate(360deg)}}
+@keyframes clubOpen{to{transform:scaleX(.2)}}
+@keyframes clubStamp{from{transform:scale(3.2) rotate(-35deg);opacity:0}to{transform:rotate(-6deg);opacity:1}}
+@keyframes clubFade{from{opacity:0}}
+@keyframes clubBurst{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}8%{opacity:1}
+  45%{transform:translate(var(--x),var(--y)) rotate(calc(var(--a)*.5));opacity:1}
+  100%{transform:translate(var(--x),calc(var(--y) + 75vh)) rotate(var(--a));opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  .club *{animation:none!important}
+  .club-curtain{transform:scaleX(.2)}.club-seal{transform:rotate(-6deg)}.club-bit{display:none}}
+
 /* ── Subscribe in submit view ────────────────────────────── */
 .sub-section{background:rgba(123,97,255,.06);border:1px solid rgba(123,97,255,.18);
   border-radius:clamp(12px,3vw,16px);padding:clamp(14px,4vw,20px);
@@ -1652,10 +1690,65 @@ async function initAccount() {
     localStorage.setItem('haha_streak_date', new Date(Date.now() - (me.streak.ratedToday ? 0 : 86400000)).toDateString());
   }
   initStreak(); // another tab may have updated it already
-  if (localStorage.getItem('haha_just_logged_in')) {
-    localStorage.removeItem('haha_just_logged_in');
-    showToast("You're logged in 👋");
+}
+
+// The welcome screen after clicking the link in the login email. A browser's first login gets the
+// first line; after that they take turns.
+const CLUB_LINES = [
+  ['You have joined an ultra exclusive club.', 'One that requires an email address.', 'Let me in'],
+  ['Security check complete.', 'You clicked a link. It was our toughest test.', 'Proceed'],
+  ['We lifted the velvet rope for you.', 'It was a shoelace. Budgets are tight.', 'Step over it'],
+  ['Your usual table is ready.', "It's the couch. You're already on it.", 'Take my seat'],
+  ['Please keep your membership a secret.', 'Mostly because nobody asked.', 'My lips are sealed'],
+  ['The other members stood up when you came in.', 'They were leaving, but still.', "I'll take it"]
+];
+
+function showClub() {
+  const turn = parseInt(localStorage.getItem('haha_club_turn') || '0') || 0;
+  localStorage.setItem('haha_club_turn', turn + 1);
+  const [head, line, button] = CLUB_LINES[turn % CLUB_LINES.length];
+  const el = document.createElement('div');
+  el.className = 'club';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-labelledby', 'clubHead');
+  const scallops = Array.from({ length: 24 }, (_, i) =>
+    `<circle cx="${100 + 88 * Math.cos(i * Math.PI / 12)}" cy="${100 + 88 * Math.sin(i * Math.PI / 12)}" r="12"/>`).join('');
+  const bits = Array.from({ length: 30 }, (_, i) => {
+    const angle = i / 30 * 2 * Math.PI, far = 22 + Math.random() * 30;
+    return `<span class="club-bit" aria-hidden="true" style="--x:${(Math.cos(angle) * far).toFixed(1)}vw;--y:${(Math.sin(angle) * far * .8 - 8).toFixed(1)}vh;` +
+      `--a:${Math.round(Math.random() * 720 - 360)}deg;--s:${Math.round(18 + Math.random() * 22)}px;--t:${(2.4 + Math.random() * 1.6).toFixed(1)}s">${rand(['😂', '🤣', '🎉', '⭐', '🍾', '🎩'])}</span>`;
+  }).join('');
+  el.innerHTML = `
+    <div class="club-rays"></div><div class="club-curtain l"></div><div class="club-curtain r"></div>${bits}
+    <div class="club-in">
+      <svg class="club-seal" viewBox="0 0 200 200" aria-hidden="true">
+        <defs><path id="clubRing" d="M100 100m-69 0a69 69 0 1 1 138 0a69 69 0 1 1 -138 0"/>
+          <radialGradient id="clubGold" cx=".35" cy=".3"><stop offset="0" stop-color="#fff0c2"/><stop offset=".5" stop-color="#ffcf6b"/><stop offset="1" stop-color="#b9781f"/></radialGradient></defs>
+        <g fill="#b9781f">${scallops}</g>
+        <circle cx="100" cy="100" r="90" fill="url(#clubGold)"/>
+        <circle cx="100" cy="100" r="60" fill="#a3123a" stroke="#7a4a0c" stroke-width="2"/>
+        <text fill="#5d0a24" font-size="16.5" font-weight="900" font-family="Georgia,serif"><textPath href="#clubRing" textLength="426">HABEO EMAILUM ★ ERGO HAHA ★ </textPath></text>
+        <text x="100" y="127" font-size="76" text-anchor="middle">😂</text>
+      </svg>
+      <h2 id="clubHead">${head}</h2>
+      <p>${line}</p>
+      <button type="button">${button}</button>
+    </div>`;
+  const shell = document.querySelector('.shell');
+  // Keys must not rate the joke behind the curtain
+  const onKey = e => { if (e.key === 'Escape') close(); e.stopPropagation(); };
+  function close() {
+    window.removeEventListener('keydown', onKey, true);
+    shell.inert = false;
+    el.classList.add('bye');
+    setTimeout(() => el.remove(), 400);
   }
+  window.addEventListener('keydown', onKey, true);
+  el.querySelector('button').onclick = close;
+  shell.inert = true;
+  document.body.appendChild(el);
+  el.querySelector('button').focus({ preventScroll: true });
 }
 
 // Logged in or out in another tab: switch this one over too
@@ -1679,6 +1772,10 @@ refreshStats();
 loadCategories();
 initStreak();
 initAccount().catch(() => {});
+if (sessionStorage.getItem('haha_just_logged_in')) {
+  sessionStorage.removeItem('haha_just_logged_in');
+  showClub();
+}
 initDragScroll(document.getElementById('catFilter'));
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 if ('serviceWorker' in navigator) {
