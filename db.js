@@ -768,6 +768,30 @@ const RANKED = `
     MIN(n)       OVER (ORDER BY n RANGE BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)      AS next_n
   FROM counts`;
 
+// Visitors don't see the leaderboard until this many people have rated a joke. After that it stays,
+// even if the number drops because someone logs in and two of their devices become one person.
+const LEADERBOARD_GOAL = 25;
+let leaderboardOpen = false;
+
+async function isLeaderboardOpen() {
+  if (leaderboardOpen) return true;
+  const { rows: [r] } = await pool.query(`
+    SELECT EXISTS (SELECT 1 FROM app_settings WHERE key = 'leaderboard_open') AS saved,
+      (SELECT COUNT(DISTINCT session_id) FROM user_ratings WHERE rating <> 'skip')::int AS people
+  `);
+  if (!r.saved && r.people >= LEADERBOARD_GOAL) {
+    await pool.query("INSERT INTO app_settings (key, value) VALUES ('leaderboard_open', NOW()::text) ON CONFLICT DO NOTHING");
+  }
+  leaderboardOpen = r.saved || r.people >= LEADERBOARD_GOAL;
+  return leaderboardOpen;
+}
+
+// The name other people see for this session
+async function getPlayer(sessionId) {
+  const { rows: [player] } = await pool.query('SELECT nickname FROM players WHERE session_id = $1', [sessionId]);
+  return { name: player?.nickname || madeUpName(sessionId), hasNickname: !!player };
+}
+
 async function getLeaderboard(sessionId, period, limit = 20) {
   const { rows } = await pool.query(`
     WITH counts AS (
@@ -779,7 +803,6 @@ async function getLeaderboard(sessionId, period, limit = 20) {
     WHERE r.pos <= $2 OR r.session_id = $1
     ORDER BY r.pos
   `, [sessionId, limit]);
-  const { rows: [player] } = await pool.query('SELECT nickname FROM players WHERE session_id = $1', [sessionId]);
   const mine = rows.find(r => r.session_id === sessionId);
   return {
     people: rows[0]?.people || 0,
@@ -787,8 +810,7 @@ async function getLeaderboard(sessionId, period, limit = 20) {
       rank: r.rank, name: r.nickname || madeUpName(r.session_id), count: r.n, me: r === mine
     })),
     me: {
-      name: player?.nickname || madeUpName(sessionId),
-      hasNickname: !!player,
+      ...await getPlayer(sessionId),
       count: mine?.n || 0,
       rank: mine?.rank || null,
       // Share of the other people who rated fewer jokes
@@ -1164,7 +1186,7 @@ module.exports = {
   getSubscribers, unsubscribeByToken,
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
-  getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
+  LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,

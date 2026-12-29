@@ -14,7 +14,7 @@ const {
   getTrendingJokes, getRelatedJokes,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
-  getLeaderboard, setNickname, getNicknames, removeNickname,
+  LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccountEmail, getStreak,
   getAllJokeIds, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
@@ -145,13 +145,19 @@ app.get('/api/jokes/top', async (req, res) => {
 
 // Stats for this session
 app.get('/api/stats', async (req, res) => {
-  try { res.json(await getStats(req.sid)); }
+  try {
+    const [stats, player, leaderboard] = await Promise.all([getStats(req.sid), getPlayer(req.sid), isLeaderboardOpen()]);
+    res.json({ ...stats, player, leaderboard });
+  }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Who rated the most jokes. Never includes session ids: anyone who has one can use that account.
 app.get('/api/leaderboard', async (req, res) => {
-  try { res.json(await getLeaderboard(req.sid, req.query.period === 'week' ? 'week' : 'all')); }
+  try {
+    if (!await isLeaderboardOpen()) return res.status(404).json({ error: 'The leaderboard is not open yet' });
+    res.json(await getLeaderboard(req.sid, req.query.period === 'week' ? 'week' : 'all'));
+  }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -494,6 +500,15 @@ app.get('/api/admin/auto-digest', async (_req, res) => {
 app.post('/api/admin/auto-digest', async (req, res) => {
   try { await setAutoDigest(req.body.on === true); res.json({ on: await getAutoDigest() }); }
   catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: the leaderboard, also while visitors can't see it yet
+app.get('/api/admin/leaderboard', async (_req, res) => {
+  try {
+    const open = await isLeaderboardOpen();
+    const { people, top } = await getLeaderboard('', 'all');
+    res.json({ open, people, goal: LEADERBOARD_GOAL, top });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Admin: leaderboard nicknames
