@@ -1114,7 +1114,7 @@ function buildCard(joke, isDaily = false) {
   el.className = 'card' + (isDaily ? ' jotd' : '');
   const hotTag   = joke.is_hot  ? '<span class="tag th">🔥 Trending</span>' : '';
   const jotdTag  = isDaily      ? '<span class="tag tj">⭐ Joke of the Day</span>' : '';
-  const sourceTag = joke.source === 'builtin'
+  const sourceTag = ['builtin', 'classic'].includes(joke.source)
     ? '<span class="tag ts">Classic</span>'
     : '<span class="tag ta">Fresh</span>';
   el.innerHTML = `
