@@ -15,6 +15,7 @@ const {
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
+  countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
   saveFriend, getFriends, forgetFriend,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
@@ -32,7 +33,7 @@ const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
-const { audioFor } = require('./joke-audio');
+const { audioFor, clips } = require('./joke-audio');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -127,6 +128,7 @@ const friendLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 const followLimiter    = rateLimit({ windowMs: 60*60*1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
 
+const listenLimiter    = rateLimit({ windowMs: 60*60*1000, max: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 
 app.use(express.json());
@@ -368,6 +370,16 @@ app.post('/api/admin/scrape', async (_req, res) => {
 app.get('/api/jokes/trending', async (req, res) => {
   try { res.json((await getTrendingJokes(48, 20, isAdult(req))).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Count a press of the Listen button, or a recording heard to the end
+app.post('/api/jokes/:id(\\d+)/listen', listenLimiter, async (req, res) => {
+  try {
+    const joke = await getPublicJokeById(Number(req.params.id));
+    if (!joke || !audioFor(joke)) return res.status(404).json({ error: 'No recording' });
+    await countListen(joke.id, req.body.finished === true);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Report a joke
@@ -885,6 +897,12 @@ app.get('/api/admin/leaderboard', async (_req, res) => {
     const { people, top } = await getLeaderboard('', 'all');
     res.json({ open, people, goal: LEADERBOARD_GOAL, top });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: how much the recordings are played
+app.get('/api/admin/listens', async (_req, res) => {
+  try { res.json({ ...await getListens(), recorded: clips.length }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Admin: leaderboard nicknames
