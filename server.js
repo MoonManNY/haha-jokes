@@ -32,6 +32,7 @@ const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
+const { audioFor } = require('./joke-audio');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -56,7 +57,8 @@ function publicJoke(joke) {
   if (!joke) return joke;
   // and quality is our own rating, which visitors don't get to see
   const { external_id, quality, ...rest } = withSafeTitle(joke);
-  return rest;
+  const audio = audioFor(joke);
+  return audio ? { ...rest, audio } : rest;
 }
 
 // Plain address only: Resend also accepts "Name <a@b.c>", which would let a stranger add their own text

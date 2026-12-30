@@ -28,7 +28,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (url.origin !== location.origin || /^\/(api|share|likes|login|confirm|rate|unsubscribe|admin)\b/.test(url.pathname)) return;
+  if (url.origin !== location.origin || /^\/(api|share|likes|login|confirm|rate|unsubscribe|admin|audio)\b/.test(url.pathname)) return;
 
   e.respondWith((async () => {
     const saved = () => caches.match(e.request, { ignoreSearch: e.request.mode === 'navigate' });
