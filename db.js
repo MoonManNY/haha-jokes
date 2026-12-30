@@ -4,6 +4,7 @@ const classics = require('./classics');
 const { madeUpName } = require('./leaderboard');
 const { cleanJoke, isVisible } = require('./cleanup');
 const { categoryName } = require('./categories');
+const { safeTitle, withSafeTitle } = require('./titles');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
 const jokeScans = require('./joke-scans.json');
@@ -1213,7 +1214,7 @@ async function getFollowing(sessionId) {
     WHERE f.session_id = $1 AND ${LIVE} AND is_nsfw = 0
     GROUP BY j.id ORDER BY MAX(ur.rated_at) DESC LIMIT 50
   `, [sessionId]);
-  return { people, jokes };
+  return { people, jokes: jokes.map(withSafeTitle) };
 }
 
 async function getNicknames() {
@@ -1293,9 +1294,9 @@ async function takeNewLaughs(senderEmail) {
   const { rows } = await pool.query(`
     UPDATE joke_emails e SET told = 1 FROM jokes j
     WHERE j.id = e.joke_id AND e.sender = $1 AND e.rating = 'funny' AND e.told = 0
-    RETURNING COALESCE(j.title, j.category) AS title
+    RETURNING j.title, j.category, j.story, j.punchline
   `, [hashToken(senderEmail)]);
-  return rows.map(r => r.title);
+  return rows.map(j => safeTitle(j) || j.category);
 }
 
 // ── The sender's own list of friends ─────────────────────────

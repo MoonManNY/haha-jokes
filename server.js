@@ -31,6 +31,7 @@ const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
+const { safeTitle, withSafeTitle } = require('./titles');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -53,7 +54,7 @@ function jsonForScript(obj) { return JSON.stringify(obj).replace(/</g, '\\u003c'
 // external_id of older submissions contains the submitter's session id — never send it out
 function publicJoke(joke) {
   if (!joke) return joke;
-  const { external_id, ...rest } = joke;
+  const { external_id, ...rest } = withSafeTitle(joke);
   return rest;
 }
 
@@ -362,7 +363,7 @@ app.get('/api/jokes/:id(\\d+)/related', async (req, res) => {
   try {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.json([]);
-    res.json(await getRelatedJokes(joke.id, joke.category, req.sid, 3, !!joke.is_nsfw));
+    res.json((await getRelatedJokes(joke.id, joke.category, req.sid, 3, !!joke.is_nsfw)).map(withSafeTitle));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -904,7 +905,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
       return res.send(emailLinkPage('An 18+ joke', `<h1>🔞 This joke is for adults</h1><p>Are you 18 or older?</p><br/>
 <a href="/?joke=${joke.id}">Open it on HaHa.com</a><br/><br/><a href="/">Show me the other jokes</a>`));
     }
-    const title   = escHtml(joke.title || joke.category);
+    const title   = escHtml(safeTitle(joke) || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
     const desc    = escHtml((preview + ' …' + joke.punchline).substring(0, 300));
     const url     = `${siteUrl(req)}/share/${joke.id}`;
@@ -991,7 +992,7 @@ app.get('/daily', async (req, res) => {
     const dailyUrl = `${host}/daily`;
     const imgUrl   = `${host}/api/jokes/${joke.id}/og-image?v=2`;
     const dateStr  = new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' });
-    const title    = escHtml(joke.title || joke.category);
+    const title    = escHtml(safeTitle(joke) || joke.category);
     const desc     = escHtml((joke.story.split('\n\n')[0].substring(0, 200) + ' … ' + joke.punchline).substring(0, 300));
     res.send(`<!DOCTYPE html>
 <html lang="en">

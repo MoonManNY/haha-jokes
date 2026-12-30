@@ -5,6 +5,7 @@
 //   APP_URL         optional — e.g. https://haha.com (used in email links)
 
 const { plain } = require('./share-image');
+const { safeTitle } = require('./titles');
 
 const DEFAULT_FROM = 'HaHa.com <jokes@mail.haha.com>';
 
@@ -36,7 +37,7 @@ async function sendEmail(message) {
 }
 
 function jokeBlock(j, rank, base) {
-  const title    = String(j.title || j.category).replace(/</g,'&lt;');
+  const title    = String(safeTitle(j) || j.category).replace(/</g,'&lt;');
   const story    = j.story.split('\n\n')[0].replace(/</g,'&lt;').replace(/\n/g,'<br>');
   const punchline = String(j.punchline).replace(/</g,'&lt;');
   return `
