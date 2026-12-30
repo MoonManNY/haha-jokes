@@ -288,6 +288,7 @@ header{flex-shrink:0;display:flex;align-items:center;justify-content:space-betwe
 #vLaughs .lb-name:empty{display:none}
 .lb-link{border:0;cursor:pointer;background:linear-gradient(135deg,var(--a3),var(--accent));color:#fff;
   padding:6px 14px;border-radius:50px;font-size:12px;font-weight:800}
+#lookLink{min-height:36px}
 .lb-period{display:flex;gap:7px}
 .lb-list{list-style:none;background:var(--card);border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
 .lb-row{display:flex;align-items:center;gap:12px;padding:12px var(--pad);border-top:1px solid var(--border)}
@@ -390,7 +391,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .form-select:focus{border-color:var(--a3)}
 .submit-cta{background:linear-gradient(135deg,var(--green),var(--a2));border:none;
   color:#111;padding:clamp(12px,3vw,15px) clamp(24px,6vw,32px);border-radius:50px;
-  font-size:clamp(13px,3.5vw,15px);font-weight:800;cursor:pointer;align-self:flex-start;
+  min-height:46px;font-size:15px;font-weight:800;cursor:pointer;align-self:flex-start;
   transition:transform .15s,box-shadow .15s;box-shadow:0 4px 20px rgba(0,230,118,.25)}
 .submit-cta:hover{transform:translateY(-2px)}
 .submit-cta:active{transform:scale(.95)}
@@ -555,7 +556,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 #accountEmail{overflow-wrap:anywhere}
 .modal-btn{background:linear-gradient(135deg,var(--a3),var(--accent));border:none;
   color:#fff;padding:clamp(11px,3vw,13px) clamp(20px,5vw,28px);border-radius:50px;
-  font-size:clamp(13px,3.5vw,15px);font-weight:800;cursor:pointer;transition:transform .15s}
+  min-height:46px;font-size:15px;font-weight:800;cursor:pointer;transition:transform .15s}
 .modal-btn:hover{transform:translateY(-1px)}.modal-btn:active{transform:scale(.96)}
 .modal-cancel{background:transparent;border:1px solid var(--border);color:var(--muted);
   padding:0 24px;min-height:44px;border-radius:50px;cursor:pointer;font-size:15px;
@@ -686,6 +687,64 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 /* ── Keyboard hint ───────────────────────────────────────── */
 @media(hover:hover){.kb-hint{font-size:13px;color:var(--muted);}.swipe-hint{display:none}}
 @media(hover:none){.kb-hint{display:none}}
+
+/* ── Computers: menu on top, categories left, favorites right ─ */
+.side,.side[hidden]{display:none}
+@media(min-width:1000px) and (min-height:520px){
+  body::before{display:none}
+  .shell{max-width:1360px;padding:0 28px;display:grid;column-gap:32px;
+    grid-template-columns:210px minmax(0,1fr) 290px;grid-template-rows:76px auto auto auto auto minmax(0,1fr)}
+  header{grid-area:1/1/2/4;padding:0}
+  .brand-logo{font-size:2.1rem}.brand-name{font-size:1.7rem}
+  #hpDB,#hpSeen{display:none}
+  .tabbar{grid-area:1/2/2/3;z-index:2;align-self:center;justify-self:center;height:48px;gap:4px;padding:0;
+    background:none;border:0;backdrop-filter:none}
+  .tab{flex:none;flex-direction:row;gap:8px;padding:0 16px;border-radius:50px;font-size:15px}
+  .tab em{font-size:1.15rem}
+  .tab:hover{color:#fff}
+  .tab.active{background:rgba(255,60,110,.18);color:#ffb3c4}
+  .prog-wrap{grid-area:2/2/3/3}
+  .news-bar{grid-area:3/2/4/3}
+  .adult-bar{grid-area:4/2/5/3}
+  .like-bar{grid-area:5/2/6/3}
+  .views{grid-area:6/2/7/3}
+  .cat-row{display:none}
+  .side:not([hidden]){display:flex;flex-direction:column;min-height:0;overflow-y:auto;scrollbar-width:thin;
+    scrollbar-color:rgba(255,255,255,.18) transparent;padding-bottom:20px}
+  .side-l{grid-area:2/1/7/2;gap:2px}
+  .side-r{grid-area:2/3/7/4;gap:10px}
+  .side h2{font-size:16px;font-weight:800;color:#fff;padding:0 12px 8px}
+  .side-r h2{padding-inline:0}
+  .side .cat-pill{flex:none;width:100%;min-height:40px;padding:0 12px;border-radius:10px;border-color:transparent;
+    background:none;text-align:left;font-size:15px;color:#c4c4d8}
+  .side .cat-pill:hover{background:rgba(255,255,255,.07);color:#fff}
+  .side .cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));color:#fff}
+  .side .adult-pill{color:#ffb3c4}
+  .side #sideHumor:not([hidden]){border:1px solid rgba(255,255,255,.2);margin-bottom:16px;min-height:44px}
+  .fav{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:14px;
+    padding:13px 15px;color:var(--text);font:inherit;cursor:pointer}
+  .fav:hover{border-color:rgba(255,255,255,.3)}
+  .fav b{display:block;font-size:15px;line-height:1.35}
+  .fav span{display:block;margin-top:4px;font-size:14px;color:var(--muted)}
+  #vPlay{padding:0}
+  .card{padding:36px 40px;gap:18px}
+  .card::before{margin:-36px -40px 0}
+  .card-title{font-size:1.5rem}
+  .card-story{font-size:1.25rem;line-height:1.6}
+  .punchline{font-size:1.35rem;padding:18px 22px}
+  .rate-bar{padding:16px 0 22px}
+  .rbtn{flex-direction:row;justify-content:center;gap:10px;min-height:60px;font-size:17px}
+  .toast{bottom:24px}
+  .modal-overlay{align-items:center}
+  .modal-box{border-radius:var(--r);transform:translateY(24px)}
+  #vLaughs.active,#vTop.active,#vSearch.active,#vSubmit.active{padding-bottom:24px}
+}
+/* Small laptops: not enough room for the right column */
+@media(min-width:1000px) and (max-width:1199px) and (min-height:520px){
+  .shell{grid-template-columns:190px minmax(0,1fr) 0;column-gap:24px}
+  .side-r:not([hidden]){display:none}
+  #hpLoved{display:none}.tab{padding:0 11px}
+}
 </style>
 </head>
 <body>
@@ -714,6 +773,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <span id="progLabel" style="font-size:clamp(10px,2.5vw,12px)">Loading…</span>
       <span class="prog-badge" id="progBadge" hidden></span>
       <button class="lb-link" id="lbLink" onclick="openLeaderboard()" hidden>🏆 Leaderboard</button>
+      <button class="lb-link" id="lookLink" onclick="openLooks()" hidden>🎨 Looks</button>
     </div>
   </div>
 
@@ -722,6 +782,10 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <span>🔞 NSFW jokes</span>
     <button class="adult-leave" onclick="leaveAdult()">Back to all jokes</button>
   </div>
+
+  <!-- Only on computers -->
+  <nav class="side side-l" aria-label="Categories"><button class="cat-pill" id="sideHumor" onclick="openHumor()" aria-haspopup="dialog" hidden></button><h2>Categories</h2><div id="sideCats"></div></nav>
+  <aside class="side side-r" id="sideFavs" hidden><h2>Crowd favorites</h2></aside>
 
   <!-- Shown while the jokes are ones like a joke the visitor picked -->
   <div class="like-bar" id="likeBar" hidden>
@@ -975,6 +1039,16 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   </div>
 </div>
 
+<!-- Looks -->
+<div class="modal-overlay" id="lookModal" onclick="if(event.target===this)closeOverlay('lookModal')">
+  <div class="modal-box" role="dialog" aria-labelledby="lookTitle">
+    <div class="modal-title" id="lookTitle">🎨 Pick your look</div>
+    <div class="modal-sub">Same jokes, different clothes. Your ratings come along.</div>
+    <div class="report-reasons" id="lookList"></div>
+    <button class="modal-cancel" onclick="closeOverlay('lookModal')">Close</button>
+  </div>
+</div>
+
 <!-- Report modal -->
 <div class="modal-overlay" id="reportModal" onclick="if(event.target===this)closeOverlay('reportModal')">
   <div class="modal-box">
@@ -1081,6 +1155,7 @@ function showSection(adult) {
   document.getElementById('searchInput').value = '';
   onSearchInput();
   loadCategories();
+  loadFavorites();
   renderLaughs();
   if (activeView === 'Top') refreshTop();
   const joke = sharedAdultJoke;
@@ -1804,12 +1879,22 @@ function showCategories() {
   list.unshift(pill('All topics', !likeOf && !currentCategory, () => setCategory('')));
   if (!adultMode) list.splice(1, 0, adultPill());
   document.getElementById('catList').replaceChildren(...list);
-  document.getElementById('humorList').replaceChildren(...[null, ...humorTypes].map(humorPill));
-  const humor = document.getElementById('humorMore'), picked = !likeOf && currentHumor;
-  humor.hidden = !humorTypes.length && !currentHumor;
-  humor.textContent = (picked ? picked.emoji + ' ' + picked.name : 'Humor') + ' ▾';
-  humor.classList.toggle('active', !!picked);
+  const side = ['', ...[...categories].sort()].map(categoryPill);
+  if (!adultMode) side.push(adultPill());
+  document.getElementById('sideCats').replaceChildren(...side);
+  showHumor();
   fitCategories();
+}
+
+function showHumor() {
+  document.getElementById('humorList').replaceChildren(...[null, ...humorTypes].map(humorPill));
+  const picked = !likeOf && currentHumor;
+  for (const id of ['humorMore', 'sideHumor']) { // the second one is for computers
+    const btn = document.getElementById(id);
+    btn.hidden = !humorTypes.length && !currentHumor;
+    btn.textContent = (picked ? picked.emoji + ' ' + picked.name : id === 'sideHumor' ? '😆 Type of humor' : 'Humor') + ' ▾';
+    btn.classList.toggle('active', !!picked);
+  }
 }
 
 // Hides the ones that don't fit on the line. A picked category that isn't on it shows on the More button.
@@ -1837,6 +1922,7 @@ function setCategory(cat, anyHumor = false) {
   currentCategory = cat || null;
   if (anyHumor) currentHumor = null;
   closeOverlay('catModal');
+  showView('Play');
   setLike(null);
   loadHumor();
   loadNextJoke();
@@ -1938,6 +2024,7 @@ async function forgetFriend(email) {
 async function shareInApp() {
   try {
     await navigator.share({ title: 'A joke from HaHa.com', url: sharing.url });
+    countShare();
     closeOverlay('shareModal');
   } catch(e) {} // closed without picking an app: the pop-up is still there
 }
@@ -1945,6 +2032,7 @@ async function shareInApp() {
 async function copyShareLink() {
   try {
     await navigator.clipboard.writeText(sharing.url);
+    countShare();
     closeOverlay('shareModal');
     showToast('Link copied! 🔗');
   } catch(e) { showToast("Your browser didn't let us copy the link."); }
@@ -1998,6 +2086,7 @@ async function emailJoke() {
   btn.disabled = false;
   if (error) { msg.className = 'modal-msg err'; msg.textContent = error; return; }
   localStorage.setItem('haha_nick_asked', '1');
+  countShare();
   refreshStats();
   closeOverlay('shareModal');
   showToast('Joke sent! 💌');
@@ -2146,6 +2235,29 @@ function leaveLike() {
   setLike(null);
   loadNextJoke();
 }
+
+// The right column on computers: jokes other visitors liked most
+const wide = matchMedia('(min-width:1200px) and (min-height:520px)');
+async function loadFavorites() {
+  if (!wide.matches) return;
+  const box = document.getElementById('sideFavs'), adult = adultMode;
+  let jokes = [];
+  try { jokes = await GET(inSection('/api/jokes/top?limit=7')); } catch(e) {}
+  if (adult !== adultMode) return;
+  box.querySelectorAll('.fav').forEach(b => b.remove());
+  box.hidden = !Array.isArray(jokes) || !jokes.length;
+  if (box.hidden) return;
+  for (const j of jokes) {
+    const btn = document.createElement('button');
+    btn.className = 'fav';
+    btn.innerHTML = '<b></b><span></span>';
+    btn.firstChild.textContent = j.title || j.category;
+    btn.lastChild.textContent = `${CAT_EMOJI[j.category] || CAT_EMOJI.default} ${j.category}`;
+    btn.onclick = () => { showView('Play'); loadSpecificJoke(j.id); };
+    box.appendChild(btn);
+  }
+}
+wide.addEventListener('change', loadFavorites);
 
 async function loadSpecificJoke(id) {
   const turn = ++loadTurn;
@@ -2579,6 +2691,51 @@ function showClub(then) {
 window.addEventListener('storage', e => { if (e.key === SID_KEY && e.newValue !== SID) location.reload(); });
 
 // ═══════════════════════════════════════════════════════════
+// LOOKS AND THE VISITOR COUNTER
+// ═══════════════════════════════════════════════════════════
+let visitDay = null;
+
+async function countVisit() {
+  const page = window.LOOK;
+  if (!page || page.preview || visitDay === new Date().toDateString()) return;
+  visitDay = new Date().toDateString();
+  const r = await POST('/api/visit', { look: page.look, source: params.get('utm_source'), referrer: document.referrer }).catch(() => ({}));
+  // This visitor has another look, for example from before their cookies were cleared
+  if (r.look && r.look !== page.look && !sessionStorage.getItem('haha_look_fixed')) {
+    sessionStorage.setItem('haha_look_fixed', '1');
+    location.reload();
+  }
+}
+// A page left open overnight is a new visit once somebody looks at it again
+document.addEventListener('visibilitychange', () => { if (!document.hidden) countVisit(); });
+const countShare = () => POST('/api/visit/share', {}).catch(() => {});
+
+function showLookButton() {
+  document.getElementById('lookLink').hidden = !(window.LOOK && LOOK.open.length > 1);
+}
+
+function openLooks() {
+  document.getElementById('lookList').replaceChildren(...LOOK.open.map(l => {
+    const btn = document.createElement('button');
+    btn.className = 'reason-btn';
+    btn.textContent = l.name + (l.id === LOOK.look ? ' (you have this one)' : '');
+    btn.onclick = () => pickLook(l.id);
+    return btn;
+  }));
+  document.getElementById('lookModal').classList.add('open');
+}
+
+async function pickLook(id) {
+  if (id === LOOK.look) return closeOverlay('lookModal');
+  const r = await POST('/api/look', { look: id }).catch(() => ({ error: true }));
+  if (r.error) return showToast("That didn't work. Please try again.");
+  location.href = '/';
+}
+
+</script>
+<!--look-->
+<script>
+// ═══════════════════════════════════════════════════════════
 // BOOT
 // ═══════════════════════════════════════════════════════════
 // Back from logging in to email a joke: show that joke again
@@ -2603,7 +2760,10 @@ if (sharedId) {
 if (location.pathname === '/leaderboard') openLeaderboard();
 refreshStats();
 loadCategories();
+loadFavorites();
 initStreak();
+showLookButton();
+countVisit();
 const account = initAccount().catch(() => {});
 if (justLoggedIn) {
   sessionStorage.removeItem('haha_just_logged_in');

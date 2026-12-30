@@ -181,6 +181,12 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   .menu.open .menu-btn::after{content:'▴'}
   .menu-list a{min-height:44px}
 }
+#visitors+.sub,#lookState{color:#b0b0cc}
+.scroll-x{overflow-x:auto;margin:10px 0 18px}
+.plain{border-collapse:collapse;width:100%;font-size:14px}
+.plain th,.plain td{padding:9px 12px;text-align:right;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap;font-variant-numeric:tabular-nums}
+.plain th{color:#b0b0cc;font-weight:700}
+.plain th:first-child,.plain td:first-child{text-align:left}
 </style>
 </head>
 <body>
@@ -208,6 +214,21 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <button class="btn btn-green" onclick="loadStats()">↻ Refresh Stats</button>
     <span class="msg" id="scrapeMsg"></span>
   </div>
+
+  <!-- Visitors and looks -->
+  <div class="section-h" id="visitors" data-menu="Visitors" style="margin-top:32px">
+    <h2>Visitors</h2>
+    <span class="count-badge" id="visitorCount">…</span>
+  </div>
+  <p class="sub">People who opened the main page, counted once a day. You and robots are left out.</p>
+  <div class="scroll-x"><table class="plain" id="visitDays"></table></div>
+  <div class="scroll-x"><table class="plain" id="visitSources"></table></div>
+
+  <div class="section-h" id="looks" data-menu="Looks" style="margin-top:32px"><h2>Looks</h2></div>
+  <p class="sub" id="lookState"></p>
+  <div class="scroll-x"><table class="plain" id="lookScores"></table></div>
+  <div class="btn-row" id="lookButtons"></div>
+  <span class="msg" id="lookMsg" role="status"></span>
 
   <!-- Jokes management -->
   <div class="section-h" id="jokes" data-menu="Jokes">
@@ -683,6 +704,48 @@ async function toggleAutoDigest() {
   catch(e) { showAutoDigest(autoOn); document.getElementById('autoMsg').textContent = 'Could not change it. Please try again.'; }
 }
 
+// ── Visitors and looks ────────────────────────────────────────
+const table = (head, rows) => `<thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(String(c))}</td>`).join('')}</tr>`).join('')}</tbody>`;
+const share = (n, of) => of ? `${Math.round(n / of * 100)}%` : '–';
+
+function showLooks(d) {
+  document.getElementById('visitorCount').textContent = `${d.total} so far`;
+  const day = s => new Date(s + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  document.getElementById('visitDays').innerHTML = table(['Day', 'Visitors', 'New', 'On a phone'],
+    d.days.map(r => [day(r.day), r.visitors, r.new, share(r.phones, r.visitors)]));
+  document.getElementById('visitSources').innerHTML = d.sources.length
+    ? table(['Came from (last 14 days)', 'Visitors'], d.sources.map(r => [r.name, r.visitors])) : '';
+
+  const inTest = d.looks.filter(l => l.on), waiting = inTest.some(l => l.week_over < d.enough);
+  document.getElementById('lookState').textContent = !d.testing
+    ? 'Everybody sees the same look. Switch on a second one to start a test.'
+    : `New visitors get one of these at random since ${new Date(d.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}. ` +
+      (waiting ? `Too early to pick a winner: wait until every look has ${d.enough.toLocaleString('en-US')} visitors whose first week is over.`
+               : 'There are enough visitors to compare. "Came back" matters most.');
+  document.getElementById('lookScores').innerHTML = d.testing
+    ? table(['Look', 'New visitors', 'Came back within a week', 'Jokes rated each', 'Shared', 'Logged in', 'Switched away', 'Picked it themselves'],
+      inTest.map(l => [l.name, l.visitors, l.week_over ? `${share(l.back, l.week_over)} of ${l.week_over}` : 'after a week', l.rated ?? '–',
+        share(l.shared, l.visitors), share(l.joined, l.visitors), share(l.switched, l.visitors), l.picked])) : '';
+  document.getElementById('lookButtons').replaceChildren(...d.looks.filter(l => l.ready).map(l => {
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + (l.on ? 'btn-green' : 'btn-primary');
+    btn.textContent = `${l.name}: ${l.on ? 'on' : 'off'}`;
+    btn.onclick = () => switchLook(l);
+    return btn;
+  }));
+}
+
+async function switchLook(l) {
+  const now = l.on ? `Take "${l.name}" off the site?` : `Show "${l.name}" to visitors?`;
+  if (!confirm(`${now} This starts a new test, and the scores begin at zero.`)) return;
+  const msg = document.getElementById('lookMsg');
+  msg.textContent = '';
+  const d = await api('POST', '/api/admin/looks', { look: l.id, on: !l.on }).catch(() => ({ error: 'Could not change it. Please try again.' }));
+  if (d.error) msg.textContent = d.error; else showLooks(d);
+}
+const loadLooks = () => api('GET', '/api/admin/looks').then(d => { if (!d.error) showLooks(d); }).catch(() => {});
+
 // ── Leaderboard ───────────────────────────────────────────────
 async function loadLeaderboard() {
   const d = await api('GET', '/api/admin/leaderboard');
@@ -1153,6 +1216,7 @@ loadJokes();
 loadReports();
 loadSubscribers();
 api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() => {});
+loadLooks();
 loadLeaderboard();
 loadListens();
 loadNicknames();
