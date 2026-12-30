@@ -25,7 +25,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, getHandEdits, undoHandEdit,
+  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches
 } = require('./db');
@@ -1249,8 +1249,17 @@ const SCAN_ACTIONS = {
   later: id => setPending(id, true),
   now: id => setPending(id, false)
 };
-app.post('/api/admin/scans/:action(approve|undo)-all', async (req, res) => {
-  try { res.json(await SCAN_ACTIONS[req.params.action](null)); }
+app.post('/api/admin/scans/undo-all', async (_req, res) => {
+  try { res.json(await undoRepairs()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Admin: the same for a whole list, and one press to put it all back
+app.post('/api/admin/scans/bulk/:view(repairs|ask|pending)/:action(approve|show|hide|later|now)', async (req, res) => {
+  try { res.json(await bulkScans(req.params.view, req.params.action)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/scans/bulk/:id(\\d+)/undo', async (req, res) => {
+  try { res.json(await undoBulk(parseInt(req.params.id))); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/admin/scans/:id(\\d+)/:action(approve|undo|skip|show|hide|later|now)', async (req, res) => {

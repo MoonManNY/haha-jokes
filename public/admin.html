@@ -296,7 +296,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <p class="sub">Jokes rated under the bar are off the site, not deleted. Once 10 visitors have rated a joke, their votes decide.</p>
   <div class="filters" id="scTabs" style="margin-bottom:14px"></div>
   <div class="btn-row">
-    <button class="btn btn-primary" id="scAll" onclick="approveAllRepairs()" style="display:none">✅ Approve all</button>
+    <span id="scBulk" style="display:contents"></span>
     <button class="btn btn-sm btn-archive" id="scUndoAll" onclick="undoAllRepairs()" style="display:none">↩ Undo all repairs</button>
     <span class="msg" id="scMsg"></span>
   </div>
@@ -913,6 +913,30 @@ function scanFacts(d) {
     <div class="dup-id">Idea: ${esc(d.idea || '')}</div>`;
 }
 
+// Buttons for a whole list. The last press can be undone from any list.
+const BULK = {
+  repairs: [['approve', '✅ Approve all #', 'btn-primary'], ['later', '⏳ Decide later on all #', 'btn-archive']],
+  ask: [['show', '👍 Keep all #', 'btn-restore'], ['hide', '🙈 Hide all #', 'btn-archive'], ['later', '⏳ Decide later on all #', 'btn-archive']],
+  pending: [['approve', '✅ Approve all repairs here', 'btn-primary'], ['now', '↩ Move all # back to their lists', 'btn-archive']]
+};
+const jokesN = n => `${n.toLocaleString()} joke${n === 1 ? '' : 's'}`;
+const BULK_DONE = {
+  approve: n => `${jokesN(n)} repaired`, show: n => `${jokesN(n)} kept`, hide: n => `${jokesN(n)} hidden`,
+  later: n => `${jokesN(n)} moved to Pending`, now: n => `${jokesN(n)} moved back`
+};
+function bulkScans(action, total) {
+  const ask = { approve: scView === 'pending' ? 'Put all the repairs under Pending on the site?' : `Put all ${total} repairs on the site?`,
+    show: `Keep all ${total} jokes on the site?`, hide: `Take all ${total} jokes off the site?`,
+    later: `Move all ${total} jokes to Pending?`, now: `Move all ${total} jokes back to their lists?` }[action];
+  if (!confirm(ask + ' You can undo this.')) return;
+  scOffset = 0;
+  changeScans(`/api/admin/scans/bulk/${scView}/${action}`, r => r.changed ? BULK_DONE[action](r.changed) + '.' : 'Nothing to change here.');
+}
+function undoBulk(id, n, action) {
+  if (!confirm(`${BULK_DONE[action](n)}. Undo that? Jokes you changed afterwards stay as they are.`)) return;
+  changeScans(`/api/admin/scans/bulk/${id}/undo`, r => `${jokesN(r.changed)} put back the way ${r.changed === 1 ? 'it was' : 'they were'}.`);
+}
+
 async function loadScans(view = scView, offset = 0) {
   scView = view; scOffset = offset;
   const d = await api('GET', `/api/admin/scans?view=${view}&offset=${offset}`);
@@ -924,8 +948,9 @@ async function loadScans(view = scView, offset = 0) {
   document.getElementById('scCount').textContent = `${d.counts.scanned.toLocaleString()} read`;
   document.getElementById('scTabs').innerHTML = Object.entries(SCAN_TABS).map(([k, [name]]) =>
     `<button class="filt ${k === view ? 'on' : ''}" onclick="loadScans('${k}')">${name} (${d.counts[k].toLocaleString()})</button>`).join('');
-  document.getElementById('scAll').style.display = view === 'repairs' && total ? '' : 'none';
-  document.getElementById('scAll').textContent = `✅ Approve all ${total.toLocaleString()}`;
+  document.getElementById('scBulk').innerHTML = (total ? BULK[view] || [] : []).map(([action, label, cls]) =>
+    `<button class="btn btn-sm ${cls}" onclick="bulkScans('${action}', ${total})">${label.replace('#', total.toLocaleString())}</button>`).join('') +
+    (d.last ? `<button class="btn btn-sm btn-archive" onclick="undoBulk(${d.last.id}, ${d.last.jokes}, '${d.last.action}')">↩ Undo: ${BULK_DONE[d.last.action](d.last.jokes)}</button>` : '');
   document.getElementById('scUndoAll').style.display = view === 'approved' && total ? '' : 'none';
   scanJokes = Object.fromEntries(d.jokes.map(j => [j.id, j]));
   const btn = (j, action, label, cls) => `<button class="btn btn-sm ${cls}" onclick="scanAction(${j.id},'${action}')">${label}</button>`;
@@ -1012,10 +1037,6 @@ function askAi(id, back) {
   const note = back ? '' : document.getElementById('ai' + id).value.trim();
   if (!back && !note) { document.getElementById('ai' + id).focus(); return; }
   changeScans(`/api/admin/scans/${id}/ask`, () => back ? 'I took the note back.' : 'Saved. The joke is now under "Notes for AI".', { note });
-}
-function approveAllRepairs() {
-  if (!confirm('Put all these repairs on the site? Jokes under Pending and Notes for AI are left alone. You can undo this.')) return;
-  changeScans('/api/admin/scans/approve-all', r => `${r.repaired.toLocaleString()} jokes repaired.`);
 }
 function undoAllRepairs() {
   if (!confirm('Put back the text from before all approved repairs, also in jokes you edited here? They go back to the list of repairs.')) return;
