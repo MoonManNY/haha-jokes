@@ -11,6 +11,7 @@ const jokeScans = require('./joke-scans.json');
 const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhazdadjoke.com, with their scans
 const pickedJokes = require('./picked-jokes.json'); // widely told jokes for subjects that had too few, the same way
 const readyJokes = [...dadJokes, ...pickedJokes];
+const jokeNotes = require('./joke-notes.json'); // why each joke is funny, and a safe title where its own gives it away
 // Which source each kind of joke number in joke-scans.json belongs to
 const SCAN_SOURCES = {
   wocka: 'wocka.com', stupid: 'stupidstuff.org', dadjoke: 'icanhazdadjoke.com', jokeapi: 'jokeapi.dev',
@@ -119,6 +120,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_waiting  INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_low      INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS quality     DOUBLE PRECISION`);
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS safe_title  TEXT`); // shown instead of title, see applyNotes
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS reports (
@@ -325,6 +327,15 @@ async function initDb() {
       scanned_at    DATE
     )
   `);
+  // Why each joke is funny, for people who don't get it (joke-notes.json). In a table of its own, so that
+  // it can't reach visitors along with the joke's other columns before we decide to show it.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS joke_notes (
+      joke_id   INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      explainer TEXT NOT NULL,
+      noted_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
   try {
     const n = await holdUncheckedImports();
     if (n) console.log(`[DB] Moved ${n} imported jokes to the waiting list`);
@@ -347,6 +358,10 @@ async function initDb() {
     if (id) seeded++;
   }
   if (seeded > 0) console.log(`[DB] Added ${seeded} new classic jokes.`);
+  try {
+    const n = await applyNotes();
+    if (n) console.log(`[DB] Stored why ${n} jokes are funny`);
+  } catch (e) { console.warn('[DB] Could not store the joke notes:', e.message); }
 }
 
 // ── Deduplication helpers ─────────────────────────────────────
@@ -782,6 +797,9 @@ async function updateJoke(id, fields) {
   // The edit form always sends the archived box too, so only a change counts
   if (fields.is_archived === 0) sets.push('removed_at = NULL');
   else if (fields.is_archived)  sets.push('removed_at = CASE WHEN is_archived = 0 THEN NOW() ELSE removed_at END');
+  // A new title from the admin page is the one to show
+  const newTitle = Object.keys(fields).filter(k => allowed.includes(k)).indexOf('title') + 1;
+  if (newTitle) sets.push(`safe_title = CASE WHEN title IS DISTINCT FROM $${newTitle} THEN NULL ELSE safe_title END`);
   vals.push(id);
   await pool.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   return true;
@@ -906,7 +924,7 @@ async function getTrendingJokes(hours = 48, limit = 20, adult = false) {
 // ── Related jokes (same category, unrated) ───────────────────
 async function getRelatedJokes(jokeId, category, sessionId, limit = 3, adult = false) {
   const { rows } = await pool.query(`
-    SELECT id, title, category, story, punchline FROM jokes
+    SELECT id, title, safe_title, category, story, punchline FROM jokes
     WHERE category = $1 AND id != $2 AND ${LIVE} AND ${inSection(adult)}
       AND id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $3)
     ORDER BY is_hot DESC, (really_count + funny_count) DESC
@@ -1173,7 +1191,7 @@ const PAGE_LIKES = `FROM user_ratings ur JOIN jokes j ON j.id = ur.joke_id
 
 async function getPageJokes(page, { category = null, really = false, limit = 20, offset = 0 } = {}) {
   const { rows } = await pool.query(`
-    SELECT j.id, j.title, j.category, j.story, j.punchline, ur.rating ${PAGE_LIKES}
+    SELECT j.id, j.title, j.safe_title, j.category, j.story, j.punchline, ur.rating ${PAGE_LIKES}
       AND ($2::text IS NULL OR j.category = $2) AND ($3 = 0 OR ur.rating = 'really')
     ORDER BY ur.rating DESC, ur.rated_at DESC, j.id LIMIT $4 OFFSET $5
   `, [page.session_id, category, really ? 1 : 0, limit, offset]);
@@ -1206,7 +1224,7 @@ async function getFollowing(sessionId) {
     WHERE f.session_id = $1 ORDER BY LOWER(p.nickname)
   `, [sessionId]);
   const { rows: jokes } = await pool.query(`
-    SELECT j.id, j.title, j.category, j.story, j.punchline,
+    SELECT j.id, j.title, j.safe_title, j.category, j.story, j.punchline,
            (ARRAY_AGG(p.nickname ORDER BY ur.rated_at DESC))[1:3] AS liked_by, COUNT(*)::int AS likes
     FROM follows f JOIN players p ON p.page_id = f.page_id AND p.page_on = 1
     JOIN user_ratings ur ON ur.session_id = p.session_id AND ur.rating IN ('funny', 'really')
@@ -1294,7 +1312,7 @@ async function takeNewLaughs(senderEmail) {
   const { rows } = await pool.query(`
     UPDATE joke_emails e SET told = 1 FROM jokes j
     WHERE j.id = e.joke_id AND e.sender = $1 AND e.rating = 'funny' AND e.told = 0
-    RETURNING j.title, j.category, j.story, j.punchline
+    RETURNING j.title, j.safe_title, j.category, j.story, j.punchline
   `, [hashToken(senderEmail)]);
   return rows.map(j => safeTitle(j) || j.category);
 }
@@ -1798,6 +1816,36 @@ async function applyScans() {
   });
 }
 
+// Stores joke-notes.json: why each joke is funny (joke_notes, not shown to visitors yet) and a title that
+// doesn't give the punchline away, where the joke's own did. Unlike a scan, a note that changes in the
+// file is stored again, so notes can be added to jokes that were read long ago.
+// `from` is the title Claude read: if somebody gives the joke another title, that one is shown.
+// Our own classics have no external_id; their notes use builtin_ and the joke's short_hash.
+const lettersOf = c => `regexp_replace(lower(${c}), '[^a-z0-9]', '', 'g')`;
+async function applyNotes(notes = jokeNotes) {
+  const col = f => notes.map(f);
+  return inTransaction(async client => {
+    const { rowCount } = await client.query(`
+      WITH n AS (
+        SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS t(external_id, source, explainer, title, from_title)
+      ), found AS (
+        SELECT DISTINCT ON (j.id) j.id, n.explainer, n.title, n.from_title FROM n JOIN jokes j ON j.source = n.source
+          AND n.external_id = CASE WHEN j.source = 'builtin' THEN 'builtin_' || j.short_hash ELSE j.external_id END
+        ORDER BY j.id
+      ), titled AS (
+        UPDATE jokes j SET safe_title = f.title FROM found f
+        WHERE j.id = f.id AND j.safe_title IS DISTINCT FROM f.title
+          AND (f.title IS NULL OR ${lettersOf('j.title')} = ${lettersOf('f.from_title')})
+      )
+      INSERT INTO joke_notes (joke_id, explainer) SELECT id, explainer FROM found
+      ON CONFLICT (joke_id) DO UPDATE SET explainer = EXCLUDED.explainer, noted_at = NOW()
+      WHERE joke_notes.explainer <> EXCLUDED.explainer
+    `, [col(n => n.id), col(n => n.id.startsWith('builtin_') ? 'builtin' : SCAN_SOURCES[n.id.split('_')[0]]),
+      col(n => n.explain), col(n => n.title ?? null), col(n => n.from ?? null)]);
+    return rowCount;
+  });
+}
+
 // Puts the jokes from dad-jokes.json and picked-jokes.json on the site. Runs just before applyScans, which stores their scans;
 // a joke with a stored scan is done, so later changes on the admin page stay. One the site
 // already has gets the corrected text, unless somebody took it off the site.
@@ -2184,7 +2232,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
+  getHandEdits, applyNotes, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches,
   pool

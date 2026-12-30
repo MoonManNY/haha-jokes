@@ -54,7 +54,12 @@ function opening(story) {
   return w.slice(0, 9).join(' ') + (w.length > 9 ? '…' : '');
 }
 
-const safeTitle = joke => joke.title && givesAway(joke) ? opening(joke.story) : joke.title;
-const withSafeTitle = joke => joke && { ...joke, title: safeTitle(joke) };
+// safe_title is one Claude wrote after reading the joke (joke-notes.json)
+const safeTitle = joke => joke.safe_title || (joke.title && givesAway(joke) ? opening(joke.story) : joke.title);
+const withSafeTitle = joke => {
+  if (!joke) return joke;
+  const { safe_title, ...rest } = joke;
+  return { ...rest, title: safeTitle(joke) };
+};
 
 module.exports = { givesAway, safeTitle, withSafeTitle };
