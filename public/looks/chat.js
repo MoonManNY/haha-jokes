@@ -104,6 +104,7 @@
 
   window.renderCard = async (joke, isDaily = false) => {
     const me = ++run;
+    stopListening();
     noDots();
     if (fresh) thread.replaceChildren();
     fresh = false;
@@ -116,7 +117,7 @@
     box = document.createElement('div');
     box.className = 'joke';
     const small = isDaily ? 'Joke of the day' : w.name === joke.category ? '' : esc(joke.category);
-    box.innerHTML = `<div class="from"><span class="face" style="--c:${w.color}" aria-hidden="true">${w.face}</span>${esc(w.name)} <small>${small}</small></div>`;
+    box.innerHTML = `<div class="from"><span class="face" style="--c:${w.color}" aria-hidden="true">${w.face}</span>${esc(w.name)} <small>${small}</small></div>${listenButton(joke)}`;
     thread.append(box);
     refreshStats();
     await texts(me);
@@ -161,11 +162,27 @@
   }
   say.onclick = next;
 
+  // Somebody listening doesn't have to tap along: the rest of the messages arrive with the spoken punchline.
+  // Until then the punchline isn't on the screen, so there is nothing to blur.
+  const showVoice = window.showListening;
+  window.showListening = () => {
+    showVoice();
+    const here = box?.querySelector('.listen-btn')?.dataset.url;
+    if (!here || listening?.url !== here || voice.currentTime < listening.punch || !currentJoke || sayBar.hidden) return;
+    while (at < steps.length - 1) {
+      add(steps[at + 1], 'me');
+      at += 2;
+      if (at < steps.length - 1) steps[at].forEach(t => add(t));
+    }
+    texts(run);
+  };
+
   window.rate = async r => {
     // The number keys work only once the punchline is out
     if (!currentJoke || at !== steps.length - 1 || $('rateBar').style.display === 'none') return;
     const joke = currentJoke, me = run;
     currentJoke = null;
+    stopListening();
     buttons('');
     SAVE(`/api/jokes/${joke.id}/rate`, { rating: r }).then(askNickname).catch(() => {});
     checkStreak();
@@ -183,6 +200,7 @@
     if (!currentJoke) return;
     const id = currentJoke.id;
     currentJoke = null;
+    stopListening();
     SAVE(`/api/jokes/${id}/rate`, { rating: 'skip' }).catch(() => {});
     loadNextJoke();
   };

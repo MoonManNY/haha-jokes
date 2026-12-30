@@ -38,6 +38,7 @@
     el.innerHTML = `<div class="act">
       ${isDaily ? '<div class="daily">Joke of the day</div>' : ''}
       <h1 class="card-title">${esc(joke.title || joke.category)}</h1>
+      ${listenButton(joke)}
       <div class="card-story">${storyHtml(joke.story)}</div>
       <div class="booth"><div class="punchline" aria-live="polite">${esc(joke.punchline)}</div>
         <div class="half l"></div><div class="half r"></div><div class="pelmet" aria-hidden="true">${stitches}</div></div>
@@ -69,6 +70,14 @@
     $('rateBar').style.display = 'flex';
     b.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
   }
+
+  // For somebody listening, the curtain opens by itself when the voice gets to the punchline
+  const showVoice = window.showListening;
+  window.showListening = () => {
+    showVoice();
+    const here = booth()?.closest('.card').querySelector('.listen-btn')?.dataset.url;
+    if (here && listening?.url === here && voice.currentTime >= listening.punch) reveal();
+  };
 
   // The rating buttons appear where the curtain button was: a double tap must not rate the joke
   const save = window.rate;
