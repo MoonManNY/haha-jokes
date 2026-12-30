@@ -1261,7 +1261,7 @@ app.post('/api/admin/scans/:id(\\d+)/:action(approve|undo|skip|show|hide|later|n
 // Admin: John's own text for a joke, and his note for AI about it (an empty note takes it back)
 app.post('/api/admin/scans/:id(\\d+)/edit', async (req, res) => {
   const [story, punchline] = [req.body.story, req.body.punchline].map(t => String(t ?? '').replace(/\r\n?/g, '\n').trim());
-  if (!story || !punchline) return res.status(400).json({ error: 'A joke needs a setup and a punchline' });
+  if (!story || (!punchline && req.body.no_punch !== true)) return res.status(400).json({ error: 'A joke needs a setup and a punchline' });
   try { res.json(await editScan(parseInt(req.params.id), story, punchline)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });

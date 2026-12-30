@@ -78,7 +78,15 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   align-items:center;justify-content:center;padding:16px}
 .modal-bg.open{display:flex}
 .modal{background:#15152a;border:1px solid rgba(255,255,255,.1);border-radius:16px;
-  width:100%;max-width:580px;max-height:90vh;overflow-y:auto;padding:24px}
+  width:1000px;max-width:100%;max-height:100%;overflow:auto;padding:24px;
+  display:flex;flex-direction:column;resize:both;min-width:min(320px,100%);min-height:300px}
+.modal>*{flex-shrink:0}
+#storyRow{flex:1 0 auto}
+#eStory{flex:1 0 auto;min-height:180px;font-size:1rem}
+#ePunch{font-size:1rem}
+#modalBg .modal-actions{position:sticky;bottom:-24px;background:#15152a;padding:12px 0 24px;margin:0 0 -24px}
+.size-tip{font-size:.75rem;color:#8888a8;margin:-10px 0 14px}
+@media(hover:none){.size-tip{display:none}}
 .modal h2{font-size:1.1rem;font-weight:800;margin-bottom:18px}
 .modal h2 span{color:#7b61ff}
 .form-row{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
@@ -383,21 +391,24 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 </div>
 
 <!-- Edit Modal -->
-<div class="modal-bg" id="modalBg" onclick="closeModal(event)">
+<div class="modal-bg" id="modalBg" onpointerdown="pressedOn = event.target" onclick="closeModal(event)">
   <div class="modal">
     <h2>Edit Joke <span id="editId"></span></h2>
+    <p class="size-tip">Drag the bottom right corner to make this box bigger or smaller.</p>
     <div class="form-row">
       <label>Title</label>
       <input class="form-input" id="eTitle" type="text"/>
     </div>
-    <div class="form-row">
-      <label>Story / Setup</label>
-      <textarea class="form-ta" id="eStory" style="min-height:110px"></textarea>
+    <div class="form-row" id="storyRow">
+      <label for="eStory" id="storyLabel">Story / Setup</label>
+      <textarea class="form-ta" id="eStory"></textarea>
     </div>
-    <div class="form-row">
-      <label>Punchline</label>
+    <div class="form-row" id="punchRow">
+      <label for="ePunch">Punchline</label>
       <textarea class="form-ta" id="ePunch" style="min-height:66px"></textarea>
-      <label class="toggle-item" style="margin-top:8px"><input type="checkbox" id="eWhole"/> No punchline: show it all as one text, without the punchline box</label>
+    </div>
+    <div class="toggle-row">
+      <label class="toggle-item"><input type="checkbox" id="eWhole" onchange="setWhole()"/> No punchline: the joke is one text</label>
     </div>
     <div class="form-row-h">
       <div class="form-row">
@@ -421,6 +432,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
 </div>
 
+<script src="/whole-text.js"></script>
 <script>
 let page = 1, filter = 'all', search = '', searchTimer;
 let editingId = null;
@@ -568,19 +580,54 @@ async function openEdit(id, scan = false) {
   if (r && r.repair === 'waiting') { j.story = r.new_story; j.punchline = r.new_punchline; }
   document.getElementById('editId').textContent = `#${id}`;
   document.getElementById('eTitle').value    = j.title    || '';
+  parts = null;
   document.getElementById('eStory').value    = j.story    || '';
   document.getElementById('ePunch').value    = j.punchline || '';
+  document.getElementById('eWhole').checked  = !!j.no_punch;
+  setWhole();
   document.getElementById('eCat').value      = j.category || '';
   document.getElementById('eSrc').value      = j.source   || '';
   document.getElementById('eHot').checked      = !!j.is_hot;
   document.getElementById('eNsfw').checked     = !!j.is_nsfw;
   document.getElementById('eArchived').checked = !!j.is_archived;
-  document.getElementById('eWhole').checked    = !!j.no_punch;
   document.getElementById('modalBg').classList.add('open');
+  // As high as the joke, up to most of the window. Pinned to its place, so that the corner follows the mouse.
+  const box = document.querySelector('#modalBg .modal');
+  box.style.cssText = '';
+  for (const [f, part] of [['eStory', .6], ['ePunch', .25]]) {
+    const t = document.getElementById(f);
+    t.style.height = '';
+    t.style.height = Math.min(t.scrollHeight + 4, innerHeight * part) + 'px';
+  }
+  box.scrollTop = 0;
+  const { left, top } = box.getBoundingClientRect(), edge = document.getElementById('modalBg').getBoundingClientRect();
+  box.style.margin = `${top - edge.top - 16}px auto auto ${left - edge.left - 16}px`;
 }
 
+// A joke without a punchline is edited as one text. `parts` keeps the two stored ones: they stay as they
+// are unless somebody changes a word, and come back when the box is unticked.
+let parts = null;
+function setWhole() {
+  const story = document.getElementById('eStory'), punch = document.getElementById('ePunch');
+  const whole = document.getElementById('eWhole').checked;
+  if (whole) {
+    parts = { story: story.value, punchline: punch.value };
+    if (punch.value.trim()) story.value = joined(story.value, punch.value);
+    parts.text = story.value;
+    punch.value = '';
+  } else if (parts && story.value === parts.text) {
+    story.value = parts.story;
+    punch.value = parts.punchline;
+  }
+  if (!whole) parts = null;
+  document.getElementById('punchRow').style.display = whole ? 'none' : '';
+  document.getElementById('storyLabel').textContent = whole ? 'The whole joke' : 'Story / Setup';
+}
+
+let pressedOn = null; // letting go outside after dragging the corner or selecting text must not close the box
 function closeModal(e) {
-  if (e && e.target !== document.getElementById('modalBg')) return;
+  const bg = document.getElementById('modalBg');
+  if (e && (e.target !== bg || pressedOn !== bg)) return;
   document.getElementById('modalBg').classList.remove('open');
   editingId = null;
 }
@@ -597,8 +644,11 @@ async function saveEdit() {
     is_archived: document.getElementById('eArchived').checked ? 1 : 0,
     no_punch:    document.getElementById('eWhole').checked
   };
+  if (parts && document.getElementById('eStory').value === parts.text) Object.assign(fields, { story: parts.story.trim(), punchline: parts.punchline.trim() });
+  if (!fields.story) return alert('The joke is empty.');
+  if (!fields.punchline && !fields.no_punch) return alert('Write a punchline, or tick "No punchline".');
   if (editingScan) {
-    const r = await api('POST', `/api/admin/scans/${editingId}/edit`, { story: fields.story, punchline: fields.punchline });
+    const r = await api('POST', `/api/admin/scans/${editingId}/edit`, { story: fields.story, punchline: fields.punchline, no_punch: fields.no_punch });
     if (r.error) return alert(r.error);
   }
   await api('PATCH', `/api/admin/jokes/${editingId}`, fields);
