@@ -553,6 +553,14 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .reason-btn:hover{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
 .reason-btn:active{transform:scale(.98)}
 
+/* ── News about jokes sent by email ──────────────────────── */
+.news-bar{flex-shrink:0;padding:0 var(--pad)}
+.news-bar div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;padding:8px 8px 8px 16px;
+  border-radius:16px;background:#33245f;color:#fff;font-size:15px;line-height:1.4}
+.news-bar div[hidden]{display:none}
+.news-bar span{min-width:0;overflow-wrap:anywhere}
+.news-bar button{flex:none;min-height:44px}
+
 /* ── Share pop-up ────────────────────────────────────────── */
 .share-row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:0 18px;border-radius:14px;
   background:var(--surface);border:1px solid rgba(255,255,255,.12);color:var(--text);font:inherit;font-size:16px;font-weight:700;text-align:left;cursor:pointer}
@@ -562,6 +570,16 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 #shareForm label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
 #shareForm .share-check{flex-direction:row;align-items:center;gap:12px;min-height:44px;color:var(--text);cursor:pointer}
 .share-check input{flex:none;width:22px;height:22px;accent-color:var(--accent)}
+#shareModal .modal-box{max-height:100vh;max-height:100dvh;overflow-y:auto}
+.friends-head{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px;min-height:44px}
+.friends-head button{background:none;border:0;color:#b39ddb;font:inherit;text-decoration:underline;min-height:44px;padding:0 4px;cursor:pointer}
+#friendList{list-style:none;max-height:156px;overflow-y:auto;border:1px solid rgba(255,255,255,.12);border-radius:14px}
+#friendList li{display:flex}
+#friendList li+li{border-top:1px solid rgba(255,255,255,.08)}
+#friendList button{background:none;border:0;color:var(--text);font:inherit;font-size:15px;min-height:48px;cursor:pointer}
+#friendList .pick{flex:1;min-width:0;text-align:left;padding:0 0 0 16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#friendList .pick.on{color:#ffcf6b;font-weight:700}
+#friendList .drop{flex:none;width:52px;color:#b8b8cc}
 #sharePick,#shareLogin{display:flex;flex-direction:column;gap:10px}
 #shareModal [hidden]{display:none}
 
@@ -655,7 +673,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 @media(min-width:1000px) and (min-height:520px){
   body::before{display:none}
   .shell{max-width:1360px;padding:0 28px;display:grid;column-gap:32px;
-    grid-template-columns:210px minmax(0,1fr) 290px;grid-template-rows:76px auto auto minmax(0,1fr)}
+    grid-template-columns:210px minmax(0,1fr) 290px;grid-template-rows:76px auto auto auto minmax(0,1fr)}
   header{grid-area:1/1/2/4;padding:0}
   .brand-logo{font-size:2.1rem}.brand-name{font-size:1.7rem}
   #hpDB,#hpSeen{display:none}
@@ -666,13 +684,14 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .tab:hover{color:#fff}
   .tab.active{background:rgba(255,60,110,.18);color:#ffb3c4}
   .prog-wrap{grid-area:2/2/3/3}
-  .adult-bar{grid-area:3/2/4/3}
-  .views{grid-area:4/2/5/3}
+  .news-bar{grid-area:3/2/4/3}
+  .adult-bar{grid-area:4/2/5/3}
+  .views{grid-area:5/2/6/3}
   .cat-row{display:none}
   .side:not([hidden]){display:flex;flex-direction:column;min-height:0;overflow-y:auto;scrollbar-width:thin;
     scrollbar-color:rgba(255,255,255,.18) transparent;padding-bottom:20px}
-  .side-l{grid-area:2/1/5/2;gap:2px}
-  .side-r{grid-area:2/3/5/4;gap:10px}
+  .side-l{grid-area:2/1/6/2;gap:2px}
+  .side-r{grid-area:2/3/6/4;gap:10px}
   .side h2{font-size:16px;font-weight:800;color:#fff;padding:0 12px 8px}
   .side-r h2{padding-inline:0}
   .side .cat-pill{flex:none;width:100%;min-height:40px;padding:0 12px;border-radius:10px;border-color:transparent;
@@ -745,6 +764,12 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   <!-- Only on computers -->
   <nav class="side side-l" aria-label="Categories"><h2>Categories</h2><div id="sideCats"></div></nav>
   <aside class="side side-r" id="sideFavs" hidden><h2>Crowd favorites</h2></aside>
+
+  <!-- News about jokes sent by email -->
+  <div class="news-bar" role="status"><div id="newsBar" hidden>
+    <span id="newsText"></span>
+    <button class="adult-leave" onclick="document.getElementById('newsBar').hidden = true">OK</button>
+  </div></div>
 
   <!-- Views -->
   <div class="views">
@@ -925,8 +950,12 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     </div>
     <form id="shareForm" onsubmit="event.preventDefault();emailJoke()" novalidate hidden>
       <label>Your friend's email<input class="modal-input" id="shareTo" type="email" autocomplete="off"/></label>
+      <div id="shareFriends" hidden>
+        <div class="friends-head"><span>Or pick someone you've emailed</span><button type="button" id="forgetAll" onclick="forgetFriend()">Forget all</button></div>
+        <ul id="friendList"></ul>
+      </div>
       <label>Your name on HaHa.com<input class="modal-input" id="shareName" maxlength="20" autocomplete="off"/></label>
-      <div class="modal-sub">Your friend sees this name and never your email address, so pick one they'll recognize. It's also your name on the leaderboard. We won't sign your friend up for anything.</div>
+      <div class="modal-sub">Your friend sees this name, which is also on the leaderboard, and never your email address. We remember their address for you only, and don't sign them up for anything.</div>
       <label class="share-check" id="sharePageRow"><input type="checkbox" id="sharePage"/>Also show my friend a page with the jokes I like, so they can follow me</label>
       <button class="modal-btn" id="shareSend">Send the joke</button>
       <div class="modal-msg" id="shareMsg" role="status"></div>
@@ -1836,7 +1865,55 @@ function showShare(part) {
   const name = document.getElementById('shareName');
   name.value = '';
   GET('/api/stats').then(s => { if (s.player?.hasNickname && !name.value) name.value = s.player.name; }).catch(() => {});
-  document.getElementById('shareTo').focus();
+  document.getElementById('shareFriends').hidden = true;
+  GET('/api/me/friends').then(list => {
+    showFriends(Array.isArray(list) ? list : []);
+    if (!friends.length) document.getElementById('shareTo').focus(); // on phones the keyboard would cover the list
+  }).catch(() => {});
+}
+
+// ── Friends emailed before, for this account only ─────────
+let friends = [];
+
+function showFriends(list) {
+  friends = list;
+  document.getElementById('shareFriends').hidden = !list.length;
+  document.getElementById('forgetAll').hidden = list.length < 2;
+  const to = document.getElementById('shareTo').value.trim().toLowerCase();
+  document.getElementById('friendList').replaceChildren(...list.map(email => {
+    const li = document.createElement('li'), pick = document.createElement('button'), drop = document.createElement('button');
+    pick.type = drop.type = 'button';
+    pick.className = email === to ? 'pick on' : 'pick';
+    pick.textContent = pick.title = email;
+    pick.setAttribute('aria-pressed', email === to);
+    pick.onclick = () => { document.getElementById('shareTo').value = email; showFriends(friends); };
+    drop.className = 'drop';
+    drop.textContent = '✕';
+    drop.setAttribute('aria-label', 'Forget ' + email);
+    drop.title = 'Forget this address';
+    drop.onclick = () => forgetFriend(email);
+    li.append(pick, drop);
+    return li;
+  }));
+}
+
+// Without an email it forgets everybody
+async function forgetFriend(email) {
+  if (!email && !document.getElementById('forgetAll').dataset.sure) {
+    document.getElementById('forgetAll').dataset.sure = '1';
+    document.getElementById('forgetAll').textContent = 'Tap again to forget all';
+    setTimeout(() => {
+      delete document.getElementById('forgetAll').dataset.sure;
+      document.getElementById('forgetAll').textContent = 'Forget all';
+    }, 4000);
+    return;
+  }
+  const r = await POST('/api/me/friends/forget', email ? { email } : { all: true }).catch(() => ({}));
+  if (!r.ok) return showToast("That didn't work. Please try again.");
+  const to = document.getElementById('shareTo');
+  if (!email || to.value.trim().toLowerCase() === email) to.value = '';
+  showFriends(email ? friends.filter(f => f !== email) : []);
+  showToast(email ? 'Address forgotten' : 'All addresses forgotten');
 }
 
 async function shareInApp() {
@@ -1860,6 +1937,33 @@ function logInToShare() {
   localStorage.setItem('haha_share_joke', sharing.id); // the login link opens in a new tab
   closeOverlay('shareModal');
   openLogin('share');
+}
+
+function showNews(text) {
+  document.getElementById('newsText').textContent = text;
+  document.getElementById('newsBar').hidden = false;
+}
+
+// Somebody tapped Funny or Not funny in a joke from a friend. It counts at the first touch, key or
+// mouse movement: mail scanners open every link too, and must not laugh.
+async function answerFriend(token, rating) {
+  const url = '/api/joke-emails/' + encodeURIComponent(token);
+  const { sender } = await GET(url);
+  if (!sender) return;
+  showNews(rating === 'funny' ? `😂 ${sender} will hear that you laughed. Here's another one.` : "😐 Fair enough. Let's see if this one does better.");
+  const signs = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+  const save = e => {
+    if (!e.isTrusted) return;
+    signs.forEach(s => window.removeEventListener(s, save, true));
+    SAVE(url + '/answer', { rating }).then(refreshStats).catch(() => {});
+  };
+  signs.forEach(s => window.addEventListener(s, save, { capture: true, passive: true }));
+}
+
+async function tellLaughs() {
+  const titles = await POST('/api/me/laughs', {});
+  if (titles.length === 1) showNews(`😂 Your friend laughed at “${titles[0].replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&')}”.`);
+  else if (titles.length > 1) showNews(`😂 ${titles.length} of the jokes you emailed made a friend laugh.`);
 }
 
 async function emailJoke() {
@@ -2471,6 +2575,12 @@ if (justLoggedIn) {
   }));
 } else if (params.has('join')) {
   account.then(() => openLogin('join'));
+}
+if (params.has('from') && ['funny', 'not'].includes(params.get('felt'))) {
+  answerFriend(params.get('from'), params.get('felt')).catch(() => {});
+  history.replaceState(null, '', '/'); // reloading must not answer again
+} else {
+  account.then(() => loggedIn && tellLaughs()).catch(() => {});
 }
 setInterval(() => GET('/api/count').then(d => setBump('dbCount', d.total)).catch(()=>{}), 30000);
 if ('serviceWorker' in navigator) {

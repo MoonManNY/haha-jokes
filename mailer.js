@@ -184,11 +184,12 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
   const safe  = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const lines = s => safe(String(s).trim()).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
   const stopUrl = `${base}/unsubscribe/friend/${token}`;
-  const jokeUrl = `${base}/?joke=${joke.id}`;
+  const feltUrl = rating => `${base}/?felt=${rating}&from=${token}`;
   const joinUrl = `${base}/?join=1`;
   const setupSize = plain(joke.story).length < 160 ? 23 : 18;
-  const button = (url, label, color) => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr>
-          <td bgcolor="${color}" style="border-radius:50px"><a href="${url}" style="display:inline-block;padding:15px 34px;color:#ffffff;font-size:17px;font-weight:800;text-decoration:none">${label}</a></td>
+  const cell = (url, label, color, pad = 34) => `<td bgcolor="${color}" style="border-radius:50px"><a href="${url.replace(/&/g, '&amp;')}" style="display:inline-block;padding:15px ${pad}px;white-space:nowrap;color:#ffffff;font-size:17px;font-weight:800;text-decoration:none">${label}</a></td>`;
+  const buttons = cells => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr>
+          ${cells}
         </tr></table>`;
   await sendEmail({
     to:      [to],
@@ -199,10 +200,10 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
     },
     text: `${sender} thought this would make you laugh:\n\n` +
           `${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
-          `Did it? Rate it and get another one: ${jokeUrl}\n\n` +
+          `Did it? Tap one and get another joke:\nFunny: ${feltUrl('funny')}\nNot funny: ${feltUrl('not')}\n\n` +
           (pageUrl ? `See the jokes ${sender} likes: ${pageUrl}\n\n` : '') +
           `Join HaHa.com for free and get the 5 funniest jokes every week: ${joinUrl}\n\n` +
-          `You got this one email because ${sender} typed in your address. You are not signed up for anything.\n` +
+          `You got this one email because ${sender} typed in your address. You are not signed up for anything. Nobody reads replies to this email.\n` +
           `Never get jokes from friends through HaHa.com again: ${stopUrl}`,
     html: `<!DOCTYPE html>
 <html lang="en">
@@ -222,16 +223,17 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 30px"><tr>
         <td bgcolor="#ffb347" style="padding:20px 22px;border-radius:14px;color:#2a1600;font-size:20px;font-weight:800;line-height:1.5">${lines(joke.punchline)}</td>
       </tr></table>
-      ${button(jokeUrl, 'Rate it and get another', '#ff3c6e')}${pageUrl ? `
+      <div style="color:#ffffff;font-size:16px;font-weight:700;text-align:center;padding-bottom:14px">Did it make you laugh?</div>
+      ${buttons(`${cell(feltUrl('funny'), '&#x1F602; Funny', '#ff3c6e', 24)}<td width="10" style="width:10px;font-size:0">&nbsp;</td>${cell(feltUrl('not'), '&#x1F610; Not funny', '#3a3a66', 20)}`)}${pageUrl ? `
       <div style="padding-top:22px;text-align:center"><a href="${pageUrl}" style="color:#b8a9ff;font-size:16px;font-weight:700">See the jokes ${safe(sender)} likes</a></div>` : ''}
     </td></tr>
     <tr><td align="center" style="padding:34px 16px 30px">
       <div style="color:#ffffff;font-size:20px;font-weight:800;margin-bottom:8px">Want more where that came from?</div>
       <div style="color:#b8b8cc;font-size:16px;line-height:1.6;margin-bottom:20px">Join HaHa.com for free and get the 5 funniest jokes in your inbox every week.</div>
-      ${button(joinUrl, 'Join for free', '#6a4ff0')}
+      ${buttons(cell(joinUrl, 'Join for free', '#6a4ff0'))}
     </td></tr>
     <tr><td align="center" style="border-top:1px solid #2a2a44;padding:22px 10px 0;color:#8f8fae;font-size:13px;line-height:1.7">
-      You got this one email because ${safe(sender)} typed in your address. You are not signed up for anything.<br>
+      You got this one email because ${safe(sender)} typed in your address. You are not signed up for anything. Nobody reads replies to this email.<br>
       <a href="${stopUrl}" style="color:#a594ff">Don't send me jokes from friends</a>
     </td></tr>
   </table>

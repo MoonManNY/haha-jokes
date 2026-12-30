@@ -52,6 +52,8 @@ mark{background:#ffe08a;color:inherit}
 .me-mark{border-color:#8a93a8;color:#fff}
 .adult-bar{background:#fdeaea;color:#8c1020;border-color:#e2a1a8}.adult-leave{background:#fff}
 
+.news-bar div{background:var(--in);color:var(--text);border:0;margin-top:8px}
+
 /* Contacts */
 .who{flex:none;display:grid;justify-items:center;align-content:start;gap:4px;width:76px;padding:4px 0;border:0;background:none;color:var(--text);
   font-size:13.5px;line-height:1.15;font-weight:600;cursor:pointer}
@@ -104,7 +106,7 @@ mark{background:#ffe08a;color:inherit}
 
 /* Computers: contacts on the left, the conversation in the middle, favorites on the right */
 @media(min-width:1000px) and (min-height:520px){
-  .shell{max-width:none;padding:0;column-gap:0;grid-template-columns:300px minmax(0,1fr) 320px;grid-template-rows:76px 0 auto minmax(0,1fr)}
+  .shell{max-width:none;padding:0;column-gap:0;grid-template-columns:300px minmax(0,1fr) 320px;grid-template-rows:76px 0 auto auto minmax(0,1fr)}
   header{padding:0 32px;border-bottom:1px solid var(--border)}
   .brand-name{font-size:32px}
   .tab{font-size:16px}.tab em{display:none}

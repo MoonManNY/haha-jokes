@@ -73,12 +73,18 @@ const TOPICS = [
     intro: 'Ghosts, skeletons and vampires, for trick-or-treaters of any age.' }
 ];
 
+// Knock-knock jokes share most of their words, so only the rest is compared
+const ownWords = j => {
+  const text = `${j.story} ${j.punchline}`;
+  return j.scan.format === 'knock-knock' ? text.replace(/knock|who['’]s there|\bwho\?/gi, '') : text;
+};
+
 // Jokes for these pages: strangers come in here, so nothing about sex, and no joke told twice
 function presentable(jokes) {
   const seen = new KnownJokes();
   return jokes.filter(j => {
     if (j.scan.edge > MAX_EDGE || j.scan.sensitive.includes('sex')) return false;
-    const text = `${j.story} ${j.punchline}`;
+    const text = ownWords(j);
     if (seen.closest(text, ALIKE)) return false;
     seen.add(j.id, text);
     return true;

@@ -28,7 +28,7 @@ test('the email to a friend has the joke, safely, and a way to stop', async () =
   assert.match(sent.html, /He said &quot;hi&quot;<br><br>&lt;b&gt;/);
   assert.match(sent.html, /Bye &amp; out/);
   assert.match(sent.text, /He said "hi"/);
-  for (const link of ['/?joke=7', '/?join=1', '/unsubscribe/friend/tok']) {
+  for (const link of ['/?felt=funny', '/?felt=not', '/?join=1', '/unsubscribe/friend/tok']) {
     assert.ok(sent.html.includes(`https://x.test${link}`) && sent.text.includes(`https://x.test${link}`), link);
   }
 });

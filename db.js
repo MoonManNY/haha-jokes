@@ -8,6 +8,8 @@ const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
 const jokeScans = require('./joke-scans.json');
 const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhazdadjoke.com, with their scans
+const pickedJokes = require('./picked-jokes.json'); // widely told jokes for subjects that had too few, the same way
+const readyJokes = [...dadJokes, ...pickedJokes];
 // Which source each kind of joke number in joke-scans.json belongs to
 const SCAN_SOURCES = {
   wocka: 'wocka.com', stupid: 'stupidstuff.org', dadjoke: 'icanhazdadjoke.com', jokeapi: 'jokeapi.dev',
@@ -15,7 +17,7 @@ const SCAN_SOURCES = {
   darkhumor: 'reddit.com/r/darkhumor', proghumor: 'reddit.com/r/ProgrammerHumor', cleanjokes: 'reddit.com/r/cleanjokes',
   rpuns: 'reddit.com/r/puns', antijokes: 'reddit.com/r/AntiJokes', offensivejokes: 'reddit.com/r/offensivejokes',
   amjokes: 'reddit.com/r/3amjokes', riddles: 'reddit.com/r/riddles', wordplay: 'reddit.com/r/wordplay',
-  darkjokes: 'reddit.com/r/darkjokes'
+  darkjokes: 'reddit.com/r/darkjokes', classic: 'classic'
 };
 const { findSimilarPairs, KnownJokes } = require('./similar');
 const { lowQuality, pickBetter, MIN_VOTES } = require('./quality');
@@ -158,8 +160,8 @@ async function initDb() {
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
 
-  // Jokes emailed to a friend. The friend never signed up for anything, so only a hash of their
-  // address is kept: enough for the limits and to remember who doesn't want these emails.
+  // Jokes emailed to a friend. The friend never signed up for anything, so this has only a hash of
+  // their address: enough for the limits and to remember who doesn't want these emails.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS joke_emails (
       stop_hash  TEXT PRIMARY KEY,
@@ -170,6 +172,19 @@ async function initDb() {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_je_created ON joke_emails(created_at)`);
+  // The friends somebody has emailed, so they needn't type the address again. Only for that person's
+  // own list: never send anything else to these addresses or show them to anybody else.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS saved_friends (
+      owner_id INTEGER NOT NULL,
+      email    TEXT NOT NULL,
+      used_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (owner_id, email)
+    )
+  `);
+  // What the friend thought of it ('funny' or 'not'), and whether the sender has heard about a laugh
+  await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS rating TEXT`);
+  await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS told   INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS joke_email_stops (
       friend     TEXT PRIMARY KEY,
@@ -314,9 +329,9 @@ async function initDb() {
     if (n) console.log(`[DB] Moved ${n} imported jokes to the waiting list`);
   } catch (e) { console.warn('[DB] Could not move imported jokes to the waiting list:', e.message); }
   try {
-    const n = await addDadJokes();
-    if (n) console.log(`[DB] Added ${n} dad jokes`);
-  } catch (e) { console.warn('[DB] Could not add the dad jokes:', e.message); }
+    const n = await addReadyJokes();
+    if (n) console.log(`[DB] Added ${n} picked jokes`);
+  } catch (e) { console.warn('[DB] Could not add the picked jokes:', e.message); }
   try {
     const n = await applyScans();
     if (n) console.log(`[DB] Stored the scans of ${n} jokes`);
@@ -348,8 +363,7 @@ function shortHash(story) {
     .digest('hex');
 }
 
-const DAD_SOURCE = 'icanhazdadjoke.com';
-const dadJokeIds = new Set(dadJokes.map(j => j.id));
+const readyJokeIds = new Set(readyJokes.map(j => `${j.source} ${j.id}`));
 
 // ── Insert (with dedup) ───────────────────────────────────────
 // Every new joke comes through here, so this is where the text is cleaned up
@@ -380,7 +394,7 @@ function loadKnownJokes() {
 }
 
 async function insertJoke(joke) {
-  if (joke.source === DAD_SOURCE && dadJokeIds.has(joke.external_id)) return null; // addDadJokes has it
+  if (readyJokeIds.has(`${joke.source} ${joke.external_id}`)) return null; // addReadyJokes has it
   const ch = contentHash(joke.story, joke.punchline);
   const sh = shortHash(joke.story);
 
@@ -1152,14 +1166,25 @@ async function getPage(pageId) {
   return page || null;
 }
 
-// What they liked, newest first. 18+ jokes are never on the page.
-async function getPageJokes(page, limit = 50) {
+// What they liked: the really funny ones first, then the newest. 18+ jokes are never on the page.
+const PAGE_LIKES = `FROM user_ratings ur JOIN jokes j ON j.id = ur.joke_id
+    WHERE ur.session_id = $1 AND ur.rating IN ('funny', 'really') AND ${LIVE} AND is_nsfw = 0`;
+
+async function getPageJokes(page, { category = null, really = false, limit = 20, offset = 0 } = {}) {
   const { rows } = await pool.query(`
-    SELECT j.id, j.title, j.category, j.story, j.punchline, ur.rating, COUNT(*) OVER ()::int AS total
-    FROM user_ratings ur JOIN jokes j ON j.id = ur.joke_id
-    WHERE ur.session_id = $1 AND ur.rating IN ('funny', 'really') AND ${LIVE} AND is_nsfw = 0
-    ORDER BY ur.rated_at DESC LIMIT $2
-  `, [page.session_id, limit]);
+    SELECT j.id, j.title, j.category, j.story, j.punchline, ur.rating ${PAGE_LIKES}
+      AND ($2::text IS NULL OR j.category = $2) AND ($3 = 0 OR ur.rating = 'really')
+    ORDER BY ur.rating DESC, ur.rated_at DESC, j.id LIMIT $4 OFFSET $5
+  `, [page.session_id, category, really ? 1 : 0, limit, offset]);
+  return rows;
+}
+
+// How many there are in each category, the biggest first
+async function getPageCounts(page) {
+  const { rows } = await pool.query(`
+    SELECT j.category AS name, COUNT(*)::int AS n, (COUNT(*) FILTER (WHERE ur.rating = 'really'))::int AS really
+    ${PAGE_LIKES} GROUP BY j.category ORDER BY n DESC, name
+  `, [page.session_id]);
   return rows;
 }
 
@@ -1245,10 +1270,64 @@ async function unbookJokeEmail(token) {
   await pool.query('DELETE FROM joke_emails WHERE stop_hash = $1', [hashToken(token)]);
 }
 
+// The name of whoever sent an emailed joke
+async function getJokeSender(token) {
+  const { rows: [row] } = await pool.query(`
+    SELECT s.session_id, p.nickname FROM joke_emails e
+    JOIN email_subscribers s ON encode(sha256(convert_to(s.email, 'UTF8')), 'hex') = e.sender AND s.logged_in_at IS NOT NULL
+    LEFT JOIN players p ON p.session_id = s.session_id
+    WHERE e.stop_hash = $1
+  `, [hashToken(token)]);
+  return row ? row.nickname || madeUpName(row.session_id) : null;
+}
+
+// Saves what the friend thought. Returns the joke's id, or null if the link no longer works.
+async function answerJokeEmail(token, rating) {
+  const { rows: [row] } = await pool.query(
+    'UPDATE joke_emails SET rating = $2 WHERE stop_hash = $1 RETURNING joke_id', [hashToken(token), rating]);
+  return row ? row.joke_id : null;
+}
+
+// Laughs the sender hasn't heard about yet. Each one is told once.
+async function takeNewLaughs(senderEmail) {
+  const { rows } = await pool.query(`
+    UPDATE joke_emails e SET told = 1 FROM jokes j
+    WHERE j.id = e.joke_id AND e.sender = $1 AND e.rating = 'funny' AND e.told = 0
+    RETURNING COALESCE(j.title, j.category) AS title
+  `, [hashToken(senderEmail)]);
+  return rows.map(r => r.title);
+}
+
+// ── The sender's own list of friends ─────────────────────────
+// Everything here goes by the logged-in account of the session
+const OWNER = '(SELECT id FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL)';
+
+async function saveFriend(sessionId, email) {
+  await pool.query(`
+    INSERT INTO saved_friends (owner_id, email) SELECT id, $2 FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL
+    ON CONFLICT (owner_id, email) DO UPDATE SET used_at = NOW()
+  `, [sessionId, email]);
+}
+
+async function getFriends(sessionId) {
+  const { rows } = await pool.query(`SELECT email FROM saved_friends WHERE owner_id = ${OWNER} ORDER BY used_at DESC LIMIT 100`, [sessionId]);
+  return rows.map(r => r.email);
+}
+
+// Without an email it forgets all of them
+async function forgetFriend(sessionId, email = null) {
+  await pool.query(`DELETE FROM saved_friends WHERE owner_id = ${OWNER} AND ($2::text IS NULL OR email = $2)`, [sessionId, email]);
+}
+
 async function stopJokeEmails(token) {
   const { rowCount } = await pool.query(`
     INSERT INTO joke_email_stops (friend) SELECT friend FROM joke_emails WHERE stop_hash = $1
     ON CONFLICT (friend) DO UPDATE SET friend = EXCLUDED.friend
+  `, [hashToken(token)]);
+  // Somebody who doesn't want these emails shouldn't stay on anybody's list either
+  await pool.query(`
+    DELETE FROM saved_friends WHERE encode(sha256(convert_to(email, 'UTF8')), 'hex') =
+      (SELECT friend FROM joke_emails WHERE stop_hash = $1)
   `, [hashToken(token)]);
   return rowCount > 0;
 }
@@ -1673,8 +1752,8 @@ async function undoHandEdit(jokeId) {
 // jokes with advice 'hide', and lets held back and waiting jokes with advice 'keep' onto the site. A waiting
 // joke with advice 'review' stays off the site until John decides.
 async function applyScans() {
-  // The dad jokes already have their final text, so there is nothing to repair in them
-  const scans = [...jokeScans, ...dadJokes.map(({ story, punchline, title, source, category, ...scan }) => scan)];
+  // The picked jokes already have their final text, so there is nothing to repair in them
+  const scans = [...jokeScans, ...readyJokes.map(({ story, punchline, title, source, category, ...scan }) => scan)];
   const col = f => scans.map(f);
   return inTransaction(async client => {
     const { rows } = await client.query(`
@@ -1718,24 +1797,24 @@ async function applyScans() {
   });
 }
 
-// Puts the jokes from dad-jokes.json on the site. Runs just before applyScans, which stores their scans;
-// a joke with a stored scan is done, so later changes on the admin page stay. One the importer
-// already brought in gets the corrected text, unless somebody took it off the site.
-async function addDadJokes() {
+// Puts the jokes from dad-jokes.json and picked-jokes.json on the site. Runs just before applyScans, which stores their scans;
+// a joke with a stored scan is done, so later changes on the admin page stay. One the site
+// already has gets the corrected text, unless somebody took it off the site.
+async function addReadyJokes() {
   return inTransaction(async client => {
     const { rows } = await client.query(`
-      SELECT j.id, j.external_id, j.is_archived = 1 AND j.is_waiting = 0 AS removed, s.joke_id IS NOT NULL AS scanned
+      SELECT j.id, j.source, j.external_id, j.is_archived = 1 AND j.is_waiting = 0 AS removed, s.joke_id IS NOT NULL AS scanned
       FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id
-      WHERE j.source = $1 AND j.external_id = ANY($2)
-    `, [DAD_SOURCE, [...dadJokeIds]]);
-    const known = new Map(rows.map(r => [r.external_id, r]));
+      WHERE j.source || ' ' || j.external_id = ANY($1)
+    `, [[...readyJokeIds]]);
+    const known = new Map(rows.map(r => [`${r.source} ${r.external_id}`, r]));
     let added = 0;
-    for (const j of dadJokes) {
-      const old = known.get(j.id);
+    for (const j of readyJokes) {
+      const old = known.get(`${j.source} ${j.id}`);
       if (old && (old.scanned || old.removed)) continue;
       const text = [categoryName(j.category), j.title, j.story, j.punchline];
       const { rowCount } = old
-        ? await client.query('UPDATE jokes SET category = $1, title = $2, story = $3, punchline = $4 WHERE id = $5', [...text, old.id])
+        ? await client.query("UPDATE jokes SET category = CASE WHEN $1 = 'Misc' THEN category ELSE $1 END, title = $2, story = $3, punchline = $4 WHERE id = $5", [...text, old.id])
         // The same words waiting to be checked under another source become this joke
         : await client.query(`
           INSERT INTO jokes (category, title, story, punchline, external_id, source, content_hash, short_hash)
@@ -1744,7 +1823,7 @@ async function addDadJokes() {
             story = EXCLUDED.story, punchline = EXCLUDED.punchline, external_id = EXCLUDED.external_id,
             source = EXCLUDED.source, is_waiting = 0, is_archived = 0
           WHERE jokes.is_waiting = 1
-        `, [...text, j.id, DAD_SOURCE, contentHash(j.story, j.punchline), shortHash(j.story)]);
+        `, [...text, j.id, j.source, contentHash(j.story, j.punchline), shortHash(j.story)]);
       added += rowCount;
     }
     return added;
@@ -2096,8 +2175,9 @@ module.exports = {
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
-  setPage, getPage, getPageJokes, isFollowing, setFollow, getFollowing,
-  bookJokeEmail, unbookJokeEmail, stopJokeEmails,
+  setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
+  saveFriend, getFriends, forgetFriend,
+  bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
