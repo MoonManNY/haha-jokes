@@ -1232,6 +1232,9 @@ function storyHtml(story) {
     .join('');
 }
 
+// Empty for lists and other jokes without a real punchline: those are all story
+const punchHtml = j => j.punchline ? `<div class="punchline">${esc(j.punchline)}</div>` : '';
+
 function buildCard(joke, isDaily = false) {
   const el = document.createElement('div');
   el.className = 'card' + (isDaily ? ' jotd' : '');
@@ -1248,7 +1251,7 @@ function buildCard(joke, isDaily = false) {
     <div class="card-title">${esc(joke.title || joke.category)}</div>
     ${listenButton(joke)}
     <div class="card-story">${storyHtml(joke.story)}</div>
-    <div class="punchline">${esc(joke.punchline)}</div>
+    ${punchHtml(joke)}
     <div class="card-foot">
       ${likeButton(joke)}
       <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">🔗 Share</button>
@@ -1431,7 +1434,7 @@ function renderLaughs() {
         <span class="rating-badge rb-${j.rating}">${RATINGS[j.rating]}</span>
       </div>
       <div class="lcard-story" id="ls${j.id}">${esc(preview)}</div>
-      <div class="lcard-punch">${esc(j.punchline)}</div>
+      ${j.punchline ? `<div class="lcard-punch">${esc(j.punchline)}</div>` : ''}
       <div class="lcard-foot">
         <button class="expand-btn" onclick="expandStory(${j.id})" id="eb${j.id}">
           Read full story ↓
@@ -1521,7 +1524,7 @@ function renderTop(jokes) {
             <details class="top-full">
               <summary><span class="when-shut">Read the joke</span><span class="when-open">Close</span></summary>
               <div class="card-story">${storyHtml(j.story)}</div>
-              <div class="punchline">${esc(j.punchline)}</div>
+              ${punchHtml(j)}
             </details>
             <div class="top-meta">
               <div class="score-bar-wrap">
@@ -1715,7 +1718,7 @@ function renderSearchResults(jokes, q) {
         </div>
       </div>
       <div class="scard-story">${highlight(j.story.replace(/\n/g,' '), q)}</div>
-      <div class="scard-punch">${highlight(j.punchline, q)}</div>
+      ${j.punchline ? `<div class="scard-punch">${highlight(j.punchline, q)}</div>` : ''}
       <div class="scard-foot">
         <div class="srate-btns">
           <button class="${hn('not')}"    onclick="searchRate(${j.id},'not')">😑 Not</button>
@@ -2416,7 +2419,7 @@ function renderFollowing({ people, jokes }) {
       <div class="lcard">
         <div class="lcard-title">${esc(j.title || j.category)}</div>
         <div class="card-story" style="margin:8px 0">${storyHtml(j.story)}</div>
-        <div class="punchline">${esc(j.punchline)}</div>
+        ${punchHtml(j)}
         <div class="lcard-foot"><span class="lcard-date">Liked by ${j.liked_by.map(esc).join(', ')}${j.likes > j.liked_by.length ? ' and others' : ''}</span>
           <a class="expand-btn" href="/?joke=${j.id}">Rate it yourself</a>
           ${likeButton(j)}</div>

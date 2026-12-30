@@ -25,7 +25,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, getHandEdits, undoHandEdit,
+  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches
 } = require('./db');
@@ -34,6 +34,7 @@ const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
+const { asShown } = require('./whole');
 const { audioFor, clips } = require('./joke-audio');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
@@ -59,7 +60,7 @@ function jsonForScript(obj) { return JSON.stringify(obj).replace(/</g, '\\u003c'
 function publicJoke(joke) {
   if (!joke) return joke;
   // and quality is our own rating, which visitors don't get to see
-  const { external_id, quality, ...rest } = withSafeTitle(joke);
+  const { external_id, quality, ...rest } = withSafeTitle(asShown(joke));
   const audio = audioFor(joke);
   return audio ? { ...rest, audio } : rest;
 }
@@ -858,10 +859,10 @@ footer{text-align:center;padding-top:24px}
   ${one ? '' : menu}
   ${one ? `<div class="bar"><span>${jokes.length ? `${one} of ${group}` : "That's all of them!"}</span><a href="${link({})}">See the list</a></div>`
     : group > 1 ? `<div class="bar"><span>${sum('really') && !really ? 'Really funny ones first' : ''}</span><a href="${link({ one: 1 })}">One at a time</a></div>` : ''}
-  ${jokes.map((j, i) => `<article id="j${i + 1}">
+  ${jokes.map(asShown).map((j, i) => `<article id="j${i + 1}">
     <div class="mark">${EMAIL_RATINGS[j.rating]}</div>
     <div class="story">${escHtml(j.story)}</div>
-    <div class="punch">${escHtml(j.punchline)}</div>
+    ${j.punchline ? `<div class="punch">${escHtml(j.punchline)}</div>` : ''}
     ${one ? '' : `<a href="/?joke=${j.id}">Rate it yourself</a>`}
   </article>`).join('')}
   ${one && jokes.length ? `<div class="rate" id="rate" hidden>${Object.entries(EMAIL_RATINGS).reverse().map(([r, label]) => `<button data-r="${r}">${label}</button>`).join('')}</div>
@@ -993,7 +994,7 @@ app.post('/api/admin/nicknames/remove', async (req, res) => {
 // Shared joke page — proper OG meta tags for social link previews
 app.get('/share/:id(\\d+)', async (req, res) => {
   try {
-    const joke = await getPublicJokeById(Number(req.params.id));
+    const joke = asShown(await getPublicJokeById(Number(req.params.id)));
     if (!joke) return res.redirect('/');
     // No joke text here: link previews show it to anyone. The site asks for their age first.
     if (joke.is_nsfw) {
@@ -1002,7 +1003,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
     }
     const title   = escHtml(safeTitle(joke) || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
-    const desc    = escHtml((preview + ' …' + joke.punchline).substring(0, 300));
+    const desc    = escHtml((preview + (joke.punchline && ' …' + joke.punchline)).substring(0, 300));
     const url     = `${siteUrl(req)}/share/${joke.id}`;
     // ?by= names the person who shared it, if they have a page
     const by      = req.query.by ? await getPage(String(req.query.by)) : null;
@@ -1018,7 +1019,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
 ${checked ? '' : '<meta name="robots" content="noindex"/>\n'}<link rel="canonical" href="${url}"/>
 <meta name="description" content="${desc}"/>
 <meta property="og:title" content="${by ? escHtml(by.name) : 'Somebody'} thinks you'll laugh at this"/>
-<meta property="og:description" content="Tap for the punchline. There are thousands more jokes on HaHa.com."/>
+<meta property="og:description" content="${joke.punchline ? 'Tap for the punchline.' : 'Tap to read it all.'} There are thousands more jokes on HaHa.com."/>
 <meta property="og:url" content="${url}"/>
 <meta property="og:site_name" content="HaHa.com"/>
 <meta property="og:type" content="article"/>
@@ -1055,7 +1056,7 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
     <div class="cat">${escHtml(joke.category)}</div>
     <h1>${title}</h1>
     <div class="story">${escHtml(joke.story).replace(/\n/g,'<br>')}</div>
-    <div class="punch">${escHtml(joke.punchline)}</div>
+    ${joke.punchline ? `<div class="punch">${escHtml(joke.punchline)}</div>` : ''}
     <a class="cta" href="/?joke=${joke.id}">Rate it and get another &#8594;</a>
   </div>
   <p class="brand">HaHa.com — The World's Funniest Jokes<br/><a href="/?join=1">Join for free</a></p>
@@ -1071,7 +1072,7 @@ app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).end();
 
-    const png = shareImage(joke);
+    const png = shareImage(asShown(joke));
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.end(png);
@@ -1081,14 +1082,14 @@ app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
 // Daily Joke of the Day page
 app.get('/daily', async (req, res) => {
   try {
-    const joke = await getDailyJoke();
+    const joke = asShown(await getDailyJoke());
     if (!joke) return res.redirect('/');
     const host     = siteUrl(req);
     const dailyUrl = `${host}/daily`;
     const imgUrl   = `${host}/api/jokes/${joke.id}/og-image?v=2`;
     const dateStr  = new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' });
     const title    = escHtml(safeTitle(joke) || joke.category);
-    const desc     = escHtml((joke.story.split('\n\n')[0].substring(0, 200) + ' … ' + joke.punchline).substring(0, 300));
+    const desc     = escHtml((joke.story.split('\n\n')[0].substring(0, 200) + (joke.punchline && ' … ' + joke.punchline)).substring(0, 300));
     res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1098,14 +1099,14 @@ app.get('/daily', async (req, res) => {
 <link rel="canonical" href="${dailyUrl}"/>
 <meta name="description" content="${desc}"/>
 <meta property="og:title" content="Joke of the Day — HaHa.com"/>
-<meta property="og:description" content="Tap for the punchline."/>
+<meta property="og:description" content="${joke.punchline ? 'Tap for the punchline.' : 'Tap to read it all.'}"/>
 <meta property="og:url" content="${dailyUrl}"/>
 <meta property="og:site_name" content="HaHa.com"/>
 <meta property="og:type" content="article"/>
 <meta property="og:image" content="${imgUrl}"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="Joke of the Day — HaHa.com"/>
-<meta name="twitter:description" content="Tap for the punchline."/>
+<meta name="twitter:description" content="${joke.punchline ? 'Tap for the punchline.' : 'Tap to read it all.'}"/>
 <meta name="twitter:image" content="${imgUrl}"/>
 <meta name="theme-color" content="#ff3c6e"/>
 <style>
@@ -1141,7 +1142,7 @@ h1{font-size:1.2rem;font-weight:900;color:#fff;margin-bottom:14px;line-height:1.
     <div class="cat">${escHtml(joke.category)}</div>
     <h1>${title}</h1>
     <div class="story">${escHtml(joke.story).replace(/\n/g,'<br>')}</div>
-    <div class="punch">${escHtml(joke.punchline)}</div>
+    ${joke.punchline ? `<div class="punch">${escHtml(joke.punchline)}</div>` : ''}
     <div class="countdown">Next joke in <span id="timer">…</span></div>
     <a class="cta" href="/?joke=${joke.id}">Read & Rate on HaHa.com &#8594;</a>
   </div>
@@ -1248,8 +1249,17 @@ const SCAN_ACTIONS = {
   later: id => setPending(id, true),
   now: id => setPending(id, false)
 };
-app.post('/api/admin/scans/:action(approve|undo)-all', async (req, res) => {
-  try { res.json(await SCAN_ACTIONS[req.params.action](null)); }
+app.post('/api/admin/scans/undo-all', async (_req, res) => {
+  try { res.json(await undoRepairs()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+// Admin: the same for a whole list, and one press to put it all back
+app.post('/api/admin/scans/bulk/:view(repairs|ask|pending)/:action(approve|show|hide|later|now)', async (req, res) => {
+  try { res.json(await bulkScans(req.params.view, req.params.action)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/scans/bulk/:id(\\d+)/undo', async (req, res) => {
+  try { res.json(await undoBulk(parseInt(req.params.id))); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/admin/scans/:id(\\d+)/:action(approve|undo|skip|show|hide|later|now)', async (req, res) => {
@@ -1260,7 +1270,7 @@ app.post('/api/admin/scans/:id(\\d+)/:action(approve|undo|skip|show|hide|later|n
 // Admin: John's own text for a joke, and his note for AI about it (an empty note takes it back)
 app.post('/api/admin/scans/:id(\\d+)/edit', async (req, res) => {
   const [story, punchline] = [req.body.story, req.body.punchline].map(t => String(t ?? '').replace(/\r\n?/g, '\n').trim());
-  if (!story || !punchline) return res.status(400).json({ error: 'A joke needs a setup and a punchline' });
+  if (!story || (!punchline && req.body.no_punch !== true)) return res.status(400).json({ error: 'A joke needs a setup and a punchline' });
   try { res.json(await editScan(parseInt(req.params.id), story, punchline)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });

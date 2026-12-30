@@ -5,6 +5,7 @@ const { madeUpName } = require('./leaderboard');
 const { cleanJoke, isVisible } = require('./cleanup');
 const { categoryName } = require('./categories');
 const { safeTitle, withSafeTitle } = require('./titles');
+const { asShown } = require('./whole');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
 const jokeScans = require('./joke-scans.json');
@@ -12,6 +13,7 @@ const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhaz
 const pickedJokes = require('./picked-jokes.json'); // widely told jokes for subjects that had too few, the same way
 const readyJokes = [...dadJokes, ...pickedJokes];
 const jokeFixes = require('./joke-fixes.json'); // jokes Claude fixed the way John asked on the admin page
+const wholeJokes = require('./whole-jokes.json'); // jokes without a real punchline, see whole.js
 const jokeNotes = require('./joke-notes.json'); // why each joke is funny, and a safe title where its own gives it away
 // Which source each kind of joke number in joke-scans.json belongs to
 const SCAN_SOURCES = {
@@ -123,6 +125,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_low      INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS quality     DOUBLE PRECISION`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS safe_title  TEXT`); // shown instead of title, see applyNotes
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS no_punch    BOOLEAN`); // TRUE: shown as one text, see whole.js. NULL: nobody decided
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS reports (
@@ -337,6 +340,17 @@ async function initDb() {
       ADD COLUMN IF NOT EXISTS ai_asked   TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS ai_answer  TEXT
   `);
+  // What the buttons for a whole list changed, so that one press puts it all back. See bulkScans
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS scan_bulk (
+      id SERIAL PRIMARY KEY, action TEXT NOT NULL, done_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), undone BOOLEAN NOT NULL DEFAULT FALSE
+    )`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS scan_bulk_jokes (
+      bulk_id INTEGER NOT NULL REFERENCES scan_bulk(id) ON DELETE CASCADE,
+      joke_id INTEGER NOT NULL REFERENCES jokes(id) ON DELETE CASCADE,
+      before JSONB NOT NULL, after JSONB, PRIMARY KEY (bulk_id, joke_id)
+    )`);
   // Why each joke is funny, for people who don't get it (joke-notes.json). In a table of its own, so that
   // it can't reach visitors along with the joke's other columns before we decide to show it.
   await pool.query(`
@@ -386,6 +400,8 @@ async function initDb() {
     const n = await applyNotes();
     if (n) console.log(`[DB] Stored why ${n} jokes are funny`);
   } catch (e) { console.warn('[DB] Could not store the joke notes:', e.message); }
+  try { await applyWhole(); }
+  catch (e) { console.warn('[DB] Could not mark the jokes without a punchline:', e.message); }
 }
 
 // ── Deduplication helpers ─────────────────────────────────────
@@ -781,7 +797,7 @@ async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25
 
 // ── Admin: update a joke ──────────────────────────────────────
 async function updateJoke(id, fields) {
-  const allowed = ['title', 'story', 'punchline', 'category', 'is_hot', 'is_nsfw', 'is_archived'];
+  const allowed = ['title', 'story', 'punchline', 'category', 'is_hot', 'is_nsfw', 'is_archived', 'no_punch'];
   if (fields.category !== undefined) fields = { ...fields, category: categoryName(fields.category) };
   const sets = [], vals = [];
   for (const [k, v] of Object.entries(fields)) {
@@ -791,6 +807,8 @@ async function updateJoke(id, fields) {
   const at = Object.keys(fields).filter(k => allowed.includes(k)).indexOf('is_nsfw') + 1;
   const decided = at && `is_nsfw IS DISTINCT FROM $${at}::int`;
   if (!sets.length) return false;
+  const whole = sets.findIndex(s => s.startsWith('no_punch'));
+  if (whole >= 0) sets[whole] = `no_punch = CASE WHEN COALESCE(no_punch, FALSE) = $${whole + 1}::boolean THEN no_punch ELSE $${whole + 1} END`;
   if (at) sets.push(`nsfw_by = CASE WHEN ${decided} THEN 'admin' ELSE nsfw_by END`);
   if (fields.is_archived === 0) sets.push('is_pending = 0, is_waiting = 0'); // un-archiving a submission approves it
   // The edit form always sends the archived box too, so only a change counts
@@ -1237,7 +1255,7 @@ const PAGE_LIKES = `FROM user_ratings ur JOIN jokes j ON j.id = ur.joke_id
 
 async function getPageJokes(page, { category = null, really = false, limit = 20, offset = 0 } = {}) {
   const { rows } = await pool.query(`
-    SELECT j.id, j.title, j.safe_title, j.category, j.story, j.punchline, ur.rating ${PAGE_LIKES}
+    SELECT j.id, j.title, j.safe_title, j.no_punch, j.category, j.story, j.punchline, ur.rating ${PAGE_LIKES}
       AND ($2::text IS NULL OR j.category = $2) AND ($3 = 0 OR ur.rating = 'really')
     ORDER BY ur.rating DESC, ur.rated_at DESC, j.id LIMIT $4 OFFSET $5
   `, [page.session_id, category, really ? 1 : 0, limit, offset]);
@@ -1270,7 +1288,7 @@ async function getFollowing(sessionId) {
     WHERE f.session_id = $1 ORDER BY LOWER(p.nickname)
   `, [sessionId]);
   const { rows: jokes } = await pool.query(`
-    SELECT j.id, j.title, j.safe_title, j.category, j.story, j.punchline,
+    SELECT j.id, j.title, j.safe_title, j.no_punch, j.category, j.story, j.punchline,
            (ARRAY_AGG(p.nickname ORDER BY ur.rated_at DESC))[1:3] AS liked_by, COUNT(*)::int AS likes
     FROM follows f JOIN players p ON p.page_id = f.page_id AND p.page_on = 1
     JOIN user_ratings ur ON ur.session_id = p.session_id AND ur.rating IN ('funny', 'really')
@@ -1278,7 +1296,7 @@ async function getFollowing(sessionId) {
     WHERE f.session_id = $1 AND ${LIVE} AND is_nsfw = 0
     GROUP BY j.id ORDER BY MAX(ur.rated_at) DESC LIMIT 50
   `, [sessionId]);
-  return { people, jokes: jokes.map(withSafeTitle) };
+  return { people, jokes: jokes.map(asShown).map(withSafeTitle) };
 }
 
 // ── Listen button ─────────────────────────────────────────────
@@ -1380,7 +1398,7 @@ async function takeNewLaughs(senderEmail) {
   const { rows } = await pool.query(`
     UPDATE joke_emails e SET told = 1 FROM jokes j
     WHERE j.id = e.joke_id AND e.sender = $1 AND e.rating = 'funny' AND e.told = 0
-    RETURNING j.title, j.safe_title, j.category, j.story, j.punchline
+    RETURNING j.title, j.safe_title, j.no_punch, j.category, j.story, j.punchline
   `, [hashToken(senderEmail)]);
   return rows.map(j => safeTitle(j) || j.category);
 }
@@ -1563,7 +1581,7 @@ async function getStreak(sessionId, timeZone) {
 // scan has what the joke topics in topics.js look at.
 async function getCheckedJokes() {
   const { rows } = await pool.query(`
-    SELECT j.id, j.category, j.story, j.punchline, s.data AS scan
+    SELECT j.id, j.category, j.story, j.punchline, j.no_punch, s.data AS scan
     FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
     WHERE ${LIVE} AND ${inSection(false)} AND ${FINISHED}
     ORDER BY j.quality DESC, j.id
@@ -1917,6 +1935,15 @@ async function applyNotes(notes = jokeNotes) {
   });
 }
 
+// Marks the jokes in whole-jokes.json as having no real punchline. The admin page's own choice stays.
+async function applyWhole(ids = wholeJokes) {
+  const { rowCount } = await pool.query(`
+    UPDATE jokes j SET no_punch = TRUE FROM unnest($1::text[], $2::text[]) AS t(external_id, source)
+    WHERE j.external_id = t.external_id AND j.source = t.source AND j.no_punch IS NULL
+  `, [ids, ids.map(id => SCAN_SOURCES[id.split('_')[0]])]);
+  return rowCount;
+}
+
 // Puts the jokes from dad-jokes.json and picked-jokes.json on the site. Runs just before applyScans, which stores their scans;
 // a joke with a stored scan is done, so later changes on the admin page stay. One the site
 // already has gets the corrected text, unless somebody took it off the site.
@@ -2000,34 +2027,99 @@ async function getScans(view, offset = 0, limit = 10) {
   const { rows } = await pool.query(`
     SELECT j.id, j.title, j.story, j.punchline, j.is_nsfw, j.is_held, j.quality, s.data,
            s.new_story, s.new_punchline, s.old_story, s.old_punchline, s.repair,
-           s.visible, s.pending, s.ai_ask, s.ai_answer, j.is_waiting
+           s.visible, s.pending, s.ai_ask, s.ai_answer, j.is_waiting, j.no_punch
     FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
     WHERE ${where} ORDER BY ${view === 'low' ? 'j.quality DESC NULLS LAST, ' : ''}j.id LIMIT $1 OFFSET $2
   `, [limit, offset]);
-  return { counts, jokes: rows };
+  const { rows: [last] } = await pool.query(`
+    SELECT b.id, b.action, COUNT(*)::int AS jokes FROM scan_bulk b JOIN scan_bulk_jokes c ON c.bulk_id = b.id
+    WHERE NOT b.undone GROUP BY b.id ORDER BY b.id DESC LIMIT 1`);
+  return { counts, jokes: rows, last };
 }
 
 // The letters of a joke without spaces and punctuation, to tell whether somebody rewrote it since the scan
 const lettersHash = text => `md5(regexp_replace(lower(${text}), '[^a-z0-9]', '', 'g'))`;
 const LETTERS = lettersHash('j.story || j.punchline');
 
-// Puts repairs on the site: one joke, or every one on the list of repairs, so without the pending ones.
-// A joke whose words changed since the scan is left alone.
-async function approveRepairs(jokeId = null) {
-  return inTransaction(async client => {
-    const { rowCount } = await client.query(`
+// Puts repairs on the site. A joke whose words changed since the scan is left alone.
+async function applyRepairs(client, ids) {
+  const { rowCount } = await client.query(`
       WITH picked AS (
         UPDATE joke_scans s SET repair = 'applied', old_story = j.story, old_punchline = j.punchline,
           pending = FALSE, ai_ask = NULL, ai_answer = NULL
         FROM jokes j
-        WHERE j.id = s.joke_id AND s.repair = 'waiting' AND (j.id = $1 OR ($1::int IS NULL AND ${SCAN_VIEWS.repairs}))
+        WHERE j.id = s.joke_id AND s.repair = 'waiting' AND j.id = ANY($1::int[])
           AND ${LETTERS} = s.data->>'was'
         RETURNING s.joke_id, s.new_story, s.new_punchline
       )
       UPDATE jokes j SET story = p.new_story, punchline = p.new_punchline FROM picked p WHERE j.id = p.joke_id
-    `, [jokeId]);
-    return { repaired: rowCount };
+    `, [ids]);
+  return rowCount;
+}
+const approveRepairs = async jokeId => ({ repaired: await inTransaction(client => applyRepairs(client, [jokeId])) });
+
+// ── A whole list at once ──────────────────────────────────────
+const BULK = { // what can be done with each list
+  repairs: ['approve', 'later'], ask: ['show', 'hide', 'later'], pending: ['approve', 'now']
+};
+// Everything these buttons can change about a joke
+const SCAN_STATE = `jsonb_build_object('repair', s.repair, 'visible', s.visible, 'pending', s.pending, 'ai_answer', s.ai_answer,
+  'old_story', s.old_story, 'old_punchline', s.old_punchline, 'story', j.story, 'punchline', j.punchline,
+  'is_archived', j.is_archived, 'is_pending', j.is_pending, 'is_waiting', j.is_waiting, 'is_held', j.is_held, 'removed_at', j.removed_at)`;
+
+async function bulkScans(view, action) {
+  if (!BULK[view]?.includes(action)) return { error: 'This list cannot do that' };
+  const changed = await inTransaction(async client => {
+    const { rows: [{ id }] } = await client.query('INSERT INTO scan_bulk (action) VALUES ($1) RETURNING id', [action]);
+    const { rows } = await client.query(`
+      INSERT INTO scan_bulk_jokes (bulk_id, joke_id, before)
+      SELECT $1, j.id, ${SCAN_STATE} FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
+      WHERE ${SCAN_VIEWS[view]} ${action === 'approve' ? "AND s.repair = 'waiting'" : ''}
+      RETURNING joke_id`, [id]);
+    const ids = rows.map(r => r.joke_id);
+    if (action === 'approve') await applyRepairs(client, ids);
+    else if (action === 'later' || action === 'now')
+      await client.query('UPDATE joke_scans SET pending = $2 WHERE joke_id = ANY($1)', [ids, action === 'later']);
+    else {
+      const show = action === 'show';
+      await client.query('UPDATE joke_scans SET visible = $2, pending = FALSE WHERE joke_id = ANY($1)', [ids, show ? 'shown' : 'removed']);
+      await client.query(`UPDATE jokes SET is_archived = $2, is_pending = 0, is_waiting = 0, is_held = 0,
+        removed_at = ${show ? 'NULL' : 'NOW()'} WHERE id = ANY($1)`, [ids, show ? 0 : 1]);
+    }
+    await client.query(`
+      UPDATE scan_bulk_jokes b SET after = ${SCAN_STATE} FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
+      WHERE b.bulk_id = $1 AND b.joke_id = j.id`, [id]);
+    await client.query('DELETE FROM scan_bulk_jokes WHERE bulk_id = $1 AND before = after', [id]);
+    const { rows: [{ n }] } = await client.query('SELECT COUNT(*)::int AS n FROM scan_bulk_jokes WHERE bulk_id = $1', [id]);
+    if (!n) await client.query('DELETE FROM scan_bulk WHERE id = $1', [id]);
+    return n;
   });
+  if (action === 'show' || action === 'hide') await applyQuality();
+  return { changed };
+}
+
+// Jokes that somebody changed after the button was pressed stay as they are
+async function undoBulk(bulkId) {
+  const changed = await inTransaction(async client => {
+    const { rowCount: open } = await client.query('UPDATE scan_bulk SET undone = TRUE WHERE id = $1 AND NOT undone', [bulkId]);
+    if (!open) return 0;
+    const { rows } = await client.query(`
+      SELECT j.id FROM scan_bulk_jokes b JOIN jokes j ON j.id = b.joke_id JOIN joke_scans s ON s.joke_id = j.id
+      WHERE b.bulk_id = $1 AND ${SCAN_STATE} = b.after FOR UPDATE OF j, s`, [bulkId]);
+    const ids = rows.map(r => r.id);
+    await client.query(`
+      UPDATE joke_scans s SET repair = b.before->>'repair', visible = b.before->>'visible', pending = (b.before->>'pending')::boolean,
+        ai_answer = b.before->>'ai_answer', old_story = b.before->>'old_story', old_punchline = b.before->>'old_punchline'
+      FROM scan_bulk_jokes b WHERE b.bulk_id = $1 AND b.joke_id = s.joke_id AND s.joke_id = ANY($2)`, [bulkId, ids]);
+    await client.query(`
+      UPDATE jokes j SET story = b.before->>'story', punchline = b.before->>'punchline', is_archived = (b.before->>'is_archived')::int,
+        is_pending = (b.before->>'is_pending')::int, is_waiting = (b.before->>'is_waiting')::int,
+        is_held = (b.before->>'is_held')::int, removed_at = (b.before->>'removed_at')::timestamptz
+      FROM scan_bulk_jokes b WHERE b.bulk_id = $1 AND b.joke_id = j.id AND j.id = ANY($2)`, [bulkId, ids]);
+    return ids.length;
+  });
+  await applyQuality();
+  return { changed };
 }
 
 async function skipRepair(jokeId) {
@@ -2388,7 +2480,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, applyNotes, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, applyFixes, undoHandEdit,
+  getHandEdits, applyNotes, applyWhole, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, applyFixes, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches,
   pool

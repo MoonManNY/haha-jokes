@@ -94,6 +94,7 @@
   // A list of messages, then what you say, then messages, and so on. The last one is the punchline.
   function script(joke) {
     const story = joke.story.trim();
+    if (!joke.punchline) return [story.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean)]; // a list: all of it at once
     const lines = story.split(/\n+/).map(s => s.trim()).filter(Boolean);
     if (lines.length === 4 && /^knock/i.test(lines[0]) && /who/i.test(lines[1]) && /\bwho\W*$/i.test(lines[3])) {
       return [[lines[0]], lines[1], [lines[2]], lines[3].replace(/[.?!]*$/, '?'), [joke.punchline]];
@@ -134,7 +135,7 @@
       if (me !== run) return;
       noDots();
     }
-    steps[at].forEach(t => add(t, last ? 'punch' : ''));
+    steps[at].forEach(t => add(t, last && at ? 'punch' : ''));
     if (last) {
       const under = document.createElement('div');
       under.className = 'under';
