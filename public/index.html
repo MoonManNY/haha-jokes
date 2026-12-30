@@ -347,11 +347,12 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 /* ── Category row ────────────────────────────────────────── */
 .cat-row{flex-shrink:0;display:flex;gap:7px;padding:6px 0 8px}
 /* Shows as many as fit on one line; fitCategories() hides the rest */
-.cat-top{flex:0 1 auto;min-width:0;display:flex;gap:7px;overflow:hidden}
+.cat-top{flex:0 1 auto;min-width:46px;display:flex;gap:7px;overflow:hidden}
 .cat-pill{flex-shrink:0;padding:0 14px;min-height:44px;border-radius:50px;
   border:1px solid var(--border);background:var(--surface);color:#b8b8cc;
   cursor:pointer;font-size:14px;font-weight:600;
   white-space:nowrap;transition:background .15s,color .15s}
+#catMore,#humorMore{flex-shrink:1;min-width:64px;overflow:hidden;text-overflow:ellipsis}
 .cat-pill:hover{color:var(--text)}
 .cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));
   border-color:transparent;color:#fff}
@@ -466,6 +467,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .rate-bar:has(.owner){flex-direction:column}
   .owner .skip-btn{height:44px;padding:0 26px}
   .cat-pill{padding:0 11px}
+  .report-btn span{display:none}
 }
 @media(max-height:600px){
   header{padding:5px var(--pad) 4px}
@@ -484,19 +486,18 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .card-title,.card-tags{display:none}
 }
 
-/* ── Related jokes ───────────────────────────────────────── */
-.related-wrap{flex-shrink:0;display:none;flex-direction:column;gap:6px;
-  border-top:1px solid var(--border);padding-top:12px}
-.related-label{font-size:clamp(10px,2.2vw,11px);color:var(--muted);
-  text-transform:uppercase;letter-spacing:.6px;font-weight:700}
-.related-list{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;
-  scrollbar-width:none;padding-bottom:2px}
-.related-list::-webkit-scrollbar{display:none}
-.rel-chip{flex-shrink:0;background:var(--surface);border:1px solid var(--border);
-  color:var(--muted);padding:0 14px;min-height:44px;border-radius:50px;cursor:pointer;
-  font-size:14px;transition:all .15s;white-space:nowrap;text-align:left}
-.rel-chip:hover{border-color:rgba(255,255,255,.18);color:var(--text)}
-.rel-chip:active{transform:scale(.95)}
+/* ── More like this ──────────────────────────────────────── */
+.like-btn{background:rgba(123,97,255,.16);border:1px solid rgba(150,130,255,.5);color:#d3c8ff;
+  padding:0 16px;min-height:44px;border-radius:50px;cursor:pointer;font:inherit;font-size:14px;font-weight:700;white-space:nowrap}
+.like-btn:hover{background:rgba(123,97,255,.3);color:#fff}
+.like-bar{flex-shrink:0;display:flex;align-items:center;gap:10px;margin:0 var(--pad) 6px;padding:5px 6px 5px 16px;
+  border-radius:50px;font-size:14px;font-weight:700;color:#d3c8ff;background:rgba(123,97,255,.16);border:1px solid rgba(150,130,255,.45)}
+.like-bar[hidden]{display:none}
+.like-bar:not([hidden])~.views .cat-row{display:none}
+.like-bar>span{flex:none}
+.like-title{flex:1;min-width:0;min-height:44px;background:none;border:0;color:#fff;font:inherit;text-align:left;cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.like-bar .adult-leave{min-height:44px}
 
 /* ── Report button ───────────────────────────────────────── */
 .report-btn{background:transparent;border:none;color:var(--muted);
@@ -507,7 +508,9 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   border:0;border-radius:50px;padding:0 20px;min-height:44px;background:var(--a2);color:#2a1500;
   font-size:15px;font-weight:800;cursor:pointer;white-space:nowrap;box-shadow:0 0 0 6px var(--card),0 6px 24px #000}
 .to-punch[hidden]{display:none}
-.card-foot{display:flex;justify-content:space-between;align-items:center}
+.card-foot{display:flex;align-items:center;gap:8px}
+.card-foot .share-btn{margin:0;align-self:auto}
+.card-foot .report-btn{margin-left:auto}
 
 /* ── Trending / Top toggle ───────────────────────────────── */
 .top-toggle{flex-shrink:0;display:flex;flex-wrap:wrap;gap:7px;padding:4px 0 8px}
@@ -706,6 +709,13 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <button class="adult-leave" onclick="leaveAdult()">Back to all jokes</button>
   </div>
 
+  <!-- Shown while the jokes are ones like a joke the visitor picked -->
+  <div class="like-bar" id="likeBar" hidden>
+    <span>More like</span>
+    <button class="like-title" id="likeTitle" onclick="loadSpecificJoke(likeOf.id)"></button>
+    <button class="adult-leave" onclick="leaveLike()">Back</button>
+  </div>
+
   <!-- News about jokes sent by email -->
   <div class="news-bar" role="status"><div id="newsBar" hidden>
     <span id="newsText"></span>
@@ -720,6 +730,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div class="cat-row">
         <div class="cat-top" id="catTop"></div>
         <button class="cat-pill" id="catMore" onclick="openCategories()" aria-haspopup="dialog">More ▾</button>
+        <button class="cat-pill" id="humorMore" onclick="openHumor()" aria-haspopup="dialog" hidden>Humor ▾</button>
         <button class="cat-pill adult-pill" id="adultPill" onclick="openAdult()">🔞 NSFW</button>
       </div>
       <div class="stage" id="stage">
@@ -931,6 +942,15 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   </div>
 </div>
 
+<!-- Types of humor -->
+<div class="modal-overlay" id="humorModal" onclick="if(event.target===this)closeOverlay('humorModal')">
+  <div class="modal-box" role="dialog" aria-label="Types of humor">
+    <div class="modal-title">What makes you laugh?</div>
+    <div class="cat-list" id="humorList"></div>
+    <button class="modal-cancel" onclick="closeOverlay('humorModal')">Close</button>
+  </div>
+</div>
+
 <!-- Age check for the NSFW section -->
 <div class="modal-overlay" id="ageModal" onclick="if(event.target===this)declineAge()">
   <div class="modal-box" role="dialog" aria-labelledby="ageTitle" tabindex="-1">
@@ -1006,6 +1026,8 @@ let currentJoke = null;
 let laughsFilter = 'all';
 let laughsData = [];
 let currentCategory = null;
+let currentHumor = null; // { id, name, emoji }
+let likeOf = null;       // { id, title } while the next jokes are ones like this
 let topTab = 'all';
 let reportingJokeId = null;
 let jotdShownToday = localStorage.getItem('haha_jotd') === new Date().toDateString();
@@ -1038,7 +1060,8 @@ function leaveAdult() { showSection(false); }
 
 function showSection(adult) {
   adultMode = adult;
-  currentCategory = null;
+  currentCategory = currentHumor = null;
+  setLike(null);
   document.getElementById('adultBar').hidden  = !adult;
   document.getElementById('adultPill').hidden = adult;
   document.getElementById('searchInput').value = '';
@@ -1061,7 +1084,7 @@ async function loadNextJoke() {
   showPlayMsg('<div class="spinner"></div><p>Finding your next joke…</p>');
   try {
     // Show Joke of the Day first, once per day
-    if (!jotdShownToday && !adultMode) {
+    if (!jotdShownToday && !adultMode && !likeOf && !currentHumor) {
       jotdShownToday = true;
       localStorage.setItem('haha_jotd', new Date().toDateString());
       const daily = await GET('/api/jokes/daily').catch(() => null);
@@ -1069,9 +1092,20 @@ async function loadNextJoke() {
       if (daily && !daily.error) { renderCard(daily, true); return; }
     }
     const params = new URLSearchParams();
-    if (currentCategory) params.set('category', currentCategory);
+    if (likeOf) params.set('like', likeOf.id);
+    else {
+      if (currentCategory) params.set('category', currentCategory);
+      if (currentHumor) params.set('humor', currentHumor.id);
+    }
     const joke = await GET(inSection('/api/jokes/next?' + params));
     if (turn !== loadTurn) return;
+    if (joke.done && (likeOf || currentCategory || currentHumor)) {
+      showPlayMsg(`<div style="font-size:3rem">🏁</div>
+        <p style="font-size:1.1rem;font-weight:800;color:#fff">That's all of them</p>
+        <p>You've seen every joke ${likeOf ? 'like that one' : 'of this kind'}.</p>
+        <button class="done-btn" onclick="${likeOf ? 'leaveLike()' : "setCategory('', true)"}">${likeOf ? 'Back to the other jokes' : 'Show all jokes'}</button>`);
+      return;
+    }
     if (joke.done) {
       showPlayMsg(`<div style="font-size:3rem">🏆</div>
         <p style="font-size:1.1rem;font-weight:800;color:#fff">You've seen everything!</p>
@@ -1126,10 +1160,10 @@ function buildCard(joke, isDaily = false) {
     <div class="card-story">${storyHtml(joke.story)}</div>
     <div class="punchline">${esc(joke.punchline)}</div>
     <div class="card-foot">
+      ${likeButton(joke)}
       <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">🔗 Share</button>
-      <button class="report-btn" onclick="openReport(${joke.id},event)" >🚩 Report</button>
-    </div>
-    <div class="related-wrap"><div class="related-label">More like this</div><div class="related-list"></div></div>`;
+      <button class="report-btn" onclick="openReport(${joke.id},event)" aria-label="Report">🚩<span> Report</span></button>
+    </div>`;
   return el;
 }
 
@@ -1149,7 +1183,6 @@ function renderCard(joke, isDaily = false) {
   cuePunchline();
   attachSwipe(card);
   refreshStats();
-  loadRelated(joke);
 }
 
 
@@ -1313,6 +1346,7 @@ function renderLaughs() {
           Read full story ↓
         </button>
         <button class="expand-btn" onclick="toggleChange(${j.id})" id="cb${j.id}" aria-expanded="false">Change rating</button>
+        ${likeButton(j)}
         <span class="lcard-date">${dateStr}</span>
       </div>
       <div class="lcard-change" id="cr${j.id}" hidden>${changeButtons(j)}</div>
@@ -1405,6 +1439,7 @@ function renderTop(jokes) {
               <span class="vote-counts">🤣${j.really_count||0} 😄${j.funny_count||0} 😑${j.not_count||0}</span>
               <span class="tag tc" style="font-size:10px">${esc(j.category)}</span>
             </div>
+            <div>${likeButton(j)}</div>
           </div>
         </div>`;
       }).join('');
@@ -1594,6 +1629,7 @@ function renderSearchResults(jokes, q) {
           <button class="${hn('funny')}"  onclick="searchRate(${j.id},'funny')">😄 Funny</button>
           <button class="${hn('really')}" onclick="searchRate(${j.id},'really')">🤣 Really</button>
         </div>
+        ${likeButton(j)}
         ${ratingBadge}
       </div>
     </div>`;
@@ -1695,6 +1731,7 @@ const CAT_EMOJI = {Animals:'🐾','At Work':'👔',Bar:'🍺',Blonde:'👱',Chil
   'Police Jokes':'🚓',Programming:'💻',Puns:'🎭',Reddit:'🤖',Relationships:'💑',Religion:'⛪',Riddles:'🧩',Spooky:'👻',
   Sports:'⚽',Christmas:'🎄','Chuck Norris':'💪',default:'😂'};
 let categories = []; // biggest first; only ones with enough jokes
+let humorTypes = [];
 
 async function loadCategories() {
   const adult = adultMode;
@@ -1704,15 +1741,32 @@ async function loadCategories() {
     if (Array.isArray(cats)) categories = cats;
   } catch(e) {}
   showCategories();
+  loadHumor();
 }
 
-function categoryPill(cat) {
+// The types of humor, only ones with enough jokes in the picked category
+async function loadHumor() {
+  const adult = adultMode, cat = currentCategory;
+  try {
+    const types = await GET(inSection('/api/humor' + (cat ? '?category=' + encodeURIComponent(cat) : '')));
+    if (adult !== adultMode || cat !== currentCategory) return;
+    if (Array.isArray(types)) humorTypes = types;
+  } catch(e) {}
+  showCategories();
+}
+
+function pill(text, active, onclick) {
   const btn = document.createElement('button');
-  btn.className = 'cat-pill' + ((cat || null) === currentCategory ? ' active' : '');
-  btn.textContent = cat ? (CAT_EMOJI[cat] || CAT_EMOJI.default) + ' ' + cat : 'All';
-  btn.onclick = () => setCategory(cat);
+  btn.className = 'cat-pill' + (active ? ' active' : '');
+  btn.textContent = text;
+  btn.onclick = onclick;
   return btn;
 }
+// The one without a category is All, which also ends the humor filter
+const categoryPill = cat => cat
+  ? pill((CAT_EMOJI[cat] || CAT_EMOJI.default) + ' ' + cat, !likeOf && cat === currentCategory, () => setCategory(cat))
+  : pill('All', !likeOf && !currentCategory && !currentHumor, () => setCategory('', true));
+const humorPill = h => pill(h ? h.emoji + ' ' + h.name : 'Any humor', !likeOf && h?.id === currentHumor?.id, () => setHumor(h));
 
 // The NSFW section is also in the full list, because that is where people look for it
 function adultPill() {
@@ -1727,9 +1781,15 @@ function showCategories() {
   // Misc is the biggest but says the least, so it is only in the full list
   const top = categories.filter(c => c !== 'Misc').slice(0, 8);
   document.getElementById('catTop').replaceChildren(...['', ...top].map(categoryPill));
-  const list = ['', ...[...categories].sort()].map(categoryPill);
+  const list = [...categories].sort().map(categoryPill);
+  list.unshift(pill('All topics', !likeOf && !currentCategory, () => setCategory('')));
   if (!adultMode) list.splice(1, 0, adultPill());
   document.getElementById('catList').replaceChildren(...list);
+  document.getElementById('humorList').replaceChildren(...[null, ...humorTypes].map(humorPill));
+  const humor = document.getElementById('humorMore'), picked = !likeOf && currentHumor;
+  humor.hidden = !humorTypes.length && !currentHumor;
+  humor.textContent = (picked ? picked.emoji + ' ' + picked.name : 'Humor') + ' ▾';
+  humor.classList.toggle('active', !!picked);
   fitCategories();
 }
 
@@ -1740,8 +1800,8 @@ function fitCategories() {
   if (!row.parentElement.clientWidth) return; // another view is open
   pills.forEach(p => p.hidden = false);
   const label = shown => {
-    const away = currentCategory && !shown.some(p => p.classList.contains('active'));
-    more.textContent = (away ? (CAT_EMOJI[currentCategory] || CAT_EMOJI.default) + ' ' + currentCategory : 'More') + ' ▾';
+    const away = !likeOf && currentCategory && !shown.some(p => p.classList.contains('active'));
+    more.textContent = (away ? (CAT_EMOJI[currentCategory] || CAT_EMOJI.default) + ' ' + currentCategory : shown.length > 1 ? 'More' : 'Topics') + ' ▾';
     more.classList.toggle('active', !!away);
   };
   label(pills);
@@ -1754,10 +1814,24 @@ function openCategories() {
   document.querySelector('#catList button').focus();
 }
 
-function setCategory(cat) {
+function setCategory(cat, anyHumor = false) {
   currentCategory = cat || null;
+  if (anyHumor) currentHumor = null;
   closeOverlay('catModal');
-  showCategories();
+  setLike(null);
+  loadHumor();
+  loadNextJoke();
+}
+
+function openHumor() {
+  document.getElementById('humorModal').classList.add('open');
+  document.querySelector('#humorList button').focus();
+}
+
+function setHumor(type) {
+  currentHumor = type;
+  closeOverlay('humorModal');
+  setLike(null);
   loadNextJoke();
 }
 
@@ -1973,24 +2047,35 @@ async function submitJoke() {
 
 
 // ═══════════════════════════════════════════════════════════
-// RELATED JOKES
+// MORE LIKE THIS
 // ═══════════════════════════════════════════════════════════
-async function loadRelated(joke) {
-  const wrap = document.querySelector('.card:last-of-type .related-wrap');
-  try {
-    const related = await GET(`/api/jokes/${joke.id}/related`);
-    if (!related || related.length === 0 || currentJoke !== joke) return;
-    wrap.querySelector('.related-list').innerHTML = related.map(j =>
-      `<button class="rel-chip" onclick="loadSpecificJoke(${j.id})">${esc(j.title || j.category)}</button>`
-    ).join('');
-    wrap.style.display = 'flex';
-  } catch(e) {}
+// From here on the next jokes are of the same kind, until the visitor goes back
+const likeButton = j => `<button class="like-btn" data-title="${esc(j.title || j.category)}" onclick="moreLike(${j.id},this.dataset.title)">More like this</button>`;
+
+function moreLike(id, title) {
+  setLike({ id, title });
+  showView('Play');
+  currentJoke = null; // rating keys must not work while the card leaves
+  dismissCard('left', loadNextJoke);
+}
+
+function setLike(joke) {
+  likeOf = joke;
+  document.getElementById('likeBar').hidden = !joke;
+  document.getElementById('likeTitle').textContent = joke ? joke.title : '';
+  showCategories();
+}
+
+function leaveLike() {
+  setLike(null);
+  loadNextJoke();
 }
 
 async function loadSpecificJoke(id) {
+  const turn = ++loadTurn;
   try {
     const joke = await GET(`/api/jokes/${id}`);
-    if (joke && !joke.error) dismissCard('right', () => renderCard(joke));
+    if (turn === loadTurn && joke && !joke.error) dismissCard('right', () => renderCard(joke));
   } catch(e) {}
 }
 
@@ -2145,7 +2230,8 @@ function renderFollowing({ people, jokes }) {
         <div class="card-story" style="margin:8px 0">${storyHtml(j.story)}</div>
         <div class="punchline">${esc(j.punchline)}</div>
         <div class="lcard-foot"><span class="lcard-date">Liked by ${j.liked_by.map(esc).join(', ')}${j.likes > j.liked_by.length ? ' and others' : ''}</span>
-          <a class="expand-btn" href="/?joke=${j.id}">Rate it yourself</a></div>
+          <a class="expand-btn" href="/?joke=${j.id}">Rate it yourself</a>
+          ${likeButton(j)}</div>
       </div>`).join('') : '<div class="laughs-empty"><p>The jokes they like will show up here.</p></div>'}`;
 }
 
