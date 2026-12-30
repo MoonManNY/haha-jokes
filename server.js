@@ -12,7 +12,7 @@ const {
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
-  getTrendingJokes, getRelatedJokes,
+  getTrendingJokes, getJokeLike, getHumor,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
@@ -32,6 +32,7 @@ const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
+const { safeTitle, withSafeTitle } = require('./titles');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -55,7 +56,8 @@ function jsonForScript(obj) { return JSON.stringify(obj).replace(/</g, '\\u003c'
 // external_id of older submissions contains the submitter's session id — never send it out
 function publicJoke(joke) {
   if (!joke) return joke;
-  const { external_id, ...rest } = joke;
+  // and quality is our own rating, which visitors don't get to see
+  const { external_id, quality, ...rest } = withSafeTitle(joke);
   return rest;
 }
 
@@ -207,7 +209,10 @@ app.get('/api/jokes/next', async (req, res) => {
     const categories = req.query.categories
       ? req.query.categories.split(',').map(c => c.trim()).filter(Boolean)
       : null;
-    const joke = await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories);
+    // like=5 asks for the next joke of the same kind as joke 5
+    const joke = req.query.like
+      ? await getJokeLike(parseInt(req.query.like) || 0, req.sid, isAdult(req))
+      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null);
     if (!joke) return res.json({ done: true });
     res.json(publicJoke(joke));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -267,6 +272,12 @@ app.post('/api/nickname', nicknameLimiter, async (req, res) => {
 // Category list
 app.get('/api/categories', async (req, res) => {
   try { res.json(await getCategories(isAdult(req))); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Types of humor to pick from
+app.get('/api/humor', async (req, res) => {
+  try { res.json(await getHumor(isAdult(req), req.query.category || null)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -418,15 +429,6 @@ app.post('/api/admin/scrape', async (_req, res) => {
 app.get('/api/jokes/trending', async (req, res) => {
   try { res.json((await getTrendingJokes(48, 20, isAdult(req))).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
-});
-
-// Related jokes
-app.get('/api/jokes/:id(\\d+)/related', async (req, res) => {
-  try {
-    const joke = await getPublicJokeById(Number(req.params.id));
-    if (!joke) return res.json([]);
-    res.json(await getRelatedJokes(joke.id, joke.category, req.sid, 3, !!joke.is_nsfw));
-  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Report a joke
@@ -970,7 +972,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
       return res.send(emailLinkPage('An 18+ joke', `<h1>🔞 This joke is for adults</h1><p>Are you 18 or older?</p><br/>
 <a href="/?joke=${joke.id}">Open it on HaHa.com</a><br/><br/><a href="/">Show me the other jokes</a>`));
     }
-    const title   = escHtml(joke.title || joke.category);
+    const title   = escHtml(safeTitle(joke) || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
     const desc    = escHtml((preview + ' …' + joke.punchline).substring(0, 300));
     const url     = `${siteUrl(req)}/share/${joke.id}`;
@@ -1057,7 +1059,7 @@ app.get('/daily', async (req, res) => {
     const dailyUrl = `${host}/daily`;
     const imgUrl   = `${host}/api/jokes/${joke.id}/og-image?v=2`;
     const dateStr  = new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' });
-    const title    = escHtml(joke.title || joke.category);
+    const title    = escHtml(safeTitle(joke) || joke.category);
     const desc     = escHtml((joke.story.split('\n\n')[0].substring(0, 200) + ' … ' + joke.punchline).substring(0, 300));
     res.send(`<!DOCTYPE html>
 <html lang="en">

@@ -42,10 +42,10 @@
       <div class="booth"><div class="punchline" aria-live="polite">${esc(joke.punchline)}</div>
         <div class="half l"></div><div class="half r"></div><div class="pelmet" aria-hidden="true">${stitches}</div></div>
       <div class="card-foot">
+        ${likeButton(joke)}
         <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">Share</button>
         <button class="report-btn" onclick="openReport(${joke.id},event)">Report</button>
-      </div>
-      <div class="related-wrap"><div class="related-label">More like this</div><div class="related-list"></div></div></div>`;
+      </div></div>`;
     el.querySelector('.booth').onclick = reveal;
     return el;
   };

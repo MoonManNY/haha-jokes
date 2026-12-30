@@ -4,12 +4,14 @@ const classics = require('./classics');
 const { madeUpName } = require('./leaderboard');
 const { cleanJoke, isVisible } = require('./cleanup');
 const { categoryName } = require('./categories');
+const { safeTitle, withSafeTitle } = require('./titles');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
 const jokeScans = require('./joke-scans.json');
 const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhazdadjoke.com, with their scans
 const pickedJokes = require('./picked-jokes.json'); // widely told jokes for subjects that had too few, the same way
 const readyJokes = [...dadJokes, ...pickedJokes];
+const jokeNotes = require('./joke-notes.json'); // why each joke is funny, and a safe title where its own gives it away
 // Which source each kind of joke number in joke-scans.json belongs to
 const SCAN_SOURCES = {
   wocka: 'wocka.com', stupid: 'stupidstuff.org', dadjoke: 'icanhazdadjoke.com', jokeapi: 'jokeapi.dev',
@@ -22,6 +24,7 @@ const SCAN_SOURCES = {
 const { findSimilarPairs, KnownJokes } = require('./similar');
 const { lowQuality, pickBetter, MIN_VOTES } = require('./quality');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
+const { HUMOR, humorNotes, JokeFinder, MAX_ALIKE } = require('./more-like-this');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -118,6 +121,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_waiting  INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS is_low      INTEGER NOT NULL DEFAULT 0`);
   await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS quality     DOUBLE PRECISION`);
+  await pool.query(`ALTER TABLE jokes ADD COLUMN IF NOT EXISTS safe_title  TEXT`); // shown instead of title, see applyNotes
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS reports (
@@ -324,6 +328,15 @@ async function initDb() {
       scanned_at    DATE
     )
   `);
+  // Why each joke is funny, for people who don't get it (joke-notes.json). In a table of its own, so that
+  // it can't reach visitors along with the joke's other columns before we decide to show it.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS joke_notes (
+      joke_id   INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      explainer TEXT NOT NULL,
+      noted_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
   try {
     const n = await holdUncheckedImports();
     if (n) console.log(`[DB] Moved ${n} imported jokes to the waiting list`);
@@ -346,6 +359,10 @@ async function initDb() {
     if (id) seeded++;
   }
   if (seeded > 0) console.log(`[DB] Added ${seeded} new classic jokes.`);
+  try {
+    const n = await applyNotes();
+    if (n) console.log(`[DB] Stored why ${n} jokes are funny`);
+  } catch (e) { console.warn('[DB] Could not store the joke notes:', e.message); }
 }
 
 // ── Deduplication helpers ─────────────────────────────────────
@@ -443,20 +460,23 @@ async function insertJoke(joke) {
 }
 
 // ── Get next joke (with simple recommendation) ────────────────
-async function getNextJoke(sessionId, category, adult = false, categories = null) {
-  const filterClause = `AND ${LIVE} AND ${inSection(adult)}`;
-
-  // Multi-category collection filter
-  if (categories && categories.length > 0) {
+async function getNextJoke(sessionId, category, adult = false, categories = null, humor = null) {
+  const pick = async (names, notes) => {
+    const params = [sessionId];
+    let more = '';
+    if (names) { params.push(names); more += ` AND category = ANY($${params.length})`; }
+    if (notes) { params.push(notes); more += ` AND ${hasHumor(params.length)}`; }
     const { rows } = await pool.query(`
       SELECT * FROM jokes
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
-      ${filterClause}
-      AND category = ANY($2)
+      AND ${LIVE} AND ${inSection(adult)}${more}
       ORDER BY ${BEST_FIRST} LIMIT 1
-    `, [sessionId, categories]);
+    `, params);
     return rows[0] || null;
-  }
+  };
+  const notes = humor && (humorNotes(humor) || []); // an unknown type fits no joke
+
+  if (category || categories?.length) return pick(categories?.length ? categories : [category], notes);
 
   const { rows: liked } = await pool.query(`
     SELECT j.category, COUNT(*) AS n
@@ -466,39 +486,11 @@ async function getNextJoke(sessionId, category, adult = false, categories = null
     GROUP BY j.category
     ORDER BY n DESC LIMIT 3
   `, [sessionId]);
-
-  const likedCats = liked.map(r => r.category);
-
-  if (!category && likedCats.length > 0 && Math.random() < 0.65) {
-    const cat = likedCats[Math.floor(Math.random() * likedCats.length)];
-    const { rows } = await pool.query(`
-      SELECT * FROM jokes
-      WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
-      ${filterClause}
-      AND category = $2
-      ORDER BY ${BEST_FIRST} LIMIT 1
-    `, [sessionId, cat]);
-    if (rows[0]) return rows[0];
+  if (liked.length && Math.random() < 0.65) {
+    const joke = await pick([liked[Math.floor(Math.random() * liked.length)].category], notes);
+    if (joke) return joke;
   }
-
-  if (category) {
-    const { rows } = await pool.query(`
-      SELECT * FROM jokes
-      WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
-      ${filterClause}
-      AND category = $2
-      ORDER BY ${BEST_FIRST} LIMIT 1
-    `, [sessionId, category]);
-    return rows[0] || null;
-  }
-
-  const { rows } = await pool.query(`
-    SELECT * FROM jokes
-    WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
-    ${filterClause}
-    ORDER BY ${BEST_FIRST} LIMIT 1
-  `, [sessionId]);
-  return rows[0] || null;
+  return pick(null, notes);
 }
 
 // ── Rate a joke ───────────────────────────────────────────────
@@ -781,6 +773,9 @@ async function updateJoke(id, fields) {
   // The edit form always sends the archived box too, so only a change counts
   if (fields.is_archived === 0) sets.push('removed_at = NULL');
   else if (fields.is_archived)  sets.push('removed_at = CASE WHEN is_archived = 0 THEN NOW() ELSE removed_at END');
+  // A new title from the admin page is the one to show
+  const newTitle = Object.keys(fields).filter(k => allowed.includes(k)).indexOf('title') + 1;
+  if (newTitle) sets.push(`safe_title = CASE WHEN title IS DISTINCT FROM $${newTitle} THEN NULL ELSE safe_title END`);
   vals.push(id);
   await pool.query(`UPDATE jokes SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   return true;
@@ -902,16 +897,63 @@ async function getTrendingJokes(hours = 48, limit = 20, adult = false) {
   return rows;
 }
 
-// ── Related jokes (same category, unrated) ───────────────────
-async function getRelatedJokes(jokeId, category, sessionId, limit = 3, adult = false) {
+// ── More like this ────────────────────────────────────────────
+// What was noted about every joke on the site, kept in memory: comparing one joke with all of them takes
+// a few milliseconds then. Loaded again after a while, for jokes that were added or put back.
+const FINDER_MINUTES = 10;
+let finder = null, finderAt = 0, loadingFinder = null;
+async function getFinder() {
+  if (finder && Date.now() - finderAt < FINDER_MINUTES * 60000) return finder;
+  loadingFinder ??= pool.query(`
+    SELECT j.id, j.external_id, j.category, ${SCAN_NOTES} AS scan
+    FROM jokes j JOIN joke_scans s ON s.joke_id = j.id WHERE ${LIVE}
+  `).then(({ rows }) => { finder = new JokeFinder(rows); finderAt = Date.now(); return finder; })
+    .finally(() => { loadingFinder = null; });
+  return loadingFinder;
+}
+const SCAN_NOTES = ['topics', 'categories', 'humor', 'format', 'tone', 'age', 'same']
+  .reduce((sql, k, i) => `${sql}${i ? ', ' : ''}'${k}', s.data->'${k}'`, 'jsonb_build_object(') + ')';
+
+// The joke most like this one that the visitor hasn't rated or skipped, or null when they have seen all of them
+async function getJokeLike(jokeId, sessionId, adult = false) {
+  const { rows: [joke] } = await pool.query(`
+    SELECT j.*, CASE WHEN s.joke_id IS NOT NULL THEN ${SCAN_NOTES} END AS scan
+    FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id WHERE j.id = $1 AND ${LIVE}
+  `, [jokeId]);
+  if (!joke) return null;
+  const ids = (await getFinder()).alike(joke).slice(0, 600).map(j => j.id);
   const { rows } = await pool.query(`
-    SELECT id, title, category, story, punchline FROM jokes
-    WHERE category = $1 AND id != $2 AND ${LIVE} AND ${inSection(adult)}
-      AND id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $3)
-    ORDER BY is_hot DESC, (really_count + funny_count) DESC
-    LIMIT $4
-  `, [category, jokeId, sessionId, limit]);
-  return rows;
+    SELECT j.*, EXISTS (SELECT 1 FROM user_ratings WHERE session_id = $2 AND joke_id = j.id) AS seen
+    FROM jokes j WHERE id = ANY($1::int[]) AND ${LIVE} AND ${inSection(adult)}
+    ORDER BY array_position($1::int[], id) LIMIT 2 * ${MAX_ALIKE}
+  `, [ids, sessionId]);
+  // A joke that is there twice, in nearly the same words, counts once
+  const known = new KnownJokes(), text = j => `${j.story} ${j.punchline}`;
+  known.add(joke.id, text(joke));
+  let n = 0;
+  for (const { seen, ...j } of rows) {
+    if (known.closest(text(j), SAME_WORDS)) continue;
+    if (!seen) return j;
+    if (++n >= MAX_ALIKE) return null;
+    known.add(j.id, text(j));
+  }
+  return null;
+}
+const SAME_WORDS = 0.6;
+
+// ── Types of humor ────────────────────────────────────────────
+const hasHumor = n => `EXISTS (SELECT 1 FROM joke_scans s WHERE s.joke_id = jokes.id AND s.data->'humor' ?| $${n}::text[])`;
+
+// The types with enough jokes in this section, and in this category if one is picked
+async function getHumor(adult = false, category = null) {
+  const { rows } = await pool.query(`
+    SELECT s.data->'humor' AS notes, COUNT(*)::int AS n
+    FROM jokes JOIN joke_scans s ON s.joke_id = jokes.id
+    WHERE ${LIVE} AND ${inSection(adult)} AND ($1::text IS NULL OR category = $1)
+    GROUP BY s.data->'humor'
+  `, [category]);
+  const jokes = h => rows.reduce((sum, r) => sum + (r.notes?.some(x => h.notes.includes(x)) ? r.n : 0), 0);
+  return HUMOR.filter(h => jokes(h) >= (category ? 10 : MIN_CATEGORY_JOKES)).map(({ id, name, emoji }) => ({ id, name, emoji }));
 }
 
 // ── Email subscribers ─────────────────────────────────────────
@@ -1172,7 +1214,7 @@ const PAGE_LIKES = `FROM user_ratings ur JOIN jokes j ON j.id = ur.joke_id
 
 async function getPageJokes(page, { category = null, really = false, limit = 20, offset = 0 } = {}) {
   const { rows } = await pool.query(`
-    SELECT j.id, j.title, j.category, j.story, j.punchline, ur.rating ${PAGE_LIKES}
+    SELECT j.id, j.title, j.safe_title, j.category, j.story, j.punchline, ur.rating ${PAGE_LIKES}
       AND ($2::text IS NULL OR j.category = $2) AND ($3 = 0 OR ur.rating = 'really')
     ORDER BY ur.rating DESC, ur.rated_at DESC, j.id LIMIT $4 OFFSET $5
   `, [page.session_id, category, really ? 1 : 0, limit, offset]);
@@ -1205,7 +1247,7 @@ async function getFollowing(sessionId) {
     WHERE f.session_id = $1 ORDER BY LOWER(p.nickname)
   `, [sessionId]);
   const { rows: jokes } = await pool.query(`
-    SELECT j.id, j.title, j.category, j.story, j.punchline,
+    SELECT j.id, j.title, j.safe_title, j.category, j.story, j.punchline,
            (ARRAY_AGG(p.nickname ORDER BY ur.rated_at DESC))[1:3] AS liked_by, COUNT(*)::int AS likes
     FROM follows f JOIN players p ON p.page_id = f.page_id AND p.page_on = 1
     JOIN user_ratings ur ON ur.session_id = p.session_id AND ur.rating IN ('funny', 'really')
@@ -1213,7 +1255,7 @@ async function getFollowing(sessionId) {
     WHERE f.session_id = $1 AND ${LIVE} AND is_nsfw = 0
     GROUP BY j.id ORDER BY MAX(ur.rated_at) DESC LIMIT 50
   `, [sessionId]);
-  return { people, jokes };
+  return { people, jokes: jokes.map(withSafeTitle) };
 }
 
 async function getNicknames() {
@@ -1293,9 +1335,9 @@ async function takeNewLaughs(senderEmail) {
   const { rows } = await pool.query(`
     UPDATE joke_emails e SET told = 1 FROM jokes j
     WHERE j.id = e.joke_id AND e.sender = $1 AND e.rating = 'funny' AND e.told = 0
-    RETURNING COALESCE(j.title, j.category) AS title
+    RETURNING j.title, j.safe_title, j.category, j.story, j.punchline
   `, [hashToken(senderEmail)]);
-  return rows.map(r => r.title);
+  return rows.map(j => safeTitle(j) || j.category);
 }
 
 // ── The sender's own list of friends ─────────────────────────
@@ -1797,6 +1839,36 @@ async function applyScans() {
   });
 }
 
+// Stores joke-notes.json: why each joke is funny (joke_notes, not shown to visitors yet) and a title that
+// doesn't give the punchline away, where the joke's own did. Unlike a scan, a note that changes in the
+// file is stored again, so notes can be added to jokes that were read long ago.
+// `from` is the title Claude read: if somebody gives the joke another title, that one is shown.
+// Our own classics have no external_id; their notes use builtin_ and the joke's short_hash.
+const lettersOf = c => `regexp_replace(lower(${c}), '[^a-z0-9]', '', 'g')`;
+async function applyNotes(notes = jokeNotes) {
+  const col = f => notes.map(f);
+  return inTransaction(async client => {
+    const { rowCount } = await client.query(`
+      WITH n AS (
+        SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS t(external_id, source, explainer, title, from_title)
+      ), found AS (
+        SELECT DISTINCT ON (j.id) j.id, n.explainer, n.title, n.from_title FROM n JOIN jokes j ON j.source = n.source
+          AND n.external_id = CASE WHEN j.source = 'builtin' THEN 'builtin_' || j.short_hash ELSE j.external_id END
+        ORDER BY j.id
+      ), titled AS (
+        UPDATE jokes j SET safe_title = f.title FROM found f
+        WHERE j.id = f.id AND j.safe_title IS DISTINCT FROM f.title
+          AND (f.title IS NULL OR ${lettersOf('j.title')} = ${lettersOf('f.from_title')})
+      )
+      INSERT INTO joke_notes (joke_id, explainer) SELECT id, explainer FROM found
+      ON CONFLICT (joke_id) DO UPDATE SET explainer = EXCLUDED.explainer, noted_at = NOW()
+      WHERE joke_notes.explainer <> EXCLUDED.explainer
+    `, [col(n => n.id), col(n => n.id.startsWith('builtin_') ? 'builtin' : SCAN_SOURCES[n.id.split('_')[0]]),
+      col(n => n.explain), col(n => n.title ?? null), col(n => n.from ?? null)]);
+    return rowCount;
+  });
+}
+
 // Puts the jokes from dad-jokes.json and picked-jokes.json on the site. Runs just before applyScans, which stores their scans;
 // a joke with a stored scan is done, so later changes on the admin page stay. One the site
 // already has gets the corrected text, unless somebody took it off the site.
@@ -2169,7 +2241,7 @@ module.exports = {
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
-  getTrendingJokes, getRelatedJokes,
+  getTrendingJokes, getJokeLike, getHumor,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken,
   getSubscribers, unsubscribeByToken,
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
@@ -2183,7 +2255,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
+  getHandEdits, applyNotes, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches,
   pool

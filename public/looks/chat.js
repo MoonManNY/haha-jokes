@@ -137,8 +137,8 @@
     if (last) {
       const under = document.createElement('div');
       under.className = 'under';
-      under.innerHTML = `<button>Share</button><button>Report</button>`;
-      under.firstChild.onclick = e => shareJoke(joke.id, joke.is_nsfw ? 1 : 0, e);
+      under.innerHTML = `${likeButton(joke)}<button>Share</button><button>Report</button>`;
+      under.children[1].onclick = e => shareJoke(joke.id, joke.is_nsfw ? 1 : 0, e);
       under.lastChild.onclick = e => openReport(joke.id, e);
       box.append(under);
     }
@@ -229,23 +229,28 @@
   const place = c => c === 'Misc' ? 1000 : order.includes(c) ? order.indexOf(c) : 999;
   window.showCategories = () => {
     const list = () => {
-      const all = [contact('', { name: 'Everyone', face: '😂', color: '#ffd447' }, 'All jokes', !currentCategory, () => setCategory(null)),
+      const all = [contact('', { name: 'Everyone', face: '😂', color: '#ffd447' }, 'All jokes', !likeOf && !currentCategory && !currentHumor, () => setCategory(null, true)),
         // The people in the order above, then categories without a person. "Misc" says the least, so it is last.
         ...[...categories].sort((a, b) => place(a) - place(b))
-          .map(c => contact(c, who(c), c, c === currentCategory, () => setCategory(c)))];
-      if (!adultMode) all.splice(5, 0, contact('', { name: 'After dark', face: '🌙', color: '#c3c8d8' }, 'NSFW, 18+', false, openAdult));
+          .map(c => contact(c, who(c), c, !likeOf && c === currentCategory, () => setCategory(c)))];
+      const mood = !likeOf && currentHumor;
+      if (humorTypes.length || currentHumor) {
+        all.splice(1, 0, contact('', { name: mood ? mood.name : 'Your mood', face: mood ? mood.emoji : '🎲', color: '#ffc8e4' }, 'Pick a type of humor', !!mood, openHumor));
+      }
+      if (!adultMode) all.splice(6, 0, contact('', { name: 'After dark', face: '🌙', color: '#c3c8d8' }, 'NSFW, 18+', false, openAdult));
       return all;
     };
     $('catTop').replaceChildren(...list());
     $('sideCats').replaceChildren(...list());
+    showHumor();
     $('catTop').querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   };
   window.fitCategories = () => {};
 
   // Another contact is another conversation
-  for (const name of ['setCategory', 'showSection']) {
+  for (const name of ['setCategory', 'setHumor', 'showSection']) {
     const shared = window[name];
-    window[name] = arg => { fresh = true; shared(arg); };
+    window[name] = (...args) => { fresh = true; shared(...args); };
   }
   buttons('');
 })();
