@@ -38,7 +38,7 @@ async function sendEmail(message) {
 
 function jokeBlock(j, rank, base) {
   const title    = String(safeTitle(j) || j.category).replace(/</g,'&lt;');
-  const story    = j.story.split('\n\n')[0].replace(/</g,'&lt;').replace(/\n/g,'<br>');
+  const story    = j.story.trim().replace(/</g,'&lt;').replace(/\n/g,'<br>'); // all of it: many jokes have several paragraphs
   const punchline = String(j.punchline).replace(/</g,'&lt;');
   return `
   <div style="margin:20px 0;padding:20px;background:#1a1a2e;border-radius:12px;border-left:4px solid #ff3c6e;font-family:system-ui,sans-serif">
