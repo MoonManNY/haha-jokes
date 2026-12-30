@@ -40,22 +40,24 @@
       <h1 class="card-title">${esc(joke.title || joke.category)}</h1>
       ${listenButton(joke)}
       <div class="card-story">${storyHtml(joke.story)}</div>
-      <div class="booth"><div class="punchline" aria-live="polite">${esc(joke.punchline)}</div>
-        <div class="half l"></div><div class="half r"></div><div class="pelmet" aria-hidden="true">${stitches}</div></div>
+      ${!joke.punchline ? '' : `<div class="booth"><div class="punchline" aria-live="polite">${esc(joke.punchline)}</div>
+        <div class="half l"></div><div class="half r"></div><div class="pelmet" aria-hidden="true">${stitches}</div></div>`}
       <div class="card-foot">
         ${likeButton(joke)}
         <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">Share</button>
         <button class="report-btn" onclick="openReport(${joke.id},event)">Report</button>
       </div></div>`;
-    el.querySelector('.booth').onclick = reveal;
+    if (joke.punchline) el.querySelector('.booth').onclick = reveal;
     return el;
   };
 
   const drawJoke = window.renderCard;
   window.renderCard = (joke, isDaily) => {
     drawJoke(joke, isDaily);
-    $('rateBar').style.display = 'none';
-    bar.hidden = false;
+    // A list has no punchline, so there is no curtain to open
+    openedAt = Date.now();
+    bar.hidden = !joke.punchline;
+    if (joke.punchline) $('rateBar').style.display = 'none';
   };
   const message = window.showPlayMsg;
   window.showPlayMsg = html => { bar.hidden = true; message(html); };
@@ -81,7 +83,7 @@
 
   // The rating buttons appear where the curtain button was: a double tap must not rate the joke
   const save = window.rate;
-  window.rate = r => { if (booth()?.classList.contains('open') && Date.now() - openedAt > 500) save(r); };
+  window.rate = r => { if ((!booth() || booth().classList.contains('open')) && Date.now() - openedAt > 500) save(r); };
 
   // Space skips in today's look. Here it opens the curtain, and does nothing once it is open.
   document.addEventListener('keydown', e => {

@@ -46,7 +46,7 @@ function shareSvg(joke) {
   const top = 312 - (lines.length - 1) * step / 2 + size * 0.35;
   const text = lines.map((l, i) =>
     `<text x="80" y="${(top + i * step).toFixed(1)}" font-size="${size}" font-weight="bold" fill="#fff">${esc(l)}</text>`).join('');
-  const button = joke.is_nsfw ? 'Open it if you are 18 or older' : 'Tap for the punchline';
+  const button = joke.is_nsfw ? 'Open it if you are 18 or older' : joke.punchline === '' ? 'Tap to read it all' : 'Tap for the punchline';
   const width = joke.is_nsfw ? 500 : 384;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Lato">
   <defs>

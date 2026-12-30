@@ -397,6 +397,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <div class="form-row">
       <label>Punchline</label>
       <textarea class="form-ta" id="ePunch" style="min-height:66px"></textarea>
+      <label class="toggle-item" style="margin-top:8px"><input type="checkbox" id="eWhole"/> No punchline: show it all as one text, without the punchline box</label>
     </div>
     <div class="form-row-h">
       <div class="form-row">
@@ -574,6 +575,7 @@ async function openEdit(id, scan = false) {
   document.getElementById('eHot').checked      = !!j.is_hot;
   document.getElementById('eNsfw').checked     = !!j.is_nsfw;
   document.getElementById('eArchived').checked = !!j.is_archived;
+  document.getElementById('eWhole').checked    = !!j.no_punch;
   document.getElementById('modalBg').classList.add('open');
 }
 
@@ -592,7 +594,8 @@ async function saveEdit() {
     category:    document.getElementById('eCat').value.trim(),
     is_hot:      document.getElementById('eHot').checked      ? 1 : 0,
     is_nsfw:     document.getElementById('eNsfw').checked     ? 1 : 0,
-    is_archived: document.getElementById('eArchived').checked ? 1 : 0
+    is_archived: document.getElementById('eArchived').checked ? 1 : 0,
+    no_punch:    document.getElementById('eWhole').checked
   };
   if (editingScan) {
     const r = await api('POST', `/api/admin/scans/${editingId}/edit`, { story: fields.story, punchline: fields.punchline });

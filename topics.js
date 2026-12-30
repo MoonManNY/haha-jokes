@@ -1,6 +1,7 @@
 // Pages with the best jokes about one subject (/jokes/dad-jokes, ...), made for people who search on Google.
 // Only checked jokes with finished text are used (getCheckedJokes in db.js). A page opens by itself
 // once enough jokes fit it, so a subject can be listed here before it has any.
+const { asShown } = require('./whole');
 const { plain } = require('./share-image');
 const { KnownJokes } = require('./similar');
 
@@ -167,9 +168,9 @@ function topicPage(topic, topics, site) {
 <h1>${topic.emoji} The ${n} Best ${esc(topic.name)}</h1>
 <p class="intro">${esc(topic.intro)}</p>
 <ol>
-${topic.jokes.map(j => `<li>
-<p class="story">${esc(j.story)}</p>
-<p class="punch">${esc(j.punchline)}</p>
+${topic.jokes.map(asShown).map(j => `<li>
+<p class="story">${esc(j.story)}</p>${j.punchline ? `
+<p class="punch">${esc(j.punchline)}</p>` : ''}
 <p class="links"><a href="/?joke=${j.id}">Rate it</a><a href="/share/${j.id}">Share it</a></p>
 </li>`).join('\n')}
 </ol>

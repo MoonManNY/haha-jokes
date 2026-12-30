@@ -6,6 +6,7 @@
 
 const { plain } = require('./share-image');
 const { safeTitle } = require('./titles');
+const { asShown } = require('./whole');
 
 const DEFAULT_FROM = 'HaHa.com <jokes@mail.haha.com>';
 
@@ -37,6 +38,7 @@ async function sendEmail(message) {
 }
 
 function jokeBlock(j, rank, base) {
+  j = asShown(j);
   const title    = String(safeTitle(j) || j.category).replace(/</g,'&lt;');
   const story    = j.story.trim().replace(/</g,'&lt;').replace(/\n/g,'<br>'); // all of it: many jokes have several paragraphs
   const punchline = String(j.punchline).replace(/</g,'&lt;');
@@ -45,7 +47,7 @@ function jokeBlock(j, rank, base) {
     <div style="font-size:11px;color:#7b61ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">#${rank} &middot; ${String(j.category).replace(/</g,'&lt;')}</div>
     <div style="font-size:18px;font-weight:800;color:#fff;margin-bottom:10px">${title}</div>
     <div style="color:#b0b0cc;line-height:1.7;margin-bottom:12px">${story}</div>
-    <div style="color:#ffb347;font-style:italic;border-left:3px solid #ffb347;padding-left:12px;font-weight:700">${punchline}</div>
+    ${punchline && `<div style="color:#ffb347;font-style:italic;border-left:3px solid #ffb347;padding-left:12px;font-weight:700">${punchline}</div>`}
     <div style="margin-top:14px">
       <a href="${base}/?joke=${j.id}" style="color:#7b61ff;font-size:13px;text-decoration:none">Read on HaHa.com &#8594;</a>
     </div>
@@ -59,11 +61,12 @@ const rateUrl = (base, token, joke, rating) => `${base}/rate/${token}/${joke.id}
 function rateableJoke(joke, base, token, heading) {
   const button = (rating, label) =>
     `<a href="${rateUrl(base, token, joke, rating)}" style="display:inline-block;margin:4px;padding:10px 16px;border:1px solid #55557a;border-radius:50px;color:#fff;font-size:14px;font-weight:700;text-decoration:none">${label}</a>`;
+  joke = asShown(joke);
   return `
     <div style="margin:32px 0 0;padding:20px;background:#1a1a2e;border-radius:12px;border-left:4px solid #ff3c6e;text-align:left">
       <div style="font-size:12px;color:#a594ff;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px">${heading}</div>
       <div style="color:#d0d0e0;font-size:15px;line-height:1.7;margin-bottom:12px">${html(joke.story)}</div>
-      <div style="color:#ffb347;font-size:15px;line-height:1.6;font-style:italic;font-weight:700">${html(joke.punchline)}</div>
+      ${joke.punchline ? `<div style="color:#ffb347;font-size:15px;line-height:1.6;font-style:italic;font-weight:700">${html(joke.punchline)}</div>` : ''}
       <div style="text-align:center;margin-top:20px">
         ${button('really', '&#x1F923; Really Funny')}${button('funny', '&#x1F604; Funny')}${button('not', '&#x1F611; Not Funny')}
       </div>
@@ -117,7 +120,8 @@ async function sendDigestEmail(sub, jokes, base, climb) {
 // base: the site's address. joke may be null.
 async function sendWelcome(email, base, token, joke) {
   const confirmUrl = `${base}/confirm/${token}`;
-  const jokeText = joke ? `Here's one to start with:\n\n${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
+  joke = asShown(joke);
+  const jokeText = joke ? `Here's one to start with:\n\n${plain(joke.story)}\n\n${joke.punchline && plain(joke.punchline) + '\n\n'}` +
     `Rate it:\nReally funny: ${rateUrl(base, token, joke, 'really')}\nFunny: ${rateUrl(base, token, joke, 'funny')}\nNot funny: ${rateUrl(base, token, joke, 'not')}\n\n` : '';
   const jokeHtml = joke ? rateableJoke(joke, base, token, "Here's one to start with") : '';
   await sendEmail({
@@ -182,6 +186,7 @@ async function sendLoginLink(email, base, token) {
 // Built from tables with plain colors behind the gradients, because Outlook knows little else.
 // pageUrl: the page with the jokes the sender liked, if they have one.
 async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
+  joke = asShown(joke);
   const safe  = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const lines = s => safe(String(s).trim()).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
   const stopUrl = `${base}/unsubscribe/friend/${token}`;
@@ -200,7 +205,7 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
     },
     text: `${sender} thought this would make you laugh:\n\n` +
-          `${plain(joke.story)}\n\n${plain(joke.punchline)}\n\n` +
+          `${plain(joke.story)}\n\n${joke.punchline && plain(joke.punchline) + '\n\n'}` +
           `Did it? Tap one and get another joke:\nFunny: ${feltUrl('funny')}\nNot funny: ${feltUrl('not')}\n\n` +
           (pageUrl ? `See the jokes ${sender} likes: ${pageUrl}\n\n` : '') +
           `Join HaHa.com for free and get the 5 funniest jokes every week: ${joinUrl}\n\n` +
@@ -221,9 +226,9 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
     <tr><td bgcolor="#ff3c6e" style="height:6px;line-height:6px;font-size:0;border-radius:20px 20px 0 0;background-image:linear-gradient(90deg,#7b61ff,#ff3c6e,#ffb347)">&nbsp;</td></tr>
     <tr><td bgcolor="#1a1a34" style="padding:32px 28px 34px;border-radius:0 0 20px 20px">
       <div style="color:#ffffff;font-size:${setupSize}px;line-height:1.6">${lines(joke.story)}</div>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 30px"><tr>
+      ${!joke.punchline ? '<div style="height:30px"></div>' : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 30px"><tr>
         <td bgcolor="#ffb347" style="padding:20px 22px;border-radius:14px;color:#2a1600;font-size:20px;font-weight:800;line-height:1.5">${lines(joke.punchline)}</td>
-      </tr></table>
+      </tr></table>`}
       <div style="color:#ffffff;font-size:16px;font-weight:700;text-align:center;padding-bottom:14px">Did it make you laugh?</div>
       ${buttons(`${cell(feltUrl('funny'), '&#x1F602; Funny', '#ff3c6e', 24)}<td width="10" style="width:10px;font-size:0">&nbsp;</td>${cell(feltUrl('not'), '&#x1F610; Not funny', '#3a3a66', 20)}`)}${pageUrl ? `
       <div style="padding-top:22px;text-align:center"><a href="${pageUrl}" style="color:#b8a9ff;font-size:16px;font-weight:700">See the jokes ${safe(sender)} likes</a></div>` : ''}
