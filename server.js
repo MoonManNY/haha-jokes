@@ -13,7 +13,7 @@ const {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
-  requestDigest, allowConfirmResend, confirmByToken, rateByToken,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   countListen, getListens,
@@ -548,15 +548,18 @@ app.post('/confirm/:token', async (req, res) => {
   } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
-// Rating buttons in the welcome email. The choice is highlighted and one tap saves it.
+// Rating buttons in our emails. The choice is highlighted and one tap saves it. Saving also
+// confirms the weekly email (John's decision, 2026-12-30), so the page says so first.
 const EMAIL_RATINGS = { really: '🤣 Really Funny', funny: '😄 Funny', not: '😑 Not Funny' };
 
-app.get('/rate/:token/:id(\\d+)/:rating(really|funny|not)', (req, res) => {
+app.get('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) => {
   const { token, id, rating } = req.params;
   const others = Object.keys(EMAIL_RATINGS).filter(r => r !== rating);
   const form = (r, label, cls) => `<form method="post" action="/rate/${encodeURIComponent(token)}/${id}/${r}"><button class="${cls}">${label}</button></form>`;
+  const signedUp = await isTokenConfirmed(token).catch(() => false);
+  const note = signedUp ? '' : '<p>This also signs you up for the 5 funniest jokes every week. Unsubscribe any time.</p>';
   res.send(emailLinkPage('Rate this joke',
-    `<h1>${EMAIL_RATINGS[rating]}?</h1>${form(rating, 'Save my rating', '')}<p>Changed your mind?</p>` +
+    `<h1>${EMAIL_RATINGS[rating]}?</h1>${form(rating, 'Save my rating', '')}${note}<p>Changed your mind?</p>` +
     others.map(r => form(r, EMAIL_RATINGS[r], 'alt')).join('')));
 });
 
@@ -565,8 +568,9 @@ app.post('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) =>
     const { token, id, rating } = req.params;
     const result = await rateByToken(token, Number(id), rating);
     if (!result) return res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>You can still rate jokes on the site.</p><br/><a href="/">Go to HaHa.com</a>'));
-    const more = result.confirmed ? '' : `<p>Want the top 5 jokes every week?</p><form method="post" action="/confirm/${encodeURIComponent(token)}"><button>Yes, send me jokes</button></form>`;
-    res.send(emailLinkPage('Rating saved', `<h1>Rating saved!</h1><p>${EMAIL_RATINGS[rating]}. It's in your HaHa.com ratings.</p>${more}<br/><a href="/">Go to HaHa.com</a>`));
+    res.send(emailLinkPage('Rating saved', `<h1>Thanks for the rating!</h1><p>${EMAIL_RATINGS[rating]}. It's in your HaHa.com ratings.</p>
+<p>You're signed up for the weekly email with the 5 funniest jokes.</p><br/><a href="/">Go to HaHa.com</a><br/><br/>
+<p>Don't want the weekly email?</p><form method="post" action="/unsubscribe/${encodeURIComponent(result.unsubToken)}"><button class="alt">Unsubscribe</button></form>`));
   } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
