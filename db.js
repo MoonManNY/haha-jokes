@@ -11,6 +11,7 @@ const jokeScans = require('./joke-scans.json');
 const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhazdadjoke.com, with their scans
 const pickedJokes = require('./picked-jokes.json'); // widely told jokes for subjects that had too few, the same way
 const readyJokes = [...dadJokes, ...pickedJokes];
+const jokeFixes = require('./joke-fixes.json'); // jokes Claude fixed the way John asked on the admin page
 const jokeNotes = require('./joke-notes.json'); // why each joke is funny, and a safe title where its own gives it away
 // Which source each kind of joke number in joke-scans.json belongs to
 const SCAN_SOURCES = {
@@ -328,6 +329,14 @@ async function initDb() {
       scanned_at    DATE
     )
   `);
+  await pool.query(`
+    ALTER TABLE joke_scans
+      ADD COLUMN IF NOT EXISTS pending    BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS by_request BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS ai_ask     TEXT,
+      ADD COLUMN IF NOT EXISTS ai_asked   TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS ai_answer  TEXT
+  `);
   // Why each joke is funny, for people who don't get it (joke-notes.json). In a table of its own, so that
   // it can't reach visitors along with the joke's other columns before we decide to show it.
   await pool.query(`
@@ -359,6 +368,10 @@ async function initDb() {
     const n = await applyScans();
     if (n) console.log(`[DB] Stored the scans of ${n} jokes`);
   } catch (e) { console.warn('[DB] Could not store the joke scans:', e.message); }
+  try {
+    const n = await applyFixes();
+    if (n) console.log(`[DB] Stored ${n} answers to notes for AI`);
+  } catch (e) { console.warn('[DB] Could not store the answers to notes for AI:', e.message); }
   try { await applyQuality(); }
   catch (e) { console.warn('[DB] Could not apply the quality bar:', e.message); }
 
@@ -1822,6 +1835,9 @@ async function undoHandEdit(jokeId) {
 // Each joke in joke-scans.json is stored once, so a restart never repeats or overrides anything.
 //   repair:  'waiting' for approval, 'applied' or 'skipped'. NULL = nothing to repair.
 //   visible: 'hidden' by the scan, 'ask' = John decides, 'shown' or 'removed' = John decided. NULL = fine.
+//   pending: John can't decide yet. The joke waits on its own list, and "Approve all" leaves it alone.
+//   ai_ask:  what John wants AI to change (see applyFixes). Until it is settled the joke is on that list only.
+//   by_request: the new text is John's own or was made for him, so it shows also when the joke is off the site.
 // Storing a scan settles whether the joke is 18+ (never against the admin page's choice), hides the
 // jokes with advice 'hide', and lets held back and waiting jokes with advice 'keep' onto the site. A waiting
 // joke with advice 'review' stays off the site until John decides.
@@ -1962,10 +1978,15 @@ async function getWaitingJokes(limit = 200) {
   return { total, jokes: rows };
 }
 
+const REPAIR = "s.repair = 'waiting' AND ((j.is_archived = 0 AND j.is_low = 0) OR s.by_request)";
+const ASK = "s.visible = 'ask' AND ((j.is_archived = 0 AND j.is_low = 0) OR j.is_waiting = 1)";
+const UNTOUCHED = 'NOT s.pending AND s.ai_ask IS NULL';
 const SCAN_VIEWS = {
-  repairs: "s.repair = 'waiting' AND j.is_archived = 0 AND j.is_low = 0",
+  repairs: `${REPAIR} AND ${UNTOUCHED}`,
+  ask: `${ASK} AND ${UNTOUCHED}`,
+  pending: `s.pending AND s.ai_ask IS NULL AND ((${REPAIR}) OR (${ASK}))`,
+  ai: 's.ai_ask IS NOT NULL',
   approved: "s.repair = 'applied'",
-  ask: "s.visible = 'ask' AND ((j.is_archived = 0 AND j.is_low = 0) OR j.is_waiting = 1)",
   hidden: "s.visible = 'hidden' AND j.is_archived = 1",
   low: 'j.is_low = 1 AND j.is_archived = 0'
 };
@@ -1978,7 +1999,8 @@ async function getScans(view, offset = 0, limit = 10) {
   `);
   const { rows } = await pool.query(`
     SELECT j.id, j.title, j.story, j.punchline, j.is_nsfw, j.is_held, j.quality, s.data,
-           s.new_story, s.new_punchline, s.old_story, s.old_punchline, s.repair
+           s.new_story, s.new_punchline, s.old_story, s.old_punchline, s.repair,
+           s.visible, s.pending, s.ai_ask, s.ai_answer, j.is_waiting
     FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
     WHERE ${where} ORDER BY ${view === 'low' ? 'j.quality DESC NULLS LAST, ' : ''}j.id LIMIT $1 OFFSET $2
   `, [limit, offset]);
@@ -1986,17 +2008,19 @@ async function getScans(view, offset = 0, limit = 10) {
 }
 
 // The letters of a joke without spaces and punctuation, to tell whether somebody rewrote it since the scan
-const LETTERS = "md5(regexp_replace(lower(j.story || j.punchline), '[^a-z0-9]', '', 'g'))";
+const lettersHash = text => `md5(regexp_replace(lower(${text}), '[^a-z0-9]', '', 'g'))`;
+const LETTERS = lettersHash('j.story || j.punchline');
 
-// Puts repairs on the site: one joke, or every one still waiting. A joke whose words changed since the
-// scan is left alone.
+// Puts repairs on the site: one joke, or every one on the list of repairs, so without the pending ones.
+// A joke whose words changed since the scan is left alone.
 async function approveRepairs(jokeId = null) {
   return inTransaction(async client => {
     const { rowCount } = await client.query(`
       WITH picked AS (
-        UPDATE joke_scans s SET repair = 'applied', old_story = j.story, old_punchline = j.punchline
+        UPDATE joke_scans s SET repair = 'applied', old_story = j.story, old_punchline = j.punchline,
+          pending = FALSE, ai_ask = NULL, ai_answer = NULL
         FROM jokes j
-        WHERE j.id = s.joke_id AND s.repair = 'waiting' AND j.is_archived = 0 AND j.is_low = 0 AND ($1::int IS NULL OR j.id = $1)
+        WHERE j.id = s.joke_id AND s.repair = 'waiting' AND (j.id = $1 OR ($1::int IS NULL AND ${SCAN_VIEWS.repairs}))
           AND ${LETTERS} = s.data->>'was'
         RETURNING s.joke_id, s.new_story, s.new_punchline
       )
@@ -2008,7 +2032,7 @@ async function approveRepairs(jokeId = null) {
 
 async function skipRepair(jokeId) {
   const { rowCount } = await pool.query(
-    "UPDATE joke_scans SET repair = 'skipped' WHERE joke_id = $1 AND repair = 'waiting'", [jokeId]);
+    "UPDATE joke_scans SET repair = 'skipped', pending = FALSE, ai_ask = NULL, ai_answer = NULL WHERE joke_id = $1 AND repair = 'waiting'", [jokeId]);
   return { skipped: rowCount };
 }
 
@@ -2028,10 +2052,86 @@ async function undoRepairs(jokeId = null) {
   });
 }
 
+// John can't decide on a joke yet (or takes it off the pending list again)
+async function setPending(jokeId, pending) {
+  const { rowCount } = await pool.query('UPDATE joke_scans SET pending = $2 WHERE joke_id = $1', [jokeId, pending]);
+  return { changed: rowCount };
+}
+
+// John's own text for a joke. It counts as an approved repair, so it can be undone like one. Saving the
+// words the joke already has means that the waiting repair isn't wanted.
+async function editScan(jokeId, story, punchline) {
+  return inTransaction(async client => {
+    const { rows: [j] } = await client.query(`
+      SELECT j.story, j.punchline, s.repair, s.new_story, s.new_punchline, s.old_story, s.old_punchline
+      FROM joke_scans s JOIN jokes j ON j.id = s.joke_id WHERE j.id = $1 FOR UPDATE`, [jokeId]);
+    if (!j) return { changed: 0 };
+    const done = 'by_request = TRUE, pending = FALSE, ai_ask = NULL, ai_answer = NULL';
+    if (story === j.story && punchline === j.punchline) {
+      const { rowCount } = await client.query(
+        `UPDATE joke_scans SET repair = 'skipped', ${done} WHERE joke_id = $1 AND repair = 'waiting'`, [jokeId]);
+      return { changed: rowCount };
+    }
+    // Undo goes back to the text from before the first change
+    const again = j.repair === 'applied' && j.story === j.new_story && j.punchline === j.new_punchline;
+    const old = again ? [j.old_story, j.old_punchline] : [j.story, j.punchline];
+    await client.query(`
+      UPDATE joke_scans SET repair = 'applied', new_story = $2, new_punchline = $3, old_story = $4, old_punchline = $5,
+        data = jsonb_set(data, '{was}', to_jsonb(${lettersHash('$4::text || $5::text')})), ${done}
+      WHERE joke_id = $1`, [jokeId, story, punchline, ...old]);
+    await client.query('UPDATE jokes SET story = $2, punchline = $3 WHERE id = $1', [jokeId, story, punchline]);
+    return { changed: 1 };
+  });
+}
+
+// ── Notes for AI ──────────────────────────────────────────────
+// John writes what to change in a joke. That costs nothing: the note waits until the next time Claude
+// reads jokes, and the answer comes back in joke-fixes.json: either a new text, which goes on the list of
+// repairs to approve, or only an answer. An answer belongs to one note, by the time it was written, and
+// a joke whose words changed since Claude read it (was) is left for the next time.
+async function askAi(jokeId, note) {
+  const { rowCount } = await pool.query(`
+    UPDATE joke_scans SET ai_ask = $2, ai_asked = CASE WHEN $2::text IS NULL THEN NULL ELSE date_trunc('milliseconds', NOW()) END, ai_answer = NULL
+    WHERE joke_id = $1`, [jokeId, note || null]);
+  return { changed: rowCount };
+}
+
+async function getAiNotes() {
+  const { rows } = await pool.query(`
+    SELECT j.id, s.ai_asked AS asked, s.ai_ask AS note, j.title, j.story, j.punchline, ${LETTERS} AS was,
+           CASE WHEN s.repair = 'waiting' THEN s.new_story END AS repair_story,
+           CASE WHEN s.repair = 'waiting' THEN s.new_punchline END AS repair_punchline
+    FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
+    WHERE s.ai_ask IS NOT NULL AND s.ai_answer IS NULL ORDER BY s.ai_asked LIMIT 200`);
+  return rows;
+}
+
+async function applyFixes(fixes = jokeFixes) {
+  const col = f => fixes.map(f);
+  const { rowCount } = await pool.query(`
+    WITH f AS (
+      SELECT * FROM unnest($1::int[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::text[])
+        AS t(id, asked, was, story, punchline, answer)
+    )
+    UPDATE joke_scans s SET
+      new_story = COALESCE(f.story, s.new_story), new_punchline = COALESCE(f.punchline, s.new_punchline),
+      repair = CASE WHEN f.story IS NULL THEN s.repair ELSE 'waiting' END,
+      by_request = s.by_request OR f.story IS NOT NULL,
+      pending = s.pending AND f.story IS NULL,
+      data = CASE WHEN f.story IS NULL THEN s.data
+        ELSE s.data || jsonb_build_object('was', f.was, 'note', 'You asked: ' || s.ai_ask || COALESCE(E'\n' || f.answer, '')) END,
+      ai_ask = CASE WHEN f.story IS NULL THEN s.ai_ask END,
+      ai_answer = CASE WHEN f.story IS NULL THEN f.answer END
+    FROM f JOIN jokes j ON j.id = f.id
+    WHERE s.joke_id = f.id AND s.ai_asked = f.asked AND s.ai_ask IS NOT NULL AND s.ai_answer IS NULL AND ${LETTERS} = f.was
+  `, [col(f => f.id), col(f => f.asked), col(f => f.was), col(f => f.story ?? null), col(f => f.punchline ?? null), col(f => f.answer ?? null)]);
+  return rowCount;
+}
+
 // John's answer for a joke the scan hid or wasn't sure about
 async function decideScan(jokeId, show) {
   const { rowCount } = await pool.query(
-    `UPDATE joke_scans SET visible = $2 WHERE joke_id = $1
+    `UPDATE joke_scans SET visible = $2, pending = FALSE WHERE joke_id = $1
      AND (visible IS NOT NULL OR joke_id IN (SELECT id FROM jokes WHERE is_low = 1))`, [jokeId, show ? 'shown' : 'removed']);
   if (rowCount) {
     await archiveJoke(jokeId, !show);
@@ -2288,7 +2388,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, applyNotes, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, undoHandEdit,
+  getHandEdits, applyNotes, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, applyFixes, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches,
   pool

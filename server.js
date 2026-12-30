@@ -25,7 +25,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, getHandEdits, undoHandEdit,
+  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches
 } = require('./db');
@@ -305,6 +305,14 @@ app.get('/api/jokes/search', async (req, res) => {
 app.get('/api/jokes/waiting', async (_req, res) => {
   res.set('X-Robots-Tag', 'noindex');
   try { res.json(await getWaitingJokes()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// John's notes for AI that wait for an answer. Open for the same reason: the daily run answers them, and
+// the admin page says that a note should only be about the joke.
+app.get('/api/jokes/ai-notes', async (_req, res) => {
+  res.set('X-Robots-Tag', 'noindex');
+  try { res.json(await getAiNotes()); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -1236,14 +1244,28 @@ const SCAN_ACTIONS = {
   undo: id => undoRepairs(id),
   skip: id => skipRepair(id),
   show: id => decideScan(id, true),
-  hide: id => decideScan(id, false)
+  hide: id => decideScan(id, false),
+  later: id => setPending(id, true),
+  now: id => setPending(id, false)
 };
 app.post('/api/admin/scans/:action(approve|undo)-all', async (req, res) => {
   try { res.json(await SCAN_ACTIONS[req.params.action](null)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
-app.post('/api/admin/scans/:id(\\d+)/:action(approve|undo|skip|show|hide)', async (req, res) => {
+app.post('/api/admin/scans/:id(\\d+)/:action(approve|undo|skip|show|hide|later|now)', async (req, res) => {
   try { res.json(await SCAN_ACTIONS[req.params.action](parseInt(req.params.id))); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: John's own text for a joke, and his note for AI about it (an empty note takes it back)
+app.post('/api/admin/scans/:id(\\d+)/edit', async (req, res) => {
+  const [story, punchline] = [req.body.story, req.body.punchline].map(t => String(t ?? '').replace(/\r\n?/g, '\n').trim());
+  if (!story || !punchline) return res.status(400).json({ error: 'A joke needs a setup and a punchline' });
+  try { res.json(await editScan(parseInt(req.params.id), story, punchline)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/scans/:id(\\d+)/ask', async (req, res) => {
+  try { res.json(await askAi(parseInt(req.params.id), String(req.body.note ?? '').trim().slice(0, 1000))); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 

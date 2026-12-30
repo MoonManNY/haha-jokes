@@ -93,6 +93,9 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .toggle-row{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px}
 .toggle-item{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:.85rem;color:#b0b0cc}
 .toggle-item input{width:16px;height:16px;cursor:pointer;accent-color:#7b61ff}
+.ai-box{margin-top:12px}
+.ai-box summary{cursor:pointer;color:#b39ddb;font-size:.85rem;padding:6px 0}
+.ai-box .form-ta{margin:6px 0 8px}
 .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 
 /* section header */
@@ -268,17 +271,6 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <span class="msg" id="catMsg"></span>
   </div>
   <div id="catList"><div class="spinner"></div></div>
-
-  <!-- Chuck Norris -->
-  <div class="section-h" id="chuck-norris" data-menu="Chuck Norris">
-    <h2>Chuck Norris</h2>
-    <span class="count-badge" id="cnCount">…</span>
-  </div>
-  <div class="btn-row">
-    <button class="btn btn-sm btn-archive" id="cnUndo" onclick="changeChuckNorris('undo')" style="display:none">↩ Bring them all back</button>
-    <button class="btn btn-primary" id="cnHide" onclick="changeChuckNorris('hide')" style="display:none">Keep only the best</button>
-    <span class="msg" id="cnMsg"></span>
-  </div>
 
   <!-- Jokes Claude has read -->
   <div class="section-h" id="repairs" data-menu="Repairs and ratings">
@@ -564,11 +556,15 @@ async function confirmDelete(id) {
 // ── Edit modal ───────────────────────────────────────────────
 let jokeCache = {};
 
-async function openEdit(id) {
+let editingScan = false; // opened from the repairs: starts with the repaired text, and saving can be undone
+async function openEdit(id, scan = false) {
   // Fetch full joke
   const j = await api('GET', `/api/admin/jokes/${id}`);
   jokeCache[id] = j;
   editingId = id;
+  editingScan = scan;
+  const r = scan && scanJokes[id];
+  if (r && r.repair === 'waiting') { j.story = r.new_story; j.punchline = r.new_punchline; }
   document.getElementById('editId').textContent = `#${id}`;
   document.getElementById('eTitle').value    = j.title    || '';
   document.getElementById('eStory').value    = j.story    || '';
@@ -598,7 +594,12 @@ async function saveEdit() {
     is_nsfw:     document.getElementById('eNsfw').checked     ? 1 : 0,
     is_archived: document.getElementById('eArchived').checked ? 1 : 0
   };
+  if (editingScan) {
+    const r = await api('POST', `/api/admin/scans/${editingId}/edit`, { story: fields.story, punchline: fields.punchline });
+    if (r.error) return alert(r.error);
+  }
   await api('PATCH', `/api/admin/jokes/${editingId}`, fields);
+  if (editingScan) loadScans(scView, scOffset);
   document.getElementById('modalBg').classList.remove('open');
   editingId = null;
   loadJokes();
@@ -822,35 +823,17 @@ function undoCategories() {
   changeCategories('undo', r => `Put ${r.restored.toLocaleString()} jokes back`);
 }
 
-// ── Chuck Norris ──────────────────────────────────────────────
-async function loadChuckNorris() {
-  const d = await api('GET', '/api/admin/chuck-norris');
-  if (d.error) { document.getElementById('cnCount').textContent = '!'; return; }
-  document.getElementById('cnCount').textContent = `${d.shown.toLocaleString()} shown, ${d.hidden.toLocaleString()} hidden`;
-  document.getElementById('cnUndo').style.display = d.hidden ? '' : 'none';
-  document.getElementById('cnHide').style.display = !d.hidden && d.shown ? '' : 'none';
-}
-async function changeChuckNorris(action) {
-  if (!confirm(action === 'undo' ? 'Show all the hidden Chuck Norris jokes again?' : 'Hide all but the best Chuck Norris jokes? You can bring them back.')) return;
-  const msg = document.getElementById('cnMsg');
-  msg.textContent = 'Working…';
-  try {
-    const r = await api('POST', `/api/admin/chuck-norris/${action}`);
-    if (r.error) throw new Error(r.error);
-    msg.textContent = 'Done';
-  } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
-  loadChuckNorris(); loadJokes();
-}
-
 // ── Jokes Claude has read ─────────────────────────────────────
 const SCAN_TABS = {
   repairs: ['Repairs to approve', 'No repairs are waiting'],
   ask: ['Keep or hide?', 'Nothing to decide'],
+  pending: ['Pending', 'Nothing is pending. Press "Decide later" on a joke to put it here.'],
+  ai: ['Notes for AI', 'No notes. Write one under any joke in these lists.'],
   low: ['Under the quality bar', 'None'],
   hidden: ['Hidden by Claude', 'None'],
   approved: ['Approved', 'You have not approved any repairs yet']
 };
-let scView = 'repairs', scOffset = 0;
+let scView = 'repairs', scOffset = 0, scanJokes = {};
 
 // Marks the words that the other text doesn't have
 function markWords(text, other, cls) {
@@ -891,6 +874,7 @@ async function loadScans(view = scView, offset = 0) {
   document.getElementById('scAll').style.display = view === 'repairs' && total ? '' : 'none';
   document.getElementById('scAll').textContent = `✅ Approve all ${total.toLocaleString()}`;
   document.getElementById('scUndoAll').style.display = view === 'approved' && total ? '' : 'none';
+  scanJokes = Object.fromEntries(d.jokes.map(j => [j.id, j]));
   const btn = (j, action, label, cls) => `<button class="btn btn-sm ${cls}" onclick="scanAction(${j.id},'${action}')">${label}</button>`;
   const side = (label, story, punchline) => `
       <div class="dup-side">
@@ -899,7 +883,14 @@ async function loadScans(view = scView, offset = 0) {
         <div class="dup-punch lb-text">${punchline}</div>
       </div>`;
   list.innerHTML = d.jokes.map(j => {
-    const compare = view === 'repairs' || view === 'approved';
+    const waiting = j.repair === 'waiting', asks = j.visible === 'ask';
+    const both = view === 'pending' || view === 'ai';
+    const compare = view === 'repairs' || view === 'approved' || (both && waiting);
+    const doubt = view === 'ask' || (both && asks);
+    const repairBtns = btn(j, 'approve', '✅ Approve', 'btn-restore') + btn(j, 'skip', 'Leave as it was', 'btn-archive');
+    const askBtns = btn(j, 'show', '👍 Keep on the site', 'btn-restore') + btn(j, 'hide', '🙈 Hide', 'btn-archive');
+    const later = btn(j, 'later', '⏳ Decide later', 'btn-archive');
+    const where = j.is_held || j.is_waiting ? ' (not on the site now)' : ' (on the site now)';
     const [os, op] = view === 'approved' ? [j.old_story, j.old_punchline] : [j.story, j.punchline];
     return `
     <div class="dup-pair">
@@ -907,17 +898,28 @@ async function loadScans(view = scView, offset = 0) {
       ${compare
         ? side('Before', markWords(os, j.new_story, 'lb-old'), markWords(op, j.new_punchline, 'lb-old')) +
           side('Repaired', markWords(j.new_story, os, 'lb-new'), markWords(j.new_punchline, op, 'lb-new'))
-        : side(view === 'low' ? `Quality ${j.quality ?? '?'}` : `${view === 'ask' ? 'My doubt' : 'Why it is hidden'}: ${esc(j.data.why || '')}${view === 'ask' ? (j.is_held ? ' (not on the site now)' : ' (on the site now)') : ''}`, esc(j.story), esc(j.punchline))}
+        : side(doubt ? `My doubt: ${esc(j.data.why || '')}${where}` : view === 'hidden' ? `Why it is hidden: ${esc(j.data.why || '')}` : `Quality ${j.quality ?? '?'}`, esc(j.story), esc(j.punchline))}
       <div style="grid-column:1/-1">
-      ${compare && j.data.note ? `<div class="dup-id">Note: ${esc(j.data.note)}</div>` : ''}
+      ${compare && doubt ? `<div class="dup-id">My doubt: ${esc(j.data.why || '')}${where}</div>` : ''}
+      ${compare && j.data.note ? `<div class="dup-id" style="white-space:pre-line">Note: ${esc(j.data.note)}</div>` : ''}
       ${scanFacts(j.data)}
       <div class="btn-row" style="margin:10px 0 0">${{
-        repairs: btn(j, 'approve', '✅ Approve', 'btn-restore') + btn(j, 'skip', 'Leave as it was', 'btn-archive'),
+        repairs: repairBtns + later,
+        pending: (waiting ? repairBtns : '') + (asks ? askBtns : '') + btn(j, 'now', '↩ Back to its list', 'btn-archive'),
+        ai: (waiting ? repairBtns : '') + (asks ? askBtns : ''),
         approved: btn(j, 'undo', '↩ Undo', 'btn-archive'),
-        ask: btn(j, 'show', '👍 Keep on the site', 'btn-restore') + btn(j, 'hide', '🙈 Hide', 'btn-archive'),
+        ask: askBtns + later,
         low: btn(j, 'show', '↩ Put back on the site', 'btn-archive'),
         hidden: btn(j, 'show', '↩ Put back on the site', 'btn-archive')
-      }[view]}</div>
+      }[view]}<button class="btn btn-sm btn-edit" onclick="openEdit(${j.id}, true)">✏️ Edit</button></div>
+      <details class="ai-box" ${j.ai_ask ? 'open' : ''}>
+        <summary>🤖 ${j.ai_answer ? 'AI answered' : j.ai_ask ? 'Waiting for AI, usually until the next morning' : 'Ask AI to fix it'}</summary>
+        ${j.ai_answer ? `<div class="dup-id">${esc(j.ai_answer)}</div>` : ''}
+        <textarea class="form-ta" id="ai${j.id}" maxlength="1000" aria-label="What should AI change?" placeholder="For example: make it shorter, and don't name a real person">${esc(j.ai_ask || '')}</textarea>
+        <button class="btn btn-sm btn-primary" onclick="askAi(${j.id})">${j.ai_ask ? 'Save the note again' : 'Save the note'}</button>
+        ${j.ai_ask ? `<button class="btn btn-sm btn-archive" onclick="askAi(${j.id}, true)">Take the note back</button>` : ''}
+        <div class="dup-id" style="margin-top:6px">Free. The fixed joke comes back under "Repairs to approve". Write only about the joke, because this list isn't private.</div>
+      </details>
       </div>
     </div>`;
   }).join('') || `<div class="empty">${SCAN_TABS[view][1]}</div>`;
@@ -927,11 +929,11 @@ async function loadScans(view = scView, offset = 0) {
     (offset + 10 < total ? `<button class="pager-btn" onclick="loadScans('${view}', ${offset + 10})">Next →</button>` : '');
 }
 
-async function changeScans(url, done) {
+async function changeScans(url, done, body) {
   const msg = document.getElementById('scMsg');
   msg.textContent = 'Working…';
   try {
-    const r = await api('POST', url);
+    const r = await api('POST', url, body);
     if (r.error) throw new Error(r.error);
     msg.textContent = done(r);
   } catch(e) { msg.textContent = 'That did not work. Nothing was changed.'; }
@@ -953,12 +955,17 @@ async function saveBar(value) {
 }
 const scanAction = (id, action) => changeScans(`/api/admin/scans/${id}/${action}`,
   r => action === 'approve' && !r.repaired ? 'This joke was edited since I read it, so I left it alone.' : '');
+function askAi(id, back) {
+  const note = back ? '' : document.getElementById('ai' + id).value.trim();
+  if (!back && !note) { document.getElementById('ai' + id).focus(); return; }
+  changeScans(`/api/admin/scans/${id}/ask`, () => back ? 'I took the note back.' : 'Saved. The joke is now under "Notes for AI".', { note });
+}
 function approveAllRepairs() {
-  if (!confirm('Put all these repairs on the site? You can undo this.')) return;
+  if (!confirm('Put all these repairs on the site? Jokes under Pending and Notes for AI are left alone. You can undo this.')) return;
   changeScans('/api/admin/scans/approve-all', r => `${r.repaired.toLocaleString()} jokes repaired.`);
 }
 function undoAllRepairs() {
-  if (!confirm('Put back the text from before all approved repairs?')) return;
+  if (!confirm('Put back the text from before all approved repairs, also in jokes you edited here? They go back to the list of repairs.')) return;
   changeScans('/api/admin/scans/undo-all', r => `${r.restored.toLocaleString()} jokes put back.`);
 }
 
@@ -1223,7 +1230,6 @@ loadNicknames();
 loadDuplicates();
 loadLineBreaks();
 loadCategories();
-loadChuckNorris();
 loadHandEdits();
 loadBar();
 loadScans();
