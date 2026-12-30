@@ -1,0 +1,132 @@
+/* The "Comedy club" look: velvet and gold, and every punchline waits behind a small curtain.
+   Colors and layout only; what happens is in club.js and in index.html. */
+@font-face{font-family:Atkinson;font-weight:200 800;font-display:swap;src:url(atkinson.woff2) format('woff2')}
+@font-face{font-family:Ultra;font-display:swap;src:url(ultra.woff2) format('woff2')}
+:root{
+  --bg:#1f0714;--surface:#31101f;--card:#31101f;--text:#fff3e6;--muted:#e0bfc4;--border:#6d3347;
+  --accent:#ffcf6b;--a2:#ffcf6b;--a3:#ffcf6b;--gold:#ffcf6b;--velvet:#a3123a;--fold:#5d0a24;--on:#3a0a19;
+  --title:Ultra,Georgia,serif;color-scheme:dark}
+html,body{font-family:Atkinson,system-ui,sans-serif}
+button,input,textarea,select{font-family:inherit}
+.blobs,.brand-logo,.prog-wrap,#hpDB,#hpSeen,#hpLoved,.sh,#toPunch,.swipe-hint{display:none!important}
+body::before{display:none}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+/* Gold where today's look has gradients */
+.brand-name{font:400 25px/1 var(--title);letter-spacing:0;background:none;-webkit-text-fill-color:currentColor;color:var(--gold)}
+.brand-tld{opacity:1}
+:is(.laughs-header,.top-header,.search-header,.submit-header){font:400 25px/1.2 var(--title)}
+:is(.laughs-header,.top-header,.search-header,.submit-header) span,.top-rank{background:none;-webkit-text-fill-color:currentColor;color:var(--gold)}
+.top-rank{font-family:var(--title);font-weight:400}
+.hpill{background:none;border:0;font-size:15px;padding:4px}
+.login-btn,.login-btn.in{background:none;border:2px solid var(--gold);color:var(--gold);border-radius:8px;box-shadow:none;font-size:16px}
+.lookbtn{border:0;background:none;width:44px;height:44px;font-size:21px;cursor:pointer}
+:is(.modal-btn,.done-btn,.submit-cta,.sub-btn){background:var(--gold);color:var(--on);border-radius:10px;box-shadow:none;font-size:16px}
+:is(.filter-btn,.ttgl).on,.ttgl.active{background:var(--gold);color:var(--on)}
+:is(.filter-btn,.ttgl,.expand-btn,.share-btn,.srbtn,.rel-chip,.modal-cancel,.reason-btn,.share-row,.top-full summary,.lb-edit){border-radius:8px}
+:is(.modal-input,.search-input,.form-textarea,.form-select,.sub-input){border-radius:8px;border-color:#a7657b}
+.modal-box{background:var(--surface);border-color:var(--border)}
+.modal-title{font:400 22px/1.2 var(--title)}
+.modal-sub,#loginModal .modal-sub{color:var(--muted)!important}
+.sub-section{background:var(--surface);border-color:var(--border)}
+:is(.card-story,.lcard-story,.scard-story,.top-preview){color:var(--text)}
+.tc{background:#5a1f36;color:#ffdfe4;border:0}
+.tag{text-transform:none;letter-spacing:0;font-size:13px}
+mark{background:#7a4a0c;color:#fff3e6}
+.score-fill{background:var(--gold)}
+.toast{background:#fff3e6;color:#1f0714;border:0;backdrop-filter:none}
+.adult-bar,.news-bar div{background:#5a1f36;border-color:var(--border);color:var(--text)}
+.tabbar{background:var(--surface);backdrop-filter:none}
+.tab{font-size:13px}
+.tab.active{color:var(--gold);box-shadow:inset 0 3px var(--gold)}
+
+/* Categories */
+.cat-row{margin:0 calc(-1*var(--pad));padding:0 10px;border-bottom:1px solid var(--border);gap:2px}
+.cat-top{gap:2px}
+.cat-pill{background:none;border:0;border-radius:0;color:var(--muted);font-size:16px;padding:0 9px}
+.cat-pill.active{background:none;color:var(--text);box-shadow:inset 0 -3px var(--gold)}
+.adult-pill{color:var(--muted);font-weight:600}
+.cat-list .cat-pill{border:1px solid var(--border);border-radius:8px}
+
+/* The joke */
+.stage{margin:0 calc(-1*var(--pad));align-items:stretch}
+.card{inset:0;background:none;border:0;border-radius:0;cursor:auto;user-select:auto;display:block;padding:22px 20px 26px;scrollbar-color:var(--border) transparent}
+.card::before{display:none}
+.card.jotd{box-shadow:none}
+.act{max-width:38em;margin:auto}
+.act .daily{color:var(--gold);font-weight:700;margin-bottom:6px}
+.card-title{font:400 clamp(25px,7vw,30px)/1.15 var(--title);color:var(--text);text-wrap:balance;margin-bottom:14px}
+.act .card-story{font-size:19px;line-height:1.55}.act .card-story p{margin-bottom:.8em}
+.booth{position:relative;margin-top:20px;border-radius:4px;overflow:hidden;background:radial-gradient(ellipse at 50% 0,#7c3350,#3d1427 75%);min-height:132px;display:grid;align-items:center;padding:36px 26px 24px}
+.booth:not(.open){cursor:pointer}
+.booth .punchline{background:none;border:0;padding:0;overflow:visible;font-style:normal;font-weight:800;font-size:22px;line-height:1.35;color:var(--gold);text-align:center;text-wrap:balance}
+.booth .punchline::after{display:none}
+.booth:not(.open) .punchline{visibility:hidden}
+.half{position:absolute;top:0;bottom:0;width:50.5%;background:repeating-linear-gradient(90deg,var(--fold) 0,var(--velvet) 13px,#c92350 20px,var(--velvet) 27px,var(--fold) 40px);transition:transform .8s cubic-bezier(.7,0,.2,1);border-bottom:7px solid var(--gold)}
+.half.l{left:0;transform-origin:left}.half.r{right:0;transform-origin:right}
+.open .half{transform:scaleX(.05)}
+.pelmet{position:absolute;inset:0 0 auto;height:20px;background:var(--fold);display:flex;gap:5px;align-items:center;justify-content:center;box-shadow:0 3px 8px #0006}
+.pelmet i{height:4px;width:4px;border-radius:4px;background:var(--gold)}.pelmet .d{width:14px}.pelmet .g{width:9px;background:none}
+.act .card-foot{margin-top:10px}
+.act .share-btn{border:0;padding:0 6px;font-size:16px}.report-btn{color:var(--muted);font-size:16px}
+.related-wrap{margin-top:12px}.related-label{text-transform:none;letter-spacing:0;font-size:15px}
+
+/* Under the joke: first the curtain, then the ratings */
+.open-bar{flex-shrink:0;display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 14px;margin:0 calc(-1*var(--pad));background:var(--surface);min-height:92px;align-items:center}
+.open-bar[hidden]{display:none}
+.open-it{background:var(--gold);color:var(--on);border:0;border-radius:10px;height:64px;font-size:19px;font-weight:800;cursor:pointer}
+.open-skip{background:none;border:0;color:var(--text);font-size:17px;font-weight:600;height:64px;padding:0 16px;cursor:pointer}
+.rate-bar{flex-direction:column!important;background:var(--surface);margin:0 calc(-1*var(--pad));padding:10px 14px!important;min-height:92px;justify-content:center}
+.rate-row{flex:none}
+.rbtn{border:0;border-radius:10px;background:#5a1f36;color:var(--text);min-height:70px;font-size:16px;font-weight:800;padding:4px}
+.rate-row .rbtn:not(.p){background:#5a1f36!important;color:var(--text)!important}
+.rate-row .rbtn.p{background:var(--gold)!important;color:var(--on)!important}
+@media(hover:hover){.rate-row .rbtn:not(.p):hover{background:var(--gold)!important;color:var(--on)!important}}
+.skip-row:not(.owner),.rate-bar .skip-btn,.kb-hint{display:none!important}
+.wing,.plaque{display:none}
+
+/* The login form is a ticket */
+#loginForm{--cut:76px;padding:96px 24px 14px;position:relative;background:#ffe3a3;color:#3a0a19;color-scheme:light;border:0;
+  -webkit-mask:radial-gradient(circle 11px at 0 var(--cut),#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 11px at 100% var(--cut),#0000 98%,#000) 100% 0/51% 100% no-repeat;
+  mask:radial-gradient(circle 11px at 0 var(--cut),#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 11px at 100% var(--cut),#0000 98%,#000) 100% 0/51% 100% no-repeat}
+#loginForm::before{content:'Admit one';position:absolute;inset:0 0 auto;height:76px;display:flex;align-items:center;padding:0 24px;background:var(--velvet);color:#ffe3a3;border-bottom:3px dashed #ffe3a3;font:400 24px/1 var(--title)}
+#loginForm::after{content:'Qui ridet, redit';text-align:center;font-style:italic;font-size:14px;color:#6b2a35}
+#loginForm .modal-title{color:#3a0a19}#loginForm .modal-sub{color:#4d1626!important}
+#loginForm .modal-input{background:#fff8e6;color:#3a0a19;border:2px solid #3a0a19}
+#loginForm .modal-btn{background:var(--velvet);color:#fff}
+#loginForm .modal-cancel{border:0;color:#3a0a19}
+#loginForm :focus-visible{outline-color:var(--velvet)}
+#loginForm .ok{color:#125c2c}#loginForm .err{color:#a00d20}
+
+@media(max-height:700px) and (max-width:999px){.card{padding-top:14px}.open-bar,.rate-bar{min-height:78px;padding-block:6px!important}.rbtn{min-height:62px}.open-it,.open-skip{height:56px}}
+@media(min-width:700px) and (max-width:999px){.shell{max-width:none}.card{padding-top:44px}.act .card-story{font-size:22px}.card-title{font-size:38px}.booth .punchline{font-size:26px}
+  .open-bar,.rate-bar{padding-inline:max(20px,calc(50% - 19em))!important}.view:not(#vPlay){padding-inline:max(28px,calc(50% - 340px))!important}}
+
+/* Computers: the curtain frames the whole page */
+@media(min-width:1000px) and (min-height:520px){
+  .wing{display:block;position:fixed;top:0;bottom:0;width:clamp(28px,4vw,104px);z-index:0;box-shadow:0 0 40px #000a;
+    background:repeating-linear-gradient(90deg,var(--fold) 0,var(--velvet) 17px,#c92350 26px,var(--velvet) 35px,var(--fold) 52px)}
+  .wing.l{left:0;border-right:5px solid var(--gold)}.wing.r{right:0;border-left:5px solid var(--gold)}
+  .shell{max-width:1760px;padding:0 clamp(48px,6.4vw,150px);column-gap:28px;grid-template-columns:200px minmax(0,1fr) 270px;grid-template-rows:86px 0 auto auto minmax(0,1fr)}
+  .tabbar{background:none}
+  .brand-name{font-size:36px}
+  .tab{font-size:17px;border-radius:0;padding:0 13px}.tab em{display:none}
+  .tab.active{background:none;color:var(--gold);box-shadow:inset 0 -3px var(--gold)}
+  .side{padding-top:22px}
+  .side h2{color:var(--gold);font-size:17px;padding-left:0}
+  .side .cat-pill{padding:0;border-radius:0;color:var(--muted);font-size:17px;min-height:38px}
+  .side .cat-pill:hover{background:none;color:var(--text)}
+  .side .cat-pill.active{background:none;box-shadow:none;color:var(--text);font-weight:800}
+  .side .adult-pill{color:var(--muted)}
+  .side-r{gap:0}
+  .fav{background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:11px 0}
+  .fav:hover b{color:var(--gold)}.fav b{font-size:17px}
+  .plaque{display:block;order:9;margin-top:24px;background:linear-gradient(160deg,#e6b04c,#b9781f);color:#2a0a10;padding:14px 16px;border-radius:3px;font-size:15px;line-height:1.4;box-shadow:inset 0 0 0 2px #7a4a0c66}
+  .plaque b{display:block;font-size:16px}
+  .card{padding:30px 40px}.card-title{font-size:38px}.act .card-story{font-size:21px;line-height:1.55}.booth .punchline{font-size:26px;padding:0}
+  .open-bar,.rate-bar{background:none;width:100%;max-width:calc(38em + 80px);margin:0 auto;padding:12px 40px 26px!important}
+  .rbtn{font-size:18px;gap:10px}
+  .modal-box{border-radius:10px}
+}
+@media(min-width:1000px) and (max-width:1199px) and (min-height:520px){.shell{grid-template-columns:180px minmax(0,1fr) 0;column-gap:20px}.tab{padding:0 9px;font-size:16px}.brand-name{font-size:28px}}
+@media(prefers-reduced-motion:reduce){.half{transition:none}}

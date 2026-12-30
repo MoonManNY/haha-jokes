@@ -10,7 +10,7 @@ const { pool } = require('./db');
 // it is index.html itself. The jokes, ratings, login and sharing in index.html serve every look.
 const LOOKS = {
   today: { name: 'Classic', ready: true },
-  club:  { name: 'Comedy club', ready: false },
+  club:  { name: 'Comedy club', ready: true },
   chat:  { name: 'Jokes text you', ready: true },
   wall:  { name: 'Refrigerator door', ready: false },
   doors: { name: 'Pick a door', ready: false }
