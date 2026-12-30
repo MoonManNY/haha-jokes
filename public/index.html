@@ -499,6 +499,20 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   text-decoration:underline;text-underline-offset:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .like-bar .adult-leave{min-height:44px}
 
+/* ── Listen ──────────────────────────────────────────────── */
+.listen-btn{align-self:flex-start;flex-shrink:0;display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 18px 0 14px;
+  border-radius:50px;border:1px solid rgba(255,179,71,.55);background:rgba(255,179,71,.14);color:#ffd08a;
+  font:inherit;font-size:15px;font-weight:800;white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums;
+  --done:0%;background-image:linear-gradient(90deg,rgba(255,179,71,.28) var(--done),transparent var(--done))}
+.listen-btn:hover{border-color:var(--a2);color:#fff}
+.listen-btn svg{width:16px;height:16px;fill:currentColor;flex:none}
+.listen-btn .pause,.listen-btn.on .play{display:none}
+.listen-btn.on .pause{display:block}
+.listen-btn small{font-size:14px;font-weight:600;opacity:.85}
+.hush .punchline{filter:blur(9px)}
+.punchline{transition:filter .25s}
+@media(prefers-reduced-motion:reduce){.punchline{transition:none}}
+
 /* ── Report button ───────────────────────────────────────── */
 .report-btn{background:transparent;border:none;color:var(--muted);
   padding:0 10px;min-height:44px;cursor:pointer;font-size:14px;
@@ -1157,6 +1171,7 @@ function buildCard(joke, isDaily = false) {
       ${jotdTag}${hotTag}${sourceTag}
     </div>
     <div class="card-title">${esc(joke.title || joke.category)}</div>
+    ${listenButton(joke)}
     <div class="card-story">${storyHtml(joke.story)}</div>
     <div class="punchline">${esc(joke.punchline)}</div>
     <div class="card-foot">
@@ -1200,6 +1215,7 @@ function goToPunchline() {
 window.addEventListener('resize', cuePunchline);
 
 function dismissCard(dir, cb) {
+  stopListening();
   document.getElementById('toPunch').hidden = true;
   const card = document.querySelector('.card');
   if (!card) { cb && cb(); return; }
@@ -1346,6 +1362,7 @@ function renderLaughs() {
           Read full story ↓
         </button>
         <button class="expand-btn" onclick="toggleChange(${j.id})" id="cb${j.id}" aria-expanded="false">Change rating</button>
+        ${listenButton(j)}
         ${likeButton(j)}
         <span class="lcard-date">${dateStr}</span>
       </div>
@@ -1439,7 +1456,7 @@ function renderTop(jokes) {
               <span class="vote-counts">🤣${j.really_count||0} 😄${j.funny_count||0} 😑${j.not_count||0}</span>
               <span class="tag tc" style="font-size:10px">${esc(j.category)}</span>
             </div>
-            <div>${likeButton(j)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">${listenButton(j)}${likeButton(j)}</div>
           </div>
         </div>`;
       }).join('');
@@ -1490,6 +1507,7 @@ let activeView = 'Play';
 function showView(name) {
   if (activeView === name) return;
   activeView = name;
+  stopListening();
   ['Play','Laughs','Top','Search','Submit'].forEach(v => {
     document.getElementById('v'+v).classList.toggle('active', v === name);
     document.getElementById('tab'+v).classList.toggle('active', v === name);
@@ -1629,6 +1647,7 @@ function renderSearchResults(jokes, q) {
           <button class="${hn('funny')}"  onclick="searchRate(${j.id},'funny')">😄 Funny</button>
           <button class="${hn('really')}" onclick="searchRate(${j.id},'really')">🤣 Really</button>
         </div>
+        ${listenButton(j)}
         ${likeButton(j)}
         ${ratingBadge}
       </div>
@@ -2045,6 +2064,56 @@ async function submitJoke() {
   }
 }
 
+
+// ═══════════════════════════════════════════════════════════
+// LISTEN
+// ═══════════════════════════════════════════════════════════
+// Some jokes come with a recording (joke.audio). It only ever starts when somebody presses the button.
+// While it plays, the written punchline on the same card stays blurred until the voice gets there.
+let voice = null, listening = null; // one player for the whole page, and the clip in it
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const listenButton = j => j.audio ? `<button class="listen-btn" data-url="${esc(j.audio.url)}" data-punch="${Number(j.audio.punch)}" data-seconds="${Number(j.audio.seconds)}"
+  onclick="listen(this)" aria-label="Listen to this joke"><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg><svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg><span>Listen</span><small>${clock(j.audio.seconds)}</small></button>` : '';
+
+function listen(btn) {
+  if (!voice) {
+    voice = new Audio();
+    ['play', 'pause', 'timeupdate', 'ended'].forEach(e => voice.addEventListener(e, showListening));
+    voice.addEventListener('error', () => {
+      if (!listening) return;
+      stopListening();
+      showToast("That one won't play right now. Try again.");
+    });
+  }
+  const { url, punch, seconds } = btn.dataset;
+  if (listening?.url === url && !voice.paused) return voice.pause();
+  if (listening?.url !== url) {
+    listening = { url, punch: Number(punch), seconds: Number(seconds) };
+    voice.src = url;
+  }
+  voice.play().catch(() => {}); // the error event above tells the visitor
+}
+
+function stopListening() {
+  if (!listening) return;
+  listening = null;
+  voice.pause();
+  showListening();
+}
+
+function showListening() {
+  document.querySelectorAll('.listen-btn').forEach(btn => {
+    const mine = listening?.url === btn.dataset.url;
+    const on = mine && !voice.paused && !voice.ended;
+    const at = mine && !voice.ended ? voice.currentTime : 0;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-label', on ? 'Pause this joke' : 'Listen to this joke');
+    btn.querySelector('span').textContent = on ? 'Pause' : 'Listen';
+    btn.querySelector('small').textContent = clock(Math.max(0, btn.dataset.seconds - at));
+    btn.style.setProperty('--done', `${Math.min(100, at / btn.dataset.seconds * 100)}%`);
+    btn.closest('.card')?.classList.toggle('hush', on && at < listening.punch);
+  });
+}
 
 // ═══════════════════════════════════════════════════════════
 // MORE LIKE THIS
