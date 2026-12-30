@@ -336,6 +336,14 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <p class="sub" id="boardState"></p>
   <div id="boardTop"><div class="spinner"></div></div>
 
+  <!-- Listen button -->
+  <div class="section-h" id="listens" data-menu="Listen button" style="margin-top:32px">
+    <h2>Listen Button</h2>
+    <span class="count-badge" id="listenCount">…</span>
+  </div>
+  <p class="sub" id="listenState"></p>
+  <div id="listenTop"><div class="spinner"></div></div>
+
   <!-- Nicknames -->
   <div class="section-h" id="nicknames" data-menu="Nicknames" style="margin-top:32px">
     <h2>Leaderboard Nicknames</h2>
@@ -688,6 +696,20 @@ async function loadLeaderboard() {
       <span class="sub-email">${p.rank}. ${esc(p.name)}</span>
       <span class="sub-date">${p.count} rated</span>
     </div>`).join('') || '<div class="empty">Nobody has rated a joke yet</div>';
+}
+
+// ── Listen button ─────────────────────────────────────────────
+async function loadListens() {
+  const d = await api('GET', '/api/admin/listens');
+  if (d.error) { document.getElementById('listenCount').textContent = '!'; return; }
+  document.getElementById('listenCount').textContent = `${d.presses} presses`;
+  document.getElementById('listenState').textContent =
+    `${d.recorded} jokes have a recording. Pressed ${d.today} times today and ${d.week} times in the last 7 days. Heard to the end ${d.finished} times.`;
+  document.getElementById('listenTop').innerHTML = d.jokes.map(j => `
+    <div class="sub-row">
+      <a class="sub-email" href="/?joke=${j.id}" target="_blank">${esc(j.title || 'Joke ' + j.id)}</a>
+      <span class="sub-date">${j.presses} pressed, ${j.finished} to the end</span>
+    </div>`).join('') || '<div class="empty">Nobody has pressed Listen yet</div>';
 }
 
 // ── Nicknames ─────────────────────────────────────────────────
@@ -1132,6 +1154,7 @@ loadReports();
 loadSubscribers();
 api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() => {});
 loadLeaderboard();
+loadListens();
 loadNicknames();
 loadDuplicates();
 loadLineBreaks();

@@ -337,6 +337,16 @@ async function initDb() {
       noted_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // How often visitors press Listen on a joke with a recording, and how often they hear it to the end
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS joke_listens (
+      joke_id  INTEGER NOT NULL REFERENCES jokes(id) ON DELETE CASCADE,
+      day      DATE NOT NULL DEFAULT CURRENT_DATE,
+      presses  INTEGER NOT NULL DEFAULT 0,
+      finished INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (joke_id, day)
+    )
+  `);
   try {
     const n = await holdUncheckedImports();
     if (n) console.log(`[DB] Moved ${n} imported jokes to the waiting list`);
@@ -1256,6 +1266,28 @@ async function getFollowing(sessionId) {
     GROUP BY j.id ORDER BY MAX(ur.rated_at) DESC LIMIT 50
   `, [sessionId]);
   return { people, jokes: jokes.map(withSafeTitle) };
+}
+
+// ── Listen button ─────────────────────────────────────────────
+// Only totals for each joke and day: nothing about who listened
+async function countListen(jokeId, finished) {
+  const what = finished ? 'finished' : 'presses';
+  await pool.query(
+    `INSERT INTO joke_listens (joke_id, ${what}) VALUES ($1, 1)
+     ON CONFLICT (joke_id, day) DO UPDATE SET ${what} = joke_listens.${what} + 1`, [jokeId]);
+}
+
+async function getListens() {
+  const { rows: [total] } = await pool.query(`
+    SELECT COALESCE(SUM(presses), 0)::int AS presses, COALESCE(SUM(finished), 0)::int AS finished,
+           COALESCE(SUM(presses) FILTER (WHERE day = CURRENT_DATE), 0)::int AS today,
+           COALESCE(SUM(presses) FILTER (WHERE day > CURRENT_DATE - 7), 0)::int AS week
+    FROM joke_listens`);
+  const { rows: jokes } = await pool.query(`
+    SELECT j.id, j.title, SUM(l.presses)::int AS presses, SUM(l.finished)::int AS finished
+    FROM joke_listens l JOIN jokes j ON j.id = l.joke_id
+    GROUP BY j.id ORDER BY SUM(l.presses) DESC, SUM(l.finished) DESC, j.id LIMIT 25`);
+  return { ...total, jokes };
 }
 
 async function getNicknames() {
@@ -2247,6 +2279,7 @@ module.exports = {
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
+  countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
   saveFriend, getFriends, forgetFriend,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,

@@ -2072,26 +2072,33 @@ async function submitJoke() {
 // While it plays, the written punchline on the same card stays blurred until the voice gets there.
 let voice = null, listening = null; // one player for the whole page, and the clip in it
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const listenButton = j => j.audio ? `<button class="listen-btn" data-url="${esc(j.audio.url)}" data-punch="${Number(j.audio.punch)}" data-seconds="${Number(j.audio.seconds)}"
+const listenButton = j => j.audio ? `<button class="listen-btn" data-id="${j.id}" data-url="${esc(j.audio.url)}" data-punch="${Number(j.audio.punch)}" data-seconds="${Number(j.audio.seconds)}"
   onclick="listen(this)" aria-label="Listen to this joke"><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg><svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg><span>Listen</span><small>${clock(j.audio.seconds)}</small></button>` : '';
 
 function listen(btn) {
   if (!voice) {
     voice = new Audio();
     ['play', 'pause', 'timeupdate', 'ended'].forEach(e => voice.addEventListener(e, showListening));
+    voice.addEventListener('ended', () => countListen(true));
     voice.addEventListener('error', () => {
       if (!listening) return;
       stopListening();
       showToast("That one won't play right now. Try again.");
     });
   }
-  const { url, punch, seconds } = btn.dataset;
+  const { id, url, punch, seconds } = btn.dataset;
   if (listening?.url === url && !voice.paused) return voice.pause();
   if (listening?.url !== url) {
-    listening = { url, punch: Number(punch), seconds: Number(seconds) };
+    listening = { id, url, punch: Number(punch), seconds: Number(seconds) };
     voice.src = url;
   }
+  if (!voice.currentTime || voice.ended) countListen(false); // going on after a pause is not a new press
   voice.play().catch(() => {}); // the error event above tells the visitor
+}
+
+// The admin page shows these totals. A count that gets lost must never bother the visitor.
+function countListen(finished) {
+  if (listening) POST(`/api/jokes/${listening.id}/listen`, { finished }).catch(() => {});
 }
 
 function stopListening() {
