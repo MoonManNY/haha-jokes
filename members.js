@@ -263,7 +263,7 @@ async function currentRound() {
   }
 }
 
-// The start of the story, so that nobody hears the punchline before the vote
+// The start of the story. The whole joke opens with a press, so that the punchline stays a surprise until then.
 function hint(story) {
   const text = String(story).replace(/\s+/g, ' ').trim();
   if (text.length <= 90) return text;
@@ -272,7 +272,7 @@ function hint(story) {
 
 async function roundJokes(round) {
   const { rows } = await pool.query(`SELECT * FROM jokes j WHERE id = ANY($1::int[]) AND ${LIVE} ORDER BY array_position($1::int[], id)`, [round.jokes]);
-  return rows.map(j => { const s = withSafeTitle(asShown(j)); return { id: j.id, title: s.title || s.category, hint: hint(s.story) }; });
+  return rows.map(j => { const s = withSafeTitle(asShown(j)); return { id: j.id, title: s.title || s.category, hint: hint(s.story), story: s.story, punchline: s.punchline }; });
 }
 
 const titleOf = joke => { const s = withSafeTitle(asShown(joke)); return s.title || s.category; };

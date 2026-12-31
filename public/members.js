@@ -5,6 +5,7 @@
   const headers = { 'X-Session-ID': sid, 'Content-Type': 'application/json' };
   // Entities already in imported jokes (&quot; …) are kept, as on the rest of the site
   const esc = s => String(s ?? '').replace(/&(?!#?\w+;)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const paragraphs = story => esc(story).split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
   const tell = (item, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: ['club', { item, place: 'members', ...more }] }));
   const day = when => new Date(when).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -47,12 +48,11 @@
 
   function showDaily({ joke, because, rating }) {
     const box = $('daily');
-    const story = esc(joke.story).split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
     box.hidden = false;
     box.dataset.joke = joke.id;
     box.innerHTML = `<h2>Today's joke, picked for you</h2>
       <p class="small">${because ? `Because you laughed at “${esc(because)}”. We noticed. We're not judging.` : 'We don\'t know your taste yet, so the cat picked this one. Rate more jokes and we\'ll do better.'}</p>
-      <div class="story"><strong>${esc(joke.title || joke.category)}</strong>${story}</div>
+      <div class="story"><strong>${esc(joke.title || joke.category)}</strong>${paragraphs(joke.story)}</div>
       ${joke.punchline ? `<button class="reveal">Show the punchline</button><div class="punch" tabindex="-1" hidden>${esc(joke.punchline)}</div>` : ''}
       <div class="rates" role="group" aria-label="Rate this joke">${FACES.map(([id, face, name]) => `<button data-rate="${id}"><em aria-hidden="true">${face}</em>${name}</button>`).join('')}</div>
       <p role="status"></p>`;
@@ -90,8 +90,11 @@
       box.querySelector('.link').onclick = () => showVote({ ...v, mine: null });
       return;
     }
-    box.innerHTML = `<h2>Which joke should we film next?</h2><p>One member, one vote, until ${day(v.ends)}. Bribes go in the usual plant pot.</p>
-      ${v.jokes.map(j => `<button class="pick" data-id="${j.id}">${esc(j.title)}<span>${esc(j.hint)}</span></button>`).join('')}<p role="status"></p>${crew}`;
+    box.innerHTML = `<h2>Which joke should we film next?</h2><p>Open a joke to read all of it, then pick one. One member, one vote, until ${day(v.ends)}. Bribes go in the usual plant pot.</p>
+      ${v.jokes.map(j => `<details class="choice" data-joke="${j.id}"><summary>${esc(j.title)}<span class="start">${esc(j.hint)}</span><span class="more">Read the whole joke</span></summary>
+        <div class="story">${paragraphs(j.story)}</div><div class="punch">${esc(j.punchline)}</div>
+        <button class="gold pick" data-id="${j.id}" aria-label="Film this one: ${esc(j.title)}">Film this one</button></details>`).join('')}<p role="status"></p>${crew}`;
+    box.querySelectorAll('.choice').forEach(d => d.ontoggle = () => { if (d.open) tell('read choice', { joke: Number(d.dataset.joke) }); });
     box.querySelectorAll('.pick').forEach(btn => btn.onclick = async () => {
       const joke = Number(btn.dataset.id);
       box.querySelectorAll('.pick').forEach(b => { b.disabled = true; });
