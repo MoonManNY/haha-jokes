@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { JokePool, favorites } = require('../next-joke');
 
-const joke = (id, more = {}) => ({ id, category: 'Misc', is_nsfw: 0, is_hot: 0, quality: 8, humor: ['pun'], ...more });
+const joke = (id, more = {}) => ({ id, external_id: `x_${id}`, category: 'Misc', is_nsfw: 0, is_hot: 0, quality: 8, humor: ['pun'], ...more });
 const none = { seen: new Set() };
 
 test('better jokes come up more often: quality 9 about e times as often as 8', () => {
@@ -31,6 +31,7 @@ test('only unseen jokes of the section, category and humor asked for', () => {
   assert.deepStrictEqual(all({ categories: ['Dad Jokes'] }), [2]);
   assert.deepStrictEqual(all({ humor: ['irony'] }), [3]);
   assert.deepStrictEqual(all({ humor: [] }), []);
+  assert.deepStrictEqual(all({ only: new Set(['x_1', 'x_4']) }), [4]);
   assert.strictEqual(pool.pick({ seen: new Set([2, 3, 4]) }), null);
 });
 

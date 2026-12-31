@@ -507,7 +507,7 @@ let jokePool = null, loadingPool = null;
 function loadJokePool() {
   const at = Date.now();
   loadingPool ??= pool.query(`
-    SELECT j.id, j.category, j.is_nsfw, j.is_hot, j.quality, s.data->'humor' AS humor
+    SELECT j.id, j.external_id, j.category, j.is_nsfw, j.is_hot, j.quality, s.data->'humor' AS humor
     FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id WHERE ${LIVE}
   `).then(({ rows }) => jokePool = Object.assign(new JokePool(rows), { at }))
     .finally(() => { loadingPool = null; });
@@ -523,8 +523,9 @@ async function getJokePool(maxAge = POOL_SECONDS) {
   return jokePool;
 }
 
+// only: external_ids to choose from, or null for every joke
 // not: jokes to leave out although they aren't rated yet, such as the one on the visitor's screen
-async function getNextJoke(sessionId, category, adult = false, categories = null, humor = null, not = []) {
+async function getNextJoke(sessionId, category, adult = false, categories = null, humor = null, only = null, not = []) {
   const { rows: rated } = await pool.query(`
     SELECT joke_id, CASE WHEN rating IN ('funny','really')
       THEN (SELECT category FROM jokes WHERE id = joke_id) END AS liked
@@ -533,10 +534,12 @@ async function getNextJoke(sessionId, category, adult = false, categories = null
   const seen = new Set([...not, ...rated.map(r => r.joke_id)]);
   const notes = humor ? humorNotes(humor) || [] : null; // an unknown type fits no joke
 
+  const chosen = only && new Set(only);
+
   const pick = async names => {
     let from = await getJokePool();
     for (let tries = 0; tries < 4; tries++) {
-      const id = from.pick({ seen, adult, categories: names, humor: notes });
+      const id = from.pick({ seen, adult, categories: names, humor: notes, only: chosen });
       if (id !== null) {
         // It may have been taken off the site or moved since the notes were loaded
         const { rows } = await pool.query(`
@@ -727,7 +730,8 @@ async function getTotalCount() {
 }
 
 // ── Full-text search ──────────────────────────────────────────
-async function searchJokes(query, sessionId, adult = false) {
+// only: external_ids to search in, or null for every joke. With it, an empty query finds all of them.
+async function searchJokes(query, sessionId, adult = false, only = null) {
   const q = `%${query}%`;
   const { rows } = await pool.query(`
     SELECT j.*,
@@ -741,9 +745,10 @@ async function searchJokes(query, sessionId, adult = false) {
        OR j.story      ILIKE $2
        OR j.punchline  ILIKE $2
        OR j.category   ILIKE $2)
-    ORDER BY j.is_hot DESC, (j.funny_count + j.really_count) DESC
-    LIMIT 40
-  `, [sessionId, q]);
+      AND ($3::text[] IS NULL OR j.external_id = ANY($3))
+    ORDER BY ${only ? 'j.quality DESC NULLS LAST, j.id' : 'j.is_hot DESC, (j.funny_count + j.really_count) DESC'}
+    LIMIT ${only ? 1000 : 40}
+  `, [sessionId, q, only]);
   return rows;
 }
 

@@ -354,6 +354,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   cursor:pointer;font-size:14px;font-weight:600;
   white-space:nowrap;transition:background .15s,color .15s}
 #catMore,#humorMore{flex-shrink:1;min-width:64px;overflow:hidden;text-overflow:ellipsis}
+.search-audio{align-self:flex-start}
 .cat-pill:hover{color:var(--text)}
 .cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));
   border-color:transparent;color:#fff}
@@ -467,7 +468,9 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   /* The owner's Remove button needs a row of its own with Skip */
   .rate-bar:has(.owner){flex-direction:column}
   .owner .skip-btn{height:44px;padding:0 26px}
-  .cat-pill{padding:0 11px}
+  .cat-row,.cat-top{gap:5px}
+  .cat-row .cat-pill{padding:0 8px}
+  #adultPill span,.cat-row:has(#catMore.active,#humorMore.active) #audioPill span{display:none}
   .report-btn span{display:none}
 }
 @media(max-height:600px){
@@ -720,7 +723,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .side .cat-pill:hover{background:rgba(255,255,255,.07);color:#fff}
   .side .cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));color:#fff}
   .side .adult-pill{color:#ffb3c4}
-  .side #sideHumor:not([hidden]){border:1px solid rgba(255,255,255,.2);margin-bottom:16px;min-height:44px}
+  .side #sideHumor:not([hidden]),.side #sideAudio:not([hidden]){border:1px solid rgba(255,255,255,.2);margin-bottom:8px;min-height:44px}
+  .side #sideAudio:not([hidden]){margin-bottom:16px}
   .fav{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:14px;
     padding:13px 15px;color:var(--text);font:inherit;cursor:pointer}
   .fav:hover{border-color:rgba(255,255,255,.3)}
@@ -784,7 +788,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   </div>
 
   <!-- Only on computers -->
-  <nav class="side side-l" aria-label="Categories"><button class="cat-pill" id="sideHumor" onclick="openHumor()" aria-haspopup="dialog" hidden></button><h2>Categories</h2><div id="sideCats"></div></nav>
+  <nav class="side side-l" aria-label="Categories"><button class="cat-pill" id="sideHumor" onclick="openHumor()" aria-haspopup="dialog" hidden></button><button class="cat-pill" id="sideAudio" onclick="toggleAudio()" aria-pressed="false">🎧 With audio</button><h2>Categories</h2><div id="sideCats"></div></nav>
   <aside class="side side-r" id="sideFavs" hidden><h2>Crowd favorites</h2></aside>
 
   <!-- Shown while the jokes are ones like a joke the visitor picked -->
@@ -809,7 +813,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
         <div class="cat-top" id="catTop"></div>
         <button class="cat-pill" id="catMore" onclick="openCategories()" aria-haspopup="dialog">More ▾</button>
         <button class="cat-pill" id="humorMore" onclick="openHumor()" aria-haspopup="dialog" hidden>Humor ▾</button>
-        <button class="cat-pill adult-pill" id="adultPill" onclick="openAdult()">🔞 NSFW</button>
+        <button class="cat-pill" id="audioPill" onclick="toggleAudio()" aria-label="With audio" aria-pressed="false">🎧<span> Audio</span></button>
+        <button class="cat-pill adult-pill" id="adultPill" onclick="openAdult()" aria-label="NSFW">🔞<span> NSFW</span></button>
       </div>
       <div class="stage" id="stage">
         <div class="sh l" id="shL">👈</div>
@@ -868,6 +873,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
           oninput="onSearchInput()" autocomplete="off" spellcheck="false"/>
         <button class="search-clear" id="searchClear" onclick="clearSearch()">✕</button>
       </div>
+      <button class="cat-pill search-audio" id="searchAudio" onclick="toggleSearchAudio()" aria-pressed="false">🎧 With audio</button>
       <div class="search-status" id="searchStatus"></div>
       <div id="searchResults"></div>
     </div>
@@ -1119,6 +1125,7 @@ let laughsFilter = 'all';
 let laughsData = [];
 let currentCategory = null;
 let currentHumor = null; // { id, name, emoji }
+let currentAudio = false; // only jokes with a recording
 let likeOf = null;       // { id, title } while the next jokes are ones like this
 let topTab = 'all';
 let reportingJokeId = null;
@@ -1153,6 +1160,7 @@ function leaveAdult() { showSection(false); }
 function showSection(adult) {
   adultMode = adult;
   currentCategory = currentHumor = null;
+  currentAudio = searchAudio = false;
   setLike(null);
   document.getElementById('adultBar').hidden  = !adult;
   document.getElementById('adultPill').hidden = adult;
@@ -1180,6 +1188,7 @@ function nextUrl() {
   else {
     if (currentCategory) params.set('category', currentCategory);
     if (currentHumor) params.set('humor', currentHumor.id);
+    if (currentAudio) params.set('audio', 1);
   }
   return inSection('/api/jokes/next?' + params);
 }
@@ -1206,7 +1215,7 @@ async function loadNextJoke() {
   showPlayMsg('<div class="spinner"></div><p>Finding your next joke…</p>');
   try {
     // Show Joke of the Day first, once per day
-    if (!jotdShownToday && !adultMode && !likeOf && !currentHumor) {
+    if (!jotdShownToday && !adultMode && !likeOf && !currentHumor && !currentAudio) {
       jotdShownToday = true;
       localStorage.setItem('haha_jotd', new Date().toDateString());
       const daily = await GET('/api/jokes/daily').catch(() => null);
@@ -1215,6 +1224,14 @@ async function loadNextJoke() {
     }
     const joke = await nextJoke();
     if (turn !== loadTurn) return;
+    if (joke.done && currentAudio && !likeOf) {
+      const part = currentCategory || currentHumor;
+      showPlayMsg(`<div style="font-size:3rem">🎧</div>
+        <p style="font-size:1.1rem;font-weight:800;color:#fff">No more jokes with audio${part ? ' of this kind' : ''} yet</p>
+        <p>Search has the ones you've already rated.</p>
+        <button class="done-btn" onclick="setCategory('', true, ${!!part})">${part ? 'All jokes with audio' : 'Show all jokes'}</button>`);
+      return;
+    }
     if (joke.done && (likeOf || currentCategory || currentHumor)) {
       showPlayMsg(`<div style="font-size:3rem">🏁</div>
         <p style="font-size:1.1rem;font-weight:800;color:#fff">That's all of them</p>
@@ -1667,12 +1684,22 @@ document.addEventListener('keydown', e => {
 // ═══════════════════════════════════════════════════════════
 let searchTimer = null;
 let searchCache = {};
+let searchAudio = false; // only jokes with a recording; without words it lists them all
+
+function toggleSearchAudio() {
+  searchAudio = !searchAudio;
+  onSearchInput();
+}
 
 function onSearchInput() {
+  const pill = document.getElementById('searchAudio');
+  pill.hidden = adultMode;
+  pill.classList.toggle('active', searchAudio);
+  pill.setAttribute('aria-pressed', searchAudio);
   const q = document.getElementById('searchInput').value;
   document.getElementById('searchClear').classList.toggle('show', q.length > 0);
   clearTimeout(searchTimer);
-  if (q.trim().length < 2) {
+  if (q.trim().length < 2 && !(searchAudio && !q.trim())) {
     document.getElementById('searchStatus').textContent = q.length === 0 ? '' : 'Type at least 2 characters…';
     document.getElementById('searchResults').innerHTML = '';
     return;
@@ -1683,17 +1710,16 @@ function onSearchInput() {
 
 function clearSearch() {
   document.getElementById('searchInput').value = '';
-  document.getElementById('searchClear').classList.remove('show');
-  document.getElementById('searchStatus').textContent = '';
-  document.getElementById('searchResults').innerHTML = '';
+  onSearchInput();
   document.getElementById('searchInput').focus();
 }
 
 async function doSearch(q) {
   try {
-    const adult = adultMode;
-    const jokes = await GET(inSection(`/api/jokes/search?q=${encodeURIComponent(q)}`));
-    if (adult !== adultMode) return;
+    const adult = adultMode, audio = searchAudio;
+    const jokes = await GET(inSection(`/api/jokes/search?q=${encodeURIComponent(q)}${audio ? '&audio=1' : ''}`));
+    // ignore answers for a search that has changed since
+    if (adult !== adultMode || audio !== searchAudio || q !== document.getElementById('searchInput').value.trim()) return;
     searchCache = {};
     jokes.forEach(j => { searchCache[j.id] = j; });
     renderSearchResults(jokes, q);
@@ -1718,13 +1744,13 @@ function renderSearchResults(jokes, q) {
     status.textContent = '';
     list.innerHTML = `<div class="search-empty">
       <div class="big">🔎</div>
-      <p>No jokes found for "<strong>${esc(q)}</strong>"</p>
+      <p>No jokes${searchAudio ? ' with audio' : ''} found${q ? ` for "<strong>${esc(q)}</strong>"` : ''}</p>
       <p style="font-size:.85rem">Try different keywords or categories</p>
     </div>`;
     return;
   }
 
-  status.textContent = `${jokes.length} result${jokes.length !== 1 ? 's' : ''} for "${q}"`;
+  status.textContent = q ? `${jokes.length} result${jokes.length !== 1 ? 's' : ''} for "${q}"${searchAudio ? ' with audio' : ''}` : `${jokes.length} jokes with audio`;
 
   list.innerHTML = jokes.map(j => {
     const ur = j.user_rating;
@@ -1887,10 +1913,10 @@ function pill(text, active, onclick) {
   btn.onclick = onclick;
   return btn;
 }
-// The one without a category is All, which also ends the humor filter
+// The one without a category is All, which also ends the humor and audio filters
 const categoryPill = cat => cat
   ? pill((CAT_EMOJI[cat] || CAT_EMOJI.default) + ' ' + cat, !likeOf && cat === currentCategory, () => setCategory(cat))
-  : pill('All', !likeOf && !currentCategory && !currentHumor, () => setCategory('', true));
+  : pill('All', !likeOf && !currentCategory && !currentHumor && !currentAudio, () => setCategory('', true));
 const humorPill = h => pill(h ? h.emoji + ' ' + h.name : 'Any humor', !likeOf && h?.id === currentHumor?.id, () => setHumor(h));
 
 // The NSFW section is also in the full list, because that is where people look for it
@@ -1926,6 +1952,12 @@ function showHumor() {
     btn.textContent = (picked ? picked.emoji + ' ' + picked.name : id === 'sideHumor' ? '😆 Type of humor' : 'Humor') + ' ▾';
     btn.classList.toggle('active', !!picked);
   }
+  for (const id of ['audioPill', 'sideAudio']) {
+    const btn = document.getElementById(id), on = !likeOf && currentAudio;
+    btn.hidden = adultMode; // no recordings of 18+ jokes
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on);
+  }
 }
 
 // Hides the ones that don't fit on the line. A picked category that isn't on it shows on the More button.
@@ -1949,9 +1981,10 @@ function openCategories() {
   document.querySelector('#catList button').focus();
 }
 
-function setCategory(cat, anyHumor = false) {
+function setCategory(cat, anyHumor = false, keepAudio = !anyHumor) {
   currentCategory = cat || null;
   if (anyHumor) currentHumor = null;
+  if (!keepAudio) currentAudio = false;
   closeOverlay('catModal');
   showView('Play');
   setLike(null);
@@ -1962,6 +1995,14 @@ function setCategory(cat, anyHumor = false) {
 function openHumor() {
   document.getElementById('humorModal').classList.add('open');
   document.querySelector('#humorList button').focus();
+}
+
+// Goes together with a category and a type of humor
+function toggleAudio() {
+  currentAudio = !!likeOf || !currentAudio; // while it shows jokes like one, the button is off
+  showView('Play');
+  setLike(null);
+  loadNextJoke();
 }
 
 function setHumor(type) {

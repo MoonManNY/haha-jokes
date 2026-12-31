@@ -1,20 +1,22 @@
 // Picks the next joke from a short note about every joke on the site, kept in memory, so the database
 // doesn't have to sort all of them for every visitor.
 class JokePool {
-  // rows: { id, category, is_nsfw, is_hot, quality, humor }
+  // rows: { id, external_id, category, is_nsfw, is_hot, quality, humor }
   constructor(rows) {
     this.jokes = rows.map(r => ({ ...r, humor: [].concat(r.humor || []) }));
   }
 
   // The id of a joke the visitor hasn't seen, or null. categories and humor are lists of names, or null for all.
+  // only is a Set of external_ids to choose from.
   // Jokes Claude has checked come before the others, and the better a joke, the more often it comes up:
   // one with quality 9 about 3 times as often as one with 8. Among the others the hot ones come first.
-  pick({ seen, adult = false, categories = null, humor = null }, random = Math.random) {
+  pick({ seen, adult = false, categories = null, humor = null, only = null }, random = Math.random) {
     let best = null, bestTier = -1, bestKey = 0;
     for (const j of this.jokes) {
       if (j.is_nsfw !== (adult ? 1 : 0) || seen.has(j.id)) continue;
       if (categories && !categories.includes(j.category)) continue;
       if (humor && !j.humor.some(h => humor.includes(h))) continue;
+      if (only && !only.has(j.external_id)) continue;
       const checked = j.quality !== null;
       const tier = checked ? 2 : j.is_hot ? 1 : 0;
       if (tier < bestTier) continue;

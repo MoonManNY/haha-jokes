@@ -73,7 +73,7 @@ mark{background:#7a4a0c;color:#fff3e6}
 .hush .booth .punchline{filter:none}
 .like-btn{background:none;border:1px solid var(--gold);color:var(--gold);border-radius:8px;font-size:16px}.like-btn:hover{background:var(--gold);color:var(--on)}
 .like-bar{background:#5a1f36;border-color:var(--border);color:var(--text);border-radius:10px}
-@media(min-width:1000px){.side #sideHumor:not([hidden]){border-color:var(--border);border-radius:8px;padding:0 12px}}
+@media(min-width:1000px){.side #sideHumor:not([hidden]),.side #sideAudio{border-color:var(--border);border-radius:8px;padding:0 12px}}
 
 /* Under the joke: first the curtain, then the ratings */
 .open-bar{flex-shrink:0;display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 14px;margin:0 calc(-1*var(--pad));background:var(--surface);min-height:92px;align-items:center}
