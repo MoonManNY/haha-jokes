@@ -735,7 +735,7 @@ async function loadReports(showAll) {
         <span class="rc-reason">${esc(r.reason || 'No reason given')}</span>
       </div>
       <div class="rc-joke">${esc(r.story)}<b>${esc(r.punchline)}</b></div>
-      <div class="rc-meta">Reported ${when(r.at)}${r.resolved ? ' · <span style="color:#00e676">Resolved</span>' : ''}</div>
+      <div class="rc-meta">${r.times > 1 ? `Reported ${r.times} times, last on` : 'Reported'} ${when(r.at)}${r.resolved ? ' · <span style="color:#00e676">Resolved</span>' : ''}</div>
       ${!r.resolved ? `<div class="btn-row" style="margin:0">
         <button class="btn btn-sm btn-restore" onclick="resolveReport(${r.id})">✅ Resolve</button>
         <button class="btn btn-sm btn-edit" onclick="openEdit(${r.joke_id})">✏️ Edit Joke</button>
@@ -1096,7 +1096,7 @@ async function loadScans(view = scView, offset = 0) {
         hidden: btn(j, 'show', '↩ Put back on the site', 'btn-archive')
       }[view]}<button class="btn btn-sm btn-edit" onclick="openEdit(${j.id}, true)">✏️ Edit</button></div>
       <details class="ai-box" ${j.ai_ask ? 'open' : ''}>
-        <summary>🤖 ${j.ai_answer ? 'AI answered' : j.ai_ask ? 'Waiting for AI, usually until the next morning' : 'Ask AI to fix it'}</summary>
+        <summary>🤖 ${j.ai_answer ? 'AI answered' : j.ai_ask ? 'Waiting for AI, which answers twice a day' : 'Ask AI to fix it'}</summary>
         ${j.ai_answer ? `<div class="dup-id">${esc(j.ai_answer)}</div>` : ''}
         <textarea class="form-ta" id="ai${j.id}" maxlength="1000" aria-label="What should AI change?" placeholder="For example: make it shorter, and don't name a real person">${esc(j.ai_ask || '')}</textarea>
         <button class="btn btn-sm btn-primary" onclick="askAi(${j.id})">${j.ai_ask ? 'Save the note again' : 'Save the note'}</button>

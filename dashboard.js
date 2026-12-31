@@ -99,7 +99,7 @@ async function getDashboard({ scans, digest, bar, goal }) {
   for (const rows of periods) for (const { days, ...values } of rows) Object.assign(people[days] ||= {}, values);
   const byName = {};
   for (const { name, day: d, value } of history) (byName[name] ||= []).push([d, value]);
-  const { rows: [open] } = await pool.query("SELECT COUNT(*)::int AS n FROM reports WHERE resolved = 0").catch(() => ({ rows: [{ n: null }] }));
+  const { rows: [open] } = await pool.query("SELECT COUNT(DISTINCT joke_id)::int AS n FROM reports WHERE resolved = 0").catch(() => ({ rows: [{ n: null }] }));
   return {
     needs: {
       repairs: scans.counts.repairs, ask: scans.counts.ask, later: scans.counts.pending, answers: scans.answers,
@@ -150,7 +150,7 @@ async function getItem(id) {
     rowsOf('SELECT id, at, was, became FROM joke_changes WHERE joke_id = $1 ORDER BY id DESC LIMIT 100', [id]),
     rowsOf("SELECT at, item, extra FROM events WHERE joke_id = $1 AND kind = 'admin' ORDER BY at DESC LIMIT 50", [id]),
     rowsOf("SELECT COUNT(*)::int AS n FROM events WHERE kind = 'page' AND joke_id = $1 AND (extra ? 'share' OR extra ? 'friend')", [id]),
-    rowsOf('SELECT asked, note, answer, repaired, answered, taken_back FROM joke_asks WHERE joke_id = $1 ORDER BY asked DESC LIMIT 50', [id])
+    rowsOf('SELECT asked, note, answer, repaired, answered, taken_back, verdict FROM joke_asks WHERE joke_id = $1 ORDER BY asked DESC LIMIT 50', [id])
   ]);
   // Compared with the other jokes that enough people rated
   const [rank] = await rowsOf(`

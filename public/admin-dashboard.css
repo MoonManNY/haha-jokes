@@ -93,7 +93,6 @@ button.m-pic{cursor:pointer}
 .rc-joke b{display:block;margin-top:8px;color:#ffab40}
 .ask{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
 .ask>strong{display:block;margin-bottom:8px}
-.ask-answer{white-space:pre-line;margin:8px 0 12px;line-height:1.55}
 .ask .pills{margin-top:10px}
 
 /* Weekly email */
@@ -122,3 +121,8 @@ button.m-pic{cursor:pointer}
 .w-line summary{cursor:pointer;font-weight:700;padding:9px 0;overflow-wrap:anywhere}
 .w-line summary small{color:#6ff0ac;font-weight:700;margin-left:4px}
 .w-line audio{width:100%;margin-top:10px}
+.say{margin:8px 0;padding:10px 12px;border-radius:12px;white-space:pre-line;line-height:1.55;overflow-wrap:anywhere;max-width:680px;background:rgba(124,92,255,.14)}
+.say.you{background:rgba(255,255,255,.06);margin-left:clamp(12px,8%,60px)}
+.say>b{display:block;font-size:.75rem;opacity:.7;margin-bottom:2px}
+.ask-new{margin:12px 0}
+.ask-form{margin-top:12px}
