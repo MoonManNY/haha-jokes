@@ -33,17 +33,25 @@ section{display:flex;flex-direction:column;gap:14px;padding:20px;border:1px soli
 button{font:inherit;color:inherit;cursor:pointer}
 .reveal{min-height:52px;border:1px dashed #ffb347;border-radius:12px;background:rgba(255,179,71,.1);color:var(--gold);font-weight:700}
 .rates{display:flex;gap:7px}
-.rates button,.pick{border:1px solid #b98a94;background:#3a0f20;color:#fff}
+.rates button{border:1px solid #b98a94;background:#3a0f20;color:#fff}
 .rates button{flex:1;min-height:64px;padding:4px;border-radius:13px;font-size:13px;font-weight:700}
 .rates em{display:block;font-style:normal;font-size:22px;line-height:1.2}
 .rates .on{background:var(--gold);border-color:var(--gold);color:var(--dark)}
-.pick{min-height:64px;padding:10px 16px;border-radius:12px;text-align:left;font-weight:700;line-height:1.35}
-.pick span{display:block;font-weight:400;font-size:14px;color:#f0cfd8}
-.pick:hover,.rates button:not(.on):hover{background:#54162f}
+.choice{border:1px solid #b98a94;border-radius:12px;background:#3a0f20;color:#fff}
+.choice summary{padding:12px 16px;font-weight:700;line-height:1.35;cursor:pointer;list-style:none;border-radius:12px}
+.choice summary::-webkit-details-marker{display:none}
+.choice summary:hover{background:#54162f}
+.choice summary span{display:block;font-weight:400;font-size:14px;color:#f0cfd8}
+.choice summary .more{margin-top:6px;color:var(--gold);font-weight:700;text-decoration:underline}
+.choice[open] summary span{display:none}
+.choice .story,.choice .punch{margin:0 16px 12px}
+.choice .story{font-size:16px}
+.choice .pick{width:calc(100% - 32px);margin:0 16px 16px}
+.rates button:not(.on):hover{background:#54162f}
 .gold{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 24px;border:0;border-radius:50px;background:var(--gold);color:var(--dark);font-weight:800;text-decoration:none}
 .link{align-self:flex-start;min-height:44px;padding:0;border:0;background:none;color:var(--gold);font-size:15px;font-weight:700;text-decoration:underline}
 button:disabled{opacity:.6}
-:is(a,button,video):focus-visible{outline:3px solid #fff;outline-offset:3px}
+:is(a,button,video,summary):focus-visible{outline:3px solid #fff;outline-offset:3px}
 video{display:block;width:100%;max-height:70vh;border-radius:12px;background:#000}
 b{color:#fff}
 .card{display:flex;align-items:center;gap:14px;padding:18px;border-radius:14px;background:var(--gold);color:var(--dark)}
