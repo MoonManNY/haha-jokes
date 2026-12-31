@@ -521,7 +521,9 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 /* Each word comes in as the voice says it. Its place is kept, so the lines don't jump. */
 .said b{font-weight:inherit;display:inline-block;opacity:0}
 .said b.in{opacity:1;animation:word-in .22s ease-out}
-.said b.now{color:#fff;text-shadow:0 0 16px var(--a2)}
+.said b.now{color:#16101f;background:var(--a2);border-radius:4px;box-shadow:0 0 0 3px var(--a2);text-shadow:none}
+/* With the Audio button on there is only the title, until the voice starts */
+.listen-only :is(.card-story,.punchline):not(.said),.listen-only:not(.speaking) .booth{display:none}
 @keyframes word-in{from{opacity:0;transform:translateY(5px) scale(.8)}60%{transform:scale(1.12)}}
 @media(prefers-reduced-motion:reduce){.said b.in{animation:none}}
 .speaking :is(.card-story,.lcard-story,.scard-story,.punchline,.lcard-punch,.scard-punch):not(.said){display:none}
@@ -1307,6 +1309,7 @@ function renderCard(joke, isDaily = false) {
   document.getElementById('rateBar').style.display = 'flex';
   const stage = document.getElementById('stage');
   const card  = buildCard(joke, isDaily);
+  if (currentAudio && !likeOf && joke.audio) card.classList.add('listen-only');
   card.classList.add('enter');
   stage.appendChild(card);
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1323,7 +1326,7 @@ function renderCard(joke, isDaily = false) {
 // On long jokes the punchline is below the edge of the card; a button says so until it is in sight
 function cuePunchline() {
   const card = document.querySelector('.card:last-of-type');
-  const punch = card && currentJoke && card.querySelector('.punchline');
+  const punch = card && currentJoke && !card.matches('.listen-only') && card.querySelector('.punchline');
   document.getElementById('toPunch').hidden = !punch || card.classList.contains('speaking') || punch.offsetTop + 30 < card.scrollTop + card.clientHeight;
 }
 function goToPunchline() {
@@ -2258,7 +2261,12 @@ function listen(btn) {
     listening = { id, url, punch: Number(punch), seconds: Number(seconds) };
     voice.src = url;
   }
-  if (voice.ended) { endedAt = 0; showListening(); } // told again: the words start over
+  if (voice.ended) { // told again: the words start over
+    const again = listening;
+    listening = null;
+    showListening();
+    listening = again;
+  }
   if (!voice.currentTime || voice.ended) countListen(false); // going on after a pause is not a new press
   voice.play().catch(() => {}); // the error event above tells the visitor
 }
@@ -2288,7 +2296,9 @@ function showListening() {
     const card = btn.closest('.card,.lcard,.scard,.top-card');
     card?.classList.toggle('hush', on && at < listening.punch);
     if (mine && (voice.ended || at >= listening.punch)) uncover(card?.querySelector('.covered'));
-    showSpoken(btn, card, on || (mine && voice.ended && Date.now() - endedAt < LINGER));
+    // With only the title to go back to, the words stay when the voice stops
+    const stay = mine && (card?.matches('.listen-only.speaking') || (voice.ended && Date.now() - endedAt < LINGER));
+    showSpoken(btn, card, on || !!stay);
   });
 }
 
@@ -2312,6 +2322,7 @@ function showSpoken(btn, card, on) {
     written ? written.before(last) : story.after(last);
     const full = story.closest('details');
     if (full) full.open = true;
+    if (card.matches('.card')) card.scrollTop = 0;
     sayWords(card, btn.dataset.times.split(',').map(Number));
   } else card.querySelectorAll('.said').forEach(el => el.remove());
   cuePunchline();
@@ -2330,7 +2341,8 @@ function sayWords(card, times) {
       words[said - 1].classList.add('now');
       followWord(card, words[said - 1]);
     }
-    requestAnimationFrame(step);
+    if (voice.ended) words[said - 1]?.classList.remove('now');
+    else requestAnimationFrame(step);
   };
   step();
 }
