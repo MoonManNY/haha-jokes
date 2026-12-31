@@ -1146,11 +1146,11 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 <div class="modal-overlay" id="iconModal" onclick="if(event.target===this)closeOverlay('iconModal')">
   <div class="modal-box" role="dialog" aria-labelledby="iconTitle" tabindex="-1">
     <div class="modal-title" id="iconTitle">Three taps. You've done harder things.</div>
-    <div class="modal-sub">Apple won't let us press these for you. We asked nicely.</div>
+    <div class="modal-sub"><span id="iconWho">Apple</span> won't let us press these for you. We asked nicely.</div>
     <ol class="icon-steps">
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg><span><strong>1. Tap Share</strong><span id="iconWhere"></span></span></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span><strong>2. Tap Add to Home Screen</strong>You may need to scroll down a little.</span></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5 9-11"/></svg><span><strong>3. Tap Add</strong>If you see "Open as Web App", leave it switched on.</span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path id="iconShape" d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg><span><strong id="iconFirst">1. Tap Share</strong><span id="iconWhere"></span></span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span><strong id="iconSecondHead">2. Tap Add to Home Screen</strong><span id="iconSecond">You may need to scroll down a little.</span></span></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5 9-11"/></svg><span><strong id="iconThird">3. Tap Add</strong><span id="iconLast">If you see "Open as Web App", leave it switched on.</span></span></li>
     </ol>
     <button class="gold-btn" onclick="closeOverlay('iconModal')">Got it</button>
     <button class="modal-cancel" onclick="notNowIcon()">Three is a lot. Maybe later</button>
@@ -3152,23 +3152,27 @@ if (new URLSearchParams(location.search).get('icon') === '1') {
 }
 const iconTry = !!localStorage.getItem('haha_icon_try');
 const iconOpen = iconTry || /^(www\.)?haha\.com$/.test(location.hostname);
-// Browsers inside apps such as Instagram can't add an icon
-const iphone = (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
-  && !/FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|Line\/|Twitter|GSA\//i.test(navigator.userAgent);
-let androidAsk = null; // Android's own question, once the browser allows it
+// Browsers inside apps such as Instagram can't add an icon: there the link says how to get to the real browser
+const insideApp = /FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|Line\/|Twitter|GSA\/|; wv\)/i.test(navigator.userAgent);
+const iphone = !insideApp && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+const android = !insideApp && /Android/.test(navigator.userAgent);
+let androidAsk = null; // Android's own question. It may never come, for example after an old icon was deleted: then we show the steps
+const edge = /EdgA\//.test(navigator.userAgent); // Edge on Android has its own words
+let iconAdded = false;
 
 const today = new Date().toDateString();
 if (!localStorage.getItem('haha_first_day')) localStorage.setItem('haha_first_day', today);
 
-const canAddIcon = () => iconOpen && !inIcon && (iphone || !!androidAsk);
-function showIconLinks() { document.querySelectorAll('.icon-link').forEach(b => { b.hidden = !canAddIcon(); }); }
+const insidePhone = insideApp && /iPhone|iPad|iPod|Android/.test(navigator.userAgent);
+const canAddIcon = () => iconOpen && !inIcon && !iconAdded && (iphone || android || !!androidAsk);
+function showIconLinks() { document.querySelectorAll('.icon-link').forEach(b => { b.hidden = !(canAddIcon() || (iconOpen && insidePhone && !inIcon)); }); }
 window.addEventListener('beforeinstallprompt', e => {
-  if (!iconOpen || !matchMedia('(hover: none)').matches) return; // computers keep the browser's own button
+  if (!iconOpen || !(android || matchMedia('(hover: none)').matches)) return; // computers keep the browser's own button. Some Samsung phones say they have a mouse
   e.preventDefault();
   androidAsk = e;
   showIconLinks();
 });
-window.addEventListener('appinstalled', () => { androidAsk = null; showIconLinks(); });
+window.addEventListener('appinstalled', () => { androidAsk = null; iconAdded = true; localStorage.setItem('haha_icon_asked', '1'); showIconLinks(); });
 
 // After each rating on the play page. The looks call this too.
 async function afterRating(rating) {
@@ -3192,7 +3196,18 @@ async function addIcon() {
   document.getElementById('iconOffer').hidden = true;
   closeOverlay('loginModal');
   if (!androidAsk) {
-    document.getElementById('iconWhere').textContent = /CriOS/.test(navigator.userAgent) ? 'At the top of Chrome, beside the address.'
+    if (insideApp) Object.entries({
+      iconTitle: "You're in an app inside an app.", iconWho: 'This one', iconFirst: '1. Open the menu', iconSecondHead: '2. Tap Open in browser',
+      iconSecond: 'It may name your browser, such as Chrome or Safari.', iconThird: '3. Find this button again', iconLast: "It's under Log in. This time it works."
+    }).forEach(([id, text]) => { document.getElementById(id).textContent = text; });
+    if (android) Object.entries({
+      iconWho: 'Your browser', iconFirst: '1. Open the menu', iconSecondHead: `2. Tap ${edge ? 'Add to Phone' : 'Add to Home Screen'}`,
+      iconSecond: 'Or Install app. See neither? Pick "Open in" your browser, then start again from there.',
+      iconThird: '3. Tap Install or Add', iconLast: 'Then look for 😂 among your apps.'
+    }).forEach(([id, text]) => { document.getElementById(id).textContent = text; });
+    if (android || insideApp) document.getElementById('iconShape').setAttribute('d', 'M12 5v.01M12 12v.01M12 19v.01');
+    document.getElementById('iconWhere').textContent = insideApp ? 'The three dots, usually in a top corner.' : edge ? 'The three dots at the bottom right.' : android ? 'The three dots at the top right, or the three lines at the bottom.'
+      : /CriOS/.test(navigator.userAgent) ? 'At the top of Chrome, beside the address.'
       : "At the bottom or top of the screen. If you don't see it, tap the three dots first.";
     document.getElementById('iconModal').classList.add('open');
     return document.querySelector('#iconModal .modal-box').focus();
@@ -3212,6 +3227,7 @@ function notNowIcon() {
 }
 
 function helloIcon() {
+  if (inIcon) localStorage.setItem('haha_icon_asked', '1'); // an Android browser shares this with the icon
   if (!inIcon || localStorage.getItem('haha_icon_hello')) return;
   localStorage.setItem('haha_icon_hello', '1');
   document.getElementById('helloModal').classList.add('open');
