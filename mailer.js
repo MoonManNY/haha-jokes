@@ -49,7 +49,7 @@ function jokeBlock(j, rank, base) {
     <div style="color:#b0b0cc;line-height:1.7;margin-bottom:12px">${story}</div>
     ${punchline && `<div style="color:#ffb347;font-style:italic;border-left:3px solid #ffb347;padding-left:12px;font-weight:700">${punchline}</div>`}
     <div style="margin-top:14px">
-      <a href="${base}/?joke=${j.id}" style="color:#7b61ff;font-size:13px;text-decoration:none">Read on HaHa.com &#8594;</a>
+      <a href="${base}/?joke=${j.id}&amp;utm_source=weekly-email" style="color:#7b61ff;font-size:13px;text-decoration:none">Read on HaHa.com &#8594;</a>
     </div>
   </div>`;
 }
@@ -88,7 +88,7 @@ async function sendDigestEmail(sub, jokes, base, climb) {
       Congratulations, you moved up ${plural(climb.places, 'place')} on the leaderboard.
       You rated ${plural(climb.added, 'more joke')} since your last email, ${climb.count} in all.
     </p>${climb.joke && sub.confirm_token ? rateableJoke(climb.joke, base, sub.confirm_token, 'Your prize: a bonus joke') : ''}
-    <p style="margin:24px 0 0"><a href="${base}/leaderboard" style="color:#a594ff;font-size:15px;font-weight:700">See the leaderboard</a></p>
+    <p style="margin:24px 0 0"><a href="${base}/leaderboard?utm_source=weekly-email" style="color:#a594ff;font-size:15px;font-weight:700">See the leaderboard</a></p>
   </div>` : '';
   await sendEmail({
     to:      [sub.email],

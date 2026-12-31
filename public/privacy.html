@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Privacy, but fun — HaHa.com</title>
+<meta name="description" content="What HaHa.com notes about your visit, who sees it, and the button that makes us forget."/>
+<meta name="theme-color" content="#ff3c6e"/>
+<link rel="icon" href="/icon.svg"/>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;font-size:1.05rem;line-height:1.65;padding:24px 20px 64px}
+main{max-width:640px;margin:0 auto}
+a{color:#b39ddb}
+.home{font-weight:900;font-size:1.2rem;color:#fff;text-decoration:none}
+h1{font-size:2rem;line-height:1.2;margin:32px 0 12px;text-wrap:balance}
+h2{font-size:1.25rem;line-height:1.3;margin:36px 0 8px}
+p,ul{margin:0 0 14px}
+ul{padding-left:22px}
+li{margin-bottom:6px}
+.aside{color:#ffb347}
+.box{background:#15152a;border:1px solid #44446a;border-radius:18px;padding:22px;margin:16px 0}
+.box p:last-child{margin:0}
+button{min-height:48px;padding:11px 26px;margin:4px 8px 12px 0;border-radius:50px;border:1px solid #77779a;background:transparent;color:#fff;font:800 1rem/1.4 system-ui,sans-serif;cursor:pointer}
+button.main{background:#d81f52;border-color:#d81f52}
+button:focus-visible,a:focus-visible{outline:3px solid #ffb347;outline-offset:2px}
+.small{color:#b8b8cc;font-size:.95rem}
+</style>
+</head>
+<body>
+<main>
+<a class="home" href="/">😂 HaHa.com</a>
+<h1>We watch whether you laugh. That's basically it.</h1>
+<p>Every comedian looks at the audience. We can't see your face, so we count instead. Here is what we note, in plain words, with the lawyer jokes left out.</p>
+<p class="small">Last changed: December 31, 2026</p>
+
+<h2>What we note when you visit</h2>
+<ul>
+<li>Which jokes, recordings and videos you saw, and for how long.</li>
+<li>What you pressed, played, paused, rated, skipped and shared, and what you did next.</li>
+<li>The words you search for. We take out anything that looks like an email address or a phone number.</li>
+<li>The kind of device and browser you have, its language and time zone, and the site or link that brought you here.</li>
+<li>When you left. <span class="aside">We try not to take it personally.</span></li>
+</ul>
+<p>All of that goes under a random number that your browser keeps. The counter doesn't write down your name, your email address or your internet address, and never what you type in other boxes. If you log in, the same number belongs to your account, so we could connect the two.</p>
+
+<h2>What we use it for</h2>
+<p>To find out which jokes work, fix what's broken, and stop showing you the one about the chicken. We don't sell it, and we don't use it for ads.</p>
+
+<h2>If you give us more</h2>
+<ul>
+<li><b>Your email address</b>, if you log in or want the weekly jokes. We use it for exactly that. Every weekly email has an unsubscribe button that really works.</li>
+<li><b>Your nickname</b>, which other people can see. Choose it like a tattoo, except that you can change it.</li>
+<li><b>A friend's email address</b>, if you send them a joke. We remember it for you, and you can make us forget it in the Share pop-up. We don't sign your friend up for anything.</li>
+<li><b>Your own jokes and reports</b>, which we read. <span class="aside">Bravely.</span></li>
+</ul>
+
+<h2>Who helps us</h2>
+<p>Railway runs our computers, Resend delivers our emails, and Better Stack tells us when something breaks. They handle information only to do that work. Like nearly every website, our computers see your internet address while they send you the page, and Railway's technical logs can hold it for a while.</p>
+
+<h2>How long we keep it</h2>
+<p>As long as it helps us make the site funnier. Good jokes take years. You don't have to wait for that:</p>
+
+<div class="box">
+<button class="main" id="stop"></button><button id="erase">Forget what you counted</button>
+<p id="say" role="status">These buttons work for this browser.</p>
+</div>
+<p class="small">Forgetting removes what the counter noted. Your ratings, nickname and login stay, because those are yours.</p>
+
+<h2>Kids</h2>
+<p>HaHa.com is not made for children under 13, and we don't knowingly collect anything about them. <span class="aside">Kids have better jokes anyway.</span></p>
+
+<h2>If this page changes</h2>
+<p>We'll put the new date at the top. If it's a big change, we'll say so on the site.</p>
+<p><a href="/">Back to the jokes</a></p>
+</main>
+<script>
+const KEY = 'haha_no_count', stop = document.getElementById('stop'), erase = document.getElementById('erase'), say = document.getElementById('say');
+const off = () => !!localStorage.getItem(KEY);
+const show = () => { stop.textContent = off() ? 'Count me in again' : 'Stop counting me'; };
+show();
+stop.onclick = () => {
+  if (off()) localStorage.removeItem(KEY); else { localStorage.setItem(KEY, '1'); localStorage.removeItem('haha_unsent'); }
+  show();
+  say.textContent = off() ? "Done. From now on you're a mysterious stranger. We'll assume you're laughing." : 'Welcome back to the audience!';
+};
+erase.onclick = async () => {
+  erase.disabled = true;
+  localStorage.removeItem('haha_unsent');
+  try {
+    const sid = localStorage.getItem('haha_sid');
+    const d = sid ? await (await fetch('/api/seen/erase', { method: 'POST', headers: { 'X-Session-ID': sid } })).json() : { ok: true, erased: 0 };
+    if (!d.ok) throw 0;
+    say.textContent = "Forgotten. Who are you again?" + (off() ? '' : " New visits still count, unless you press the other button too.");
+  } catch (e) { say.textContent = "Our memory is too good today. Please try again in a minute."; }
+  erase.disabled = false;
+};
+</script>
+</body>
+</html>

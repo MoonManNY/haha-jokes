@@ -4,6 +4,8 @@ const CACHE = 'haha-latest';
 const STATIC = ['/', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', e => {
+  // Straight to the server. Without this, Chrome loses what a page sends while somebody leaves it.
+  if (e.addRoutes) e.waitUntil(e.addRoutes({ condition: { urlPattern: '/api/*' }, source: 'network' }).catch(() => {}));
   e.waitUntil(
     caches.open(CACHE)
       .then(c => c.addAll(STATIC.map(url => new Request(url, { cache: 'reload' }))))

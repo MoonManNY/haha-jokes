@@ -41,6 +41,7 @@ const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = requ
 const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
 const { checkNickname } = require('./leaderboard');
 const looks = require('./looks');
+const counter = require('./counter');
 const { report, watchAnswers, browserError } = require('./error-reports');
 
 const app  = express();
@@ -135,11 +136,13 @@ const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 
 const visitLimiter     = rateLimit({ windowMs: 60*60*1000, max: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const listenLimiter    = rateLimit({ windowMs: 60*60*1000, max: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
+const seenLimiter      = rateLimit({ windowMs: 60*60*1000, max: 1500, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 
 const oopsLimiter      = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports' } });
 
 app.use(watchAnswers);
+app.use(counter.watchActions);
 app.use(express.json());
 app.use('/admin.html', adminAuth, rememberAdmin);
 
@@ -210,6 +213,32 @@ app.post('/api/visit', visitLimiter, async (req, res) => {
     res.json({ look: mine });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+// What visitors see, play and press (public/counter.js). The admin and robots are not visitors.
+app.post('/api/seen', seenLimiter, async (req, res) => {
+  try {
+    const agent = req.get('user-agent') || '';
+    if (ROBOT.test(agent) || (process.env.ADMIN_PASSWORD && isAdmin(req))) return res.json({});
+    const events = counter.cleanEvents(req.body);
+    for (const e of events) {
+      if (e.kind !== 'page') continue;
+      const country = req.get('cf-ipcountry'); // only once Cloudflare is in front of the site
+      e.extra = { ...e.extra, ...counter.device(agent), version: (process.env.RAILWAY_GIT_COMMIT_SHA || 'dev').slice(0, 7), ...(/^[A-Z]{2}$/.test(country) && { country }) };
+    }
+    await counter.saveEvents(events);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The button on /privacy
+app.post('/api/seen/erase', visitLimiter, async (req, res) => {
+  try {
+    if (!req.headers['x-session-id']) return res.status(400).json({ error: 'Nobody to forget' });
+    res.json({ ok: true, erased: await counter.eraseVisitor(req.sid) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/privacy', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
 
 app.post('/api/visit/share', visitLimiter, async (req, res) => {
   try { await looks.countShare(req.sid); res.json({ ok: true }); }
@@ -785,6 +814,7 @@ app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
     // Logging in must work even if the counter doesn't
     await looks.moveVisitor(req.sid, session_id).then(async () => keepLook(req, res, await looks.lookOf(session_id)))
       .catch(err => console.warn('[Looks]', err.message));
+    await counter.moveEvents(req.sid, session_id).catch(err => console.warn('[Counter]', err.message));
     res.json({ session_id });
   } catch (e) {
     console.error('[Login] Could not log in:', e.message);
@@ -1001,6 +1031,7 @@ btn.onclick = async () => {
   btn.disabled = false;
 };
 </script>
+<script src="/counter.js"></script>
 </body>
 </html>`);
   } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
@@ -1079,7 +1110,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
     // No joke text here: link previews show it to anyone. The site asks for their age first.
     if (joke.is_nsfw) {
       return res.send(emailLinkPage('An 18+ joke', `<h1>🔞 This joke is for adults</h1><p>Are you 18 or older?</p><br/>
-<a href="/?joke=${joke.id}">Open it on HaHa.com</a><br/><br/><a href="/">Show me the other jokes</a>`));
+<a href="/?joke=${joke.id}">Open it on HaHa.com</a><br/><br/><a href="/">Show me the other jokes</a><script src="/counter.js"></script>`));
     }
     const title   = escHtml(safeTitle(joke) || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
@@ -1141,6 +1172,7 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
   </div>
   <p class="brand">HaHa.com — The World's Funniest Jokes<br/><a href="/?join=1">Join for free</a></p>
 </div>
+<script src="/counter.js"></script>
 </body>
 </html>`);
   } catch (e) { res.redirect('/'); }
@@ -1238,6 +1270,7 @@ function tick() {
 }
 tick(); setInterval(tick, 1000);
 </script>
+<script src="/counter.js"></script>
 </body>
 </html>`);
   } catch(e) { res.redirect('/'); }
@@ -1474,10 +1507,15 @@ process.on('uncaughtException', async err => {
 
 initDb()
   .then(looks.initLooks)
+  // The site must work without the counter
+  .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes
     setInterval(() => applyQuality().catch(err => console.warn('[DB] Quality bar:', err.message)), 60 * 60 * 1000); // new votes
+    const keepNumbers = () => counter.keepDailyNumbers({ recordings: clips.length, videos: videoIds.length ?? videoIds.size, voices: new Set(clips.map(c => c.voice)).size });
+    setTimeout(keepNumbers, 60 * 1000);
+    setInterval(keepNumbers, 60 * 60 * 1000);
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);
