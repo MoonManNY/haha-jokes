@@ -1364,7 +1364,12 @@ async function getListens() {
     SELECT j.id, j.title, SUM(l.presses)::int AS presses, SUM(l.finished)::int AS finished
     FROM joke_listens l JOIN jokes j ON j.id = l.joke_id
     GROUP BY j.id ORDER BY SUM(l.presses) DESC, SUM(l.finished) DESC, j.id LIMIT 25`);
-  return { ...total, jokes };
+  // Every joke that somebody played, to add up by voice
+  const { rows: played } = await pool.query(`
+    SELECT j.external_id, SUM(l.presses)::int AS presses, SUM(l.finished)::int AS finished
+    FROM joke_listens l JOIN jokes j ON j.id = l.joke_id
+    GROUP BY j.id`);
+  return { ...total, jokes, played };
 }
 
 async function getNicknames() {
