@@ -1,8 +1,8 @@
 // The weekly email before it goes out: which jokes are in it, John's changes to it, and what became of the
 // ones that went out. The admin page shows it under Weekly email. digest.js does the sending.
 //
-// The next email is put together the first time somebody looks at it, or when it is due. Its jokes stand in
-// digest_jokes and everything else in weekly_emails, both under the time it is due (slot).
+// The next two emails are put together the first time somebody looks at them, or when they are due. Their jokes
+// stand in digest_jokes and everything else in weekly_emails, both under the time an email is due (slot).
 const { pool, getMildJokes } = require('./db');
 const { audioFor } = require('./joke-audio');
 const { videoFor, videoIds } = require('./joke-video');
@@ -55,6 +55,12 @@ async function nextSlot(db = pool) {
   return r.slot;
 }
 
+// The emails that stand planned, the next one first: that one and the one a week later, also at 9 AM in New York
+const plannedSlots = async (db = pool) => (await db.query(`
+  SELECT ($1::timestamptz AT TIME ZONE 'America/New_York' + n * INTERVAL '7 days') AT TIME ZONE 'America/New_York' AS slot
+  FROM generate_series(0, 1) n ORDER BY n`, [await nextSlot(db)])).rows.map(r => r.slot);
+const isPlanned = async (slot, db = pool) => (await plannedSlots(db)).some(s => s.getTime() === new Date(slot).getTime());
+
 // ── Choosing jokes ────────────────────────────────────────────
 const about = j => [...(j.scan?.topics || []), ...(j.scan?.categories || []), j.category].map(t => String(t).toLowerCase());
 
@@ -86,9 +92,9 @@ async function prepare(db, slot) {
   const { rows: [is] } = await db.query('SELECT sent_at FROM weekly_emails WHERE slot = $1', [slot]);
   if (is?.sent_at) return partsOf(db, slot);
   if (!is) {
-    // An email that was skipped, or reached nobody, goes on to this week with everything John did to it
+    // An email that was skipped, or reached nobody, goes on to the first week without one, with everything John did to it
     const { rows: [old] } = await db.query(`
-      SELECT slot FROM weekly_emails WHERE slot < $1 AND sent = 0 AND (skipped_at IS NOT NULL OR slot + INTERVAL '12 hours' < NOW())
+      SELECT slot FROM weekly_emails WHERE slot < $1 AND slot <= NOW() AND sent = 0 AND (skipped_at IS NOT NULL OR slot + INTERVAL '12 hours' < NOW())
       ORDER BY slot DESC LIMIT 1`, [slot]);
     if (old) {
       await db.query('UPDATE weekly_emails SET slot = $1, skipped_at = NULL, approved_at = NULL, sent_at = NULL, refused = 0, html = NULL WHERE slot = $2', [slot, old.slot]);
@@ -137,10 +143,10 @@ async function getEmail(slot) {
 
 // ── John's changes ────────────────────────────────────────────
 // Each answers with what the page should say, or an error. slot: the email John was looking at.
-const TOO_LATE = { error: 'This email is no longer the next one. Open this page again to see the new one.' };
+const TOO_LATE = { error: 'This email is no longer planned. Open this page again to see the next ones.' };
 const change = (slot, work) => inOneGo(async db => {
-  const next = await nextSlot(db);
-  if (new Date(slot).getTime() !== next.getTime()) return TOO_LATE;
+  if (!await isPlanned(slot, db)) return TOO_LATE;
+  const next = new Date(slot);
   const { rows: [w] } = await db.query('SELECT sent_at FROM weekly_emails WHERE slot = $1', [next]);
   if (!w || w.sent_at) return TOO_LATE;
   return work(db, next, await partsOf(db, next));
@@ -216,8 +222,10 @@ const campaign = slot => new Date(slot).toLocaleDateString('en-CA', { timeZone: 
 // For the dashboard. Doesn't choose jokes yet.
 async function getState() {
   const [mode, slot] = await Promise.all([getMode(), nextSlot()]);
-  const { rows: [w] } = await pool.query('SELECT approved_at, skipped_at FROM weekly_emails WHERE slot = $1', [slot]);
-  return { mode, slot, approved: !!w?.approved_at, skipped: !!w?.skipped_at };
+  const slots = await plannedSlots();
+  const { rows } = await pool.query('SELECT slot, approved_at, skipped_at FROM weekly_emails WHERE slot = ANY($1::timestamptz[])', [slots]);
+  const w = rows.find(r => r.slot.getTime() === slot.getTime());
+  return { mode, slot, approved: !!w?.approved_at, skipped: !!w?.skipped_at, to_review: slots.length - rows.filter(r => r.approved_at || r.skipped_at).length };
 }
 
 async function getSent() {
@@ -238,25 +246,25 @@ async function getSent() {
 }
 
 async function getReport() {
-  const slot = await nextSlot();
-  const email = await getEmail(slot);
+  const emails = [];
+  for (const slot of await plannedSlots()) emails.push(await getEmail(slot)); // in turn: the next one gets the best jokes
   const [mode, sent, { rows: [r] }] = await Promise.all([getMode(), getSent(),
     pool.query('SELECT COUNT(*)::int AS n FROM email_subscribers WHERE active = 1 AND confirmed_at IS NOT NULL')]);
   return {
-    slot, mode, readers: r.n, approved: !!email.approved_at, skipped: !!email.skipped_at,
-    subject: email.subject, own_subject: email.own_subject,
-    videos: videoIds().length, videos_needed: VIDEOS_NEEDED, sent,
-    parts: email.parts.map(j => {
-      const { id, story, punchline } = asShown(j);
-      return { id, title: titleOf(j), category: j.category, story, punchline, part: j.part, seconds: j.part === 'spoken' ? audioFor(j)?.seconds : j.part === 'video' ? videoFor(j)?.seconds : null,
-        file: j.part === 'spoken' ? audioFor(j)?.url : null };
-    })
+    mode, readers: r.n, videos: videoIds().length, videos_needed: VIDEOS_NEEDED, sent,
+    emails: emails.map(e => ({
+      slot: e.slot, approved: !!e.approved_at, skipped: !!e.skipped_at, subject: e.subject, own_subject: e.own_subject,
+      parts: e.parts.map(j => {
+        const { id, story, punchline } = asShown(j), clip = j.part === 'spoken' ? audioFor(j) : null;
+        return { id, title: titleOf(j), story, punchline, part: j.part, seconds: (clip || (j.part === 'video' && videoFor(j)))?.seconds, file: clip?.url };
+      })
+    }))
   };
 }
 
 const sentHtml = async slot => (await pool.query('SELECT html FROM weekly_emails WHERE slot = $1 AND sent_at IS NOT NULL', [slot])).rows[0]?.html || null;
 
 module.exports = {
-  MODES, VIDEOS_NEEDED, choose, defaultSubject, freshJokes, campaign, setMode, nextSlot, getEmail, takeOut, putBack, moveUp, setSubject, approve, skip,
+  MODES, VIDEOS_NEEDED, choose, defaultSubject, freshJokes, campaign, setMode, nextSlot, plannedSlots, isPlanned, getEmail, takeOut, putBack, moveUp, setSubject, approve, skip,
   takeForNow, startSending, addSent, getState, getReport, sentHtml
 };

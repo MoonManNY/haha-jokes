@@ -77,7 +77,7 @@ function numbers() {
   };
 }
 const NEEDS = [
-  ['weekly', 'Weekly email to review', 'Jokes for the next one', '#weekly'],
+  ['weekly', 'Weekly emails to review', 'The next two are planned', '#weekly'],
   ['repairs', 'Repairs to approve', 'Jokes Claude cleaned up', '#repairs', () => loadScans('repairs')],
   ['duplicates', 'Possible duplicates', 'Pairs that look the same', '#duplicates'],
   ['ask', 'Keep or hide?', 'Claude was not sure', '#repairs', () => loadScans('ask')],
@@ -103,9 +103,10 @@ function showDashboard() {
     <div class="d-head"><h2 class="d-big">${total ? `${many(total, 'thing')} need${total === 1 ? 's' : ''} you` : 'Nothing needs you'}</h2></div>
     ${needs.length ? `<div class="d-grid needs">${needs.map(([k, name, sub, href, , i]) => `<a class="d-need" href="${href}" onclick="openNeed(${i})"><b>${num(dash.needs[k])}</b><span>${name}<small>${sub}</small></span></a>`).join('')}</div>` : ''}
     ${done.length ? `<p class="d-soft" style="margin-top:10px">Nothing waiting in: ${done.join(', ')}</p>` : ''}
+    <div class="d-head"><h2>Next weekly emails</h2><div class="pills"><a class="pill" href="#sent">See what we sent</a></div></div><div id="dashMail">${plannedMail()}</div>
     <div class="d-head"><h2>Visitors and laughs</h2>${periodPills()}</div>${group('people')}
     <p class="d-soft" style="margin-top:8px">* ${since()}.</p>
-    <div class="d-head"><h2>Members and email</h2><div class="pills"><a class="pill on" href="#weekly">Review the next email</a><a class="pill" href="#sent">See what we sent</a></div></div>${group('members')}
+    <div class="d-head"><h2>Members and email</h2></div>${group('members')}
     <div class="d-head"><h2>Recordings and videos</h2></div>${group('media')}
     <div class="d-head"><h2>Joke collection</h2></div>${group('jokes')}
     <div class="d-head"><h2>Is the site healthy?</h2></div>${group('health')}`;
@@ -506,4 +507,5 @@ function route(stay) {
 addEventListener('hashchange', route);
 route();
 loadDashboard();
+loadPlannedMail();
 loadReports(); // here, because it needs askBox

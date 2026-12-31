@@ -1287,7 +1287,7 @@ const weeklyPage = (path, work) => app.get(`/api/admin/weekly/${path}`, async (r
 });
 weeklyPage('sent', (_req, slot) => weekly.sentHtml(slot));
 weeklyPage('preview', async (req, slot) => {
-  if (slot.getTime() !== (await weekly.nextSlot()).getTime()) return null;
+  if (!await weekly.isPlanned(slot)) return null;
   return weeklyEmail({ base: siteUrl(req), email: await weekly.getEmail(slot), campaign: 'preview' }).html;
 });
 const weeklyDo = (path, work) => app.post(`/api/admin/weekly/${path}`, async (req, res) => {
@@ -1310,7 +1310,8 @@ weeklyDo('mode',    async b => await weekly.setMode(b.mode) ? {} : { error: 'Tha
 weeklyDo('send',    (_b, req) => sendDigest(siteUrl(req), new Date(), undefined, { now: true }));
 weeklyDo('test',    async (b, req) => {
   if (!/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(b.email || '')) return { error: 'Please type an email address.' };
-  await sendTestDigest(b.email, await weekly.getEmail(await weekly.nextSlot()), siteUrl(req), 'test');
+  if (!await weekly.isPlanned(b.slot)) return { error: 'This email is no longer planned. Open this page again to see the next ones.' };
+  await sendTestDigest(b.email, await weekly.getEmail(new Date(b.slot)), siteUrl(req), 'test');
   return {};
 });
 
