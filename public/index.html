@@ -1105,7 +1105,11 @@ async function POST(url, body, tries = 1, onWait) {
     throw e;
   }
 }
-const SAVE = (url, body, onWait) => POST(url, body, 20, onWait);
+const SAVE = (url, body, onWait) => {
+  const rated = /^\/api\/jokes\/(\d+)\/rate$/.exec(url);
+  if (rated) justRated = [Number(rated[1]), ...justRated].slice(0, 10);
+  return POST(url, body, 20, onWait);
+};
 
 // ═══════════════════════════════════════════════════════════
 // STATE
@@ -1160,13 +1164,42 @@ function showSection(adult) {
   if (activeView === 'Top') refreshTop();
   const joke = sharedAdultJoke;
   sharedAdultJoke = null;
-  if (adult && joke) { showPlayMsg(''); renderCard(joke); }
+  if (adult && joke) { showPlayMsg(''); renderCard(joke); fetchAhead(); }
   else loadNextJoke();
 }
 
 // ═══════════════════════════════════════════════════════════
 // PLAY VIEW
 // ═══════════════════════════════════════════════════════════
+// The next joke is fetched while the visitor reads this one, so that it is there at once
+let ahead = null;    // { url, at, joke }, where joke is a promise
+let justRated = [];  // these ratings may still be on their way to the server
+function nextUrl() {
+  const params = new URLSearchParams();
+  if (likeOf) params.set('like', likeOf.id);
+  else {
+    if (currentCategory) params.set('category', currentCategory);
+    if (currentHumor) params.set('humor', currentHumor.id);
+  }
+  return inSection('/api/jokes/next?' + params);
+}
+const leaveOut = ids => ids.length ? '&not=' + ids.join() : '';
+function fetchAhead() {
+  if (!currentJoke) return;
+  const url = nextUrl();
+  ahead = { url, at: Date.now(), joke: GET(url + leaveOut([currentJoke.id, ...justRated])).catch(() => null) };
+}
+async function nextJoke() {
+  const url = nextUrl(), kept = ahead;
+  ahead = null;
+  if (kept && kept.url === url && Date.now() - kept.at < 30 * 60000) {
+    const joke = await kept.joke;
+    // It may have been rated in the meantime, in search for example
+    if (joke?.id && !justRated.includes(joke.id)) return joke;
+  }
+  return GET(url + leaveOut(justRated));
+}
+
 let loadTurn = 0; // only the newest request may show a joke, so none lands in the wrong section
 async function loadNextJoke() {
   const turn = ++loadTurn;
@@ -1178,15 +1211,9 @@ async function loadNextJoke() {
       localStorage.setItem('haha_jotd', new Date().toDateString());
       const daily = await GET('/api/jokes/daily').catch(() => null);
       if (turn !== loadTurn) return;
-      if (daily && !daily.error) { renderCard(daily, true); return; }
+      if (daily && !daily.error) { renderCard(daily, true); fetchAhead(); return; }
     }
-    const params = new URLSearchParams();
-    if (likeOf) params.set('like', likeOf.id);
-    else {
-      if (currentCategory) params.set('category', currentCategory);
-      if (currentHumor) params.set('humor', currentHumor.id);
-    }
-    const joke = await GET(inSection('/api/jokes/next?' + params));
+    const joke = await nextJoke();
     if (turn !== loadTurn) return;
     if (joke.done && (likeOf || currentCategory || currentHumor)) {
       showPlayMsg(`<div style="font-size:3rem">🏁</div>
@@ -1203,6 +1230,7 @@ async function loadNextJoke() {
       return;
     }
     renderCard(joke);
+    fetchAhead();
   } catch(e) {
     if (turn !== loadTurn) return;
     showPlayMsg('<p>Connection error — is the server running?</p><button class="done-btn" onclick="loadNextJoke()">Retry</button>');
@@ -2753,7 +2781,7 @@ if (sharedId) {
     .then(j => {
       if (!j || j.error) loadNextJoke();
       else if (j.is_nsfw) { sharedAdultJoke = j; showPlayMsg('<p>🔞 This joke is for adults.</p>'); openAdult(); }
-      else renderCard(j);
+      else { renderCard(j); fetchAhead(); }
     })
     .catch(loadNextJoke);
 } else {
