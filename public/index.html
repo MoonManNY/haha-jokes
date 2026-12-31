@@ -631,6 +631,20 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 /* The line under the header already shows both numbers, so phones have room for Log in */
 @media(max-width:480px){#hpDB,#hpSeen{display:none}}
 #loginModal .modal-sub{color:#b8b8cc;overflow-wrap:anywhere}
+/* After the link is sent: happy faces jump out of an envelope */
+#loginSent{text-align:center;overflow:hidden}
+#loginSent .modal-title{font-size:clamp(1.45rem,6.4vw,1.75rem);line-height:1.15;outline:none;text-wrap:balance}
+#loginSent .modal-sub{font-size:1rem}
+.sent-again{color:#b39ddb}
+#loginSent .modal-link{font-size:15px;min-height:44px}
+.mail-pop{position:relative;width:250px;height:178px;margin:0 auto;flex-shrink:0}
+.mail-pop svg{position:absolute;left:55px;bottom:0;width:140px;height:92px;overflow:visible}
+.mail-pop span{position:absolute;left:50%;bottom:38px;margin-left:-.62em;font-size:var(--s);line-height:1.2;
+  transform:translate(var(--x),var(--y)) rotate(var(--r));animation:mailPop .75s var(--d) cubic-bezier(.3,1.5,.5,1) backwards,mailBob 2.2s calc(var(--d) + .8s) ease-in-out infinite alternate}
+@keyframes mailPop{from{transform:translate(0,30px) scale(.2);opacity:0}}
+@keyframes mailBob{to{transform:translate(var(--x),calc(var(--y) - 7px)) rotate(calc(var(--r) * -1))}}
+@media(prefers-reduced-motion:reduce){.mail-pop span{animation:none}}
+@media(max-height:480px){.mail-pop{display:none}}
 #accountBox{max-height:100vh;max-height:100dvh;overflow-y:auto}
 .me-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .me-stats div{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
@@ -967,6 +981,22 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <div class="modal-msg" id="loginMsg" role="status"></div>
     <button type="button" class="modal-cancel" onclick="closeOverlay('loginModal')">Not now</button>
   </form>
+  <div class="modal-box" id="loginSent" style="display:none">
+    <div class="mail-pop" aria-hidden="true">
+      <svg viewBox="0 0 140 92"><path d="M4 34 70 -8l66 42v50a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="#4a2fb8"/></svg>
+      <span style="--s:40px;--x:-88px;--y:-52px;--r:-16deg;--d:.35s">😄</span>
+      <span style="--s:40px;--x:88px;--y:-50px;--r:16deg;--d:.45s">😆</span>
+      <span style="--s:50px;--x:-48px;--y:-72px;--r:-9deg;--d:.25s">🤣</span>
+      <span style="--s:50px;--x:48px;--y:-72px;--r:9deg;--d:.3s">😁</span>
+      <span style="--s:68px;--x:0px;--y:-58px;--r:4deg;--d:.15s">😂</span>
+      <svg viewBox="0 0 140 92"><path d="M4 34 70 74l66-40v50a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="#7b61ff"/><path d="M7 89 58 55q12-8 24 0l51 34" fill="none" stroke="#b5a5ff" stroke-width="3" stroke-linecap="round"/></svg>
+    </div>
+    <div class="modal-title" id="loginSentTitle" tabindex="-1">Your life is about to change. Check your email.</div>
+    <div class="modal-sub">We sent a link to <strong id="loginSentTo"></strong>. Click it on this device and you're in.</div>
+    <div class="modal-sub">Not there? Try your spam folder. It has no sense of humor.</div>
+    <button type="button" class="modal-btn" onclick="closeOverlay('loginModal')">I'm ready</button>
+    <button type="button" class="modal-link sent-again" onclick="showLoginSent(false)">Send it again or use another email</button>
+  </div>
   <div class="modal-box" id="accountBox" style="display:none">
     <div class="modal-title">👋 You're logged in</div>
     <div class="modal-sub">Your jokes and streak are saved to <strong id="accountEmail"></strong>.</div>
@@ -2675,8 +2705,8 @@ function openLogin(why) {
   document.getElementById('loginTitle').textContent = title;
   document.getElementById('loginSub').textContent = sub;
   document.getElementById('loginModal').classList.add('open');
-  if (document.getElementById('loginForm').style.display !== 'none') document.getElementById('loginEmail').focus();
-  else refreshMe();
+  if (loggedIn) refreshMe();
+  else showLoginSent(false);
 }
 
 const getMe = () => GET('/api/me?tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'));
@@ -2724,6 +2754,14 @@ async function setWeekly() {
   btn.disabled = false;
 }
 
+// Swaps the form for the "check your email" message, or back
+function showLoginSent(on) {
+  document.getElementById('loginForm').style.display = on ? 'none' : '';
+  document.getElementById('loginSent').style.display = on ? '' : 'none';
+  document.getElementById('loginMsg').textContent = '';
+  document.getElementById(on ? 'loginSentTitle' : 'loginEmail').focus(); // also puts the phone's keyboard away
+}
+
 async function sendLogin() {
   const email = document.getElementById('loginEmail').value.trim();
   const msg   = document.getElementById('loginMsg');
@@ -2736,8 +2774,8 @@ async function sendLogin() {
     const r = await POST('/api/login', { email });
     if (r.ok) {
       localStorage.setItem('haha_login_asked', Date.now()); // lets the link log this browser in without another tap
-      msg.className = 'modal-msg ok';
-      msg.textContent = 'Check your inbox (and spam) and click the link. Open it on this device.';
+      document.getElementById('loginSentTo').textContent = email;
+      showLoginSent(true);
     } else {
       msg.className = 'modal-msg err'; msg.textContent = r.error || 'Something went wrong.';
     }
@@ -2757,7 +2795,7 @@ async function initAccount() {
   const btn = document.getElementById('loginBtn');
   btn.textContent = '👤 Me';
   btn.classList.add('in');
-  document.getElementById('loginForm').style.display = 'none';
+  document.getElementById('loginForm').style.display = document.getElementById('loginSent').style.display = 'none';
   document.getElementById('accountBox').style.display = '';
   document.getElementById('accountEmail').textContent = me.email;
   showWeekly(me.weekly);
