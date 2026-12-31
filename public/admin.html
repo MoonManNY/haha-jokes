@@ -376,6 +376,29 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
   <div id="nickList"><div class="spinner"></div></div>
 
+  <!-- Backups -->
+  <div class="section-h" id="backups" data-menu="Backups" style="margin-top:32px">
+    <h2>Backups</h2>
+    <span class="count-badge" id="backupCount">…</span>
+  </div>
+  <p class="sub" id="backupState"></p>
+  <div id="backupFacts"></div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="backupBtn" onclick="makeBackupScript()">Make my Google Drive script</button>
+    <span class="msg" id="backupMsg" role="status"></span>
+  </div>
+  <div id="backupSteps" hidden>
+    <ol class="sub" style="padding-left:20px;line-height:1.9">
+      <li>Press Copy the script.</li>
+      <li>Open <a href="https://script.google.com/create" target="_blank" rel="noopener">script.google.com</a> with the Google account that should keep the backups.</li>
+      <li>Delete what is there, paste the script, and press the save button (the disk).</li>
+      <li>Choose <b>start</b> in the list next to Debug, then press Run.</li>
+      <li>Google asks for permission. It warns that it hasn't checked the app, because the app is your own script: press Advanced, then Go to the project, then Allow.</li>
+    </ol>
+    <textarea id="backupScript" readonly rows="8" aria-label="Google Drive script" style="width:100%;box-sizing:border-box;font:12px/1.5 monospace"></textarea>
+    <div class="btn-row"><button class="btn btn-green" onclick="copyBackupScript()">Copy the script</button></div>
+  </div>
+
   <!-- Duplicates -->
   <div class="section-h" id="duplicates" data-menu="Duplicates" style="margin-top:32px">
     <h2>Potential Duplicates</h2>
@@ -838,6 +861,46 @@ async function loadListens() {
       <a class="sub-email" href="/?joke=${j.id}" target="_blank">${esc(j.title || 'Joke ' + j.id)}</a>
       <span class="sub-date">${j.presses} pressed, ${j.finished} to the end</span>
     </div>`).join('') || '<div class="empty">Nobody has pressed Listen yet</div>';
+}
+
+// ── Backups ───────────────────────────────────────────────────
+let backupReady = false;
+async function loadBackup() {
+  const d = await api('GET', '/api/admin/backup');
+  const badge = document.getElementById('backupCount');
+  if (d.error) { badge.textContent = '!'; return; }
+  const last = d.last, late = last && Date.now() - new Date(last.at) > 36 * 36e5;
+  backupReady = d.ready;
+  badge.textContent = !last ? 'Not set up' : late ? 'Late' : 'On';
+  document.getElementById('backupBtn').textContent = d.ready ? 'Make a new script' : 'Make my Google Drive script';
+  document.getElementById('backupState').textContent = late
+    ? 'No copy has been picked up for more than a day. Open script.google.com and look under Executions to see why.'
+    : 'Saves a copy of all jokes, ratings, accounts and email subscribers to your Google Drive every night, in the folder "HaHa.com backups".';
+  document.getElementById('backupFacts').innerHTML = !last ? '' : [
+    ['Last copy', new Date(last.at).toLocaleString()],
+    ['Size', `${(last.bytes / 1e6).toFixed(1)} MB`],
+    ['Time it took', `${last.seconds} seconds`],
+    ['In it', `${last.jokes.toLocaleString()} jokes, also hidden ones, ${last.ratings.toLocaleString()} ratings and ${last.subscribers.toLocaleString()} email subscribers`]
+  ].map(([name, value]) => `
+    <div class="sub-row"><span class="sub-email">${name}</span><span class="sub-date">${esc(value)}</span></div>`).join('');
+}
+async function makeBackupScript() {
+  if (backupReady && !confirm('Your current script stops working when you make a new one. Go on?')) return;
+  const msg = document.getElementById('backupMsg');
+  try {
+    const d = await api('POST', '/api/admin/backup/script');
+    if (!d.script) throw new Error('No script');
+    document.getElementById('backupScript').value = d.script;
+    document.getElementById('backupSteps').hidden = false;
+    msg.textContent = 'Ready. Keep it private: it can open the whole database.';
+    loadBackup();
+  } catch (e) { msg.textContent = 'Could not make it. Please try again.'; }
+}
+async function copyBackupScript() {
+  const box = document.getElementById('backupScript');
+  box.select();
+  try { await navigator.clipboard.writeText(box.value); document.getElementById('backupMsg').textContent = 'Copied'; }
+  catch (e) { document.getElementById('backupMsg').textContent = 'Press Ctrl and C to copy it'; }
 }
 
 // ── Nicknames ─────────────────────────────────────────────────
@@ -1312,6 +1375,7 @@ api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() =>
 loadLooks();
 loadLeaderboard();
 loadListens();
+loadBackup();
 loadNicknames();
 loadDuplicates();
 loadLineBreaks();

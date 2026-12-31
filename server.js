@@ -41,6 +41,7 @@ const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = requ
 const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
 const { checkNickname } = require('./leaderboard');
 const looks = require('./looks');
+const backup = require('./backup');
 const { report, watchAnswers, browserError } = require('./error-reports');
 
 const app  = express();
@@ -136,6 +137,7 @@ const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 const visitLimiter     = rateLimit({ windowMs: 60*60*1000, max: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const listenLimiter    = rateLimit({ windowMs: 60*60*1000, max: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
+const backupLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many backups — try again later' } });
 
 const oopsLimiter      = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports' } });
 
@@ -435,6 +437,38 @@ const noteFrom = body => String(body.note ?? '').trim().slice(0, 1000);
 
 // ── Admin auth gate for all /api/admin/* ──────────────────────
 app.use('/api/admin', adminAuth);
+
+// The copy of the whole database that John's Google script picks up every night
+let backingUp = false;
+app.get('/api/backup', backupLimiter, async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    const key = (/^Bearer (.+)$/.exec(req.get('authorization') || '') || [])[1];
+    if (!await backup.isKey(key)) return res.status(403).json({ error: 'This backup script is no longer in use. Make a new one on the admin page.' });
+    if (backingUp) return res.status(429).json({ error: 'A backup is already being made' });
+    backingUp = true;
+    const started = Date.now();
+    try {
+      const { file, counts } = await backup.makeBackup();
+      res.on('finish', () => backup.noteBackup(file.length, counts, Date.now() - started).catch(err => console.warn('[Backup]', err.message)));
+      res.set('X-Backup-Size', String(file.length)).type('application/gzip').send(file);
+    } finally { backingUp = false; }
+  } catch (e) {
+    console.error('[Backup] Failed:', e.message);
+    res.locals.error = e;
+    res.status(500).json({ error: 'The backup could not be made' });
+  }
+});
+
+app.get('/api/admin/backup', async (_req, res) => {
+  try { res.json(await backup.backupStatus()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/backup/script', async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json({ script: backup.driveScript(siteUrl(req), await backup.newKey()) }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
 
 app.get('/api/admin/looks', async (_req, res) => {
   try { res.json(await looks.getLookReport()); }
