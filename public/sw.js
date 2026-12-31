@@ -1,7 +1,7 @@
 // Always shows the newest version of the site. The saved copy is only for when there is no
 // connection or the site is restarting, so the name below stays the same from update to update.
 const CACHE = 'haha-latest';
-const STATIC = ['/', '/manifest.json', '/icon.svg'];
+const STATIC = ['/', '/keep.js', '/manifest.json', '/icons/icon-192.png'];
 
 self.addEventListener('install', e => {
   // Straight to the server. Without this, Chrome loses what a page sends while somebody leaves it.

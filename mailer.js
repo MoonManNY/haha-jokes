@@ -159,13 +159,15 @@ async function sendWelcome(email, base, token, joke) {
   });
 }
 
-async function sendLoginLink(email, base, token) {
+// animal: what an icon on an iPhone shows while it waits. It isn't in the email: only the icon knows it.
+async function sendLoginLink(email, base, token, animal) {
   const url = `${base}/login/${token}`;
+  const where = animal ? 'Then tap the animal your HaHa.com icon is showing.' : 'Open it on the device you want to use.';
   await sendEmail({
     to:      [email],
     subject: 'Your HaHa.com login link',
     text:    `Click to log in to HaHa.com:\n${url}\n\n` +
-             `The link works once, for the next hour. Open it on the device you want to use.\n\n` +
+             `The link works once, for the next hour. ${where}\n\n` +
              `Didn't ask for this? You can ignore this email.`,
     html: `<!DOCTYPE html>
 <html>
@@ -178,7 +180,7 @@ async function sendLoginLink(email, base, token) {
     </p>
     <a href="${url}" style="display:inline-block;background:#ff3c6e;color:#fff;text-decoration:none;padding:14px 40px;border-radius:50px;font-weight:800;font-size:16px">Log in</a>
     <p style="color:#8888a8;font-size:13px;line-height:1.6;margin:32px 0 0">
-      The link works once, for the next hour. Open it on the device you want to use.<br>
+      The link works once, for the next hour. ${where}<br>
       Didn't ask for this? You can ignore this email.
     </p>
   </div>

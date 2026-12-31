@@ -171,6 +171,11 @@ async function initDb() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
   // Ticked "also email me the 5 funniest jokes" when asking for the link
   await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS weekly BOOLEAN NOT NULL DEFAULT FALSE`);
+  // For logins asked for by an icon on an iPhone (see approveWaitingLogin)
+  await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS wait_hash   TEXT`);
+  await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS wait_sid    TEXT`);
+  await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS wait_animal TEXT`);
+  await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS wait_result TEXT`);
 
   // Jokes emailed to a friend. The friend never signed up for anything, so this has only a hash of
   // their address: enough for the limits and to remember who doesn't want these emails.
@@ -1543,17 +1548,17 @@ async function inTransaction(work) {
 
 // Returns a token for the login email, or null if this address got one in the last minute or
 // 10 in the last day, so nobody can be flooded. Earlier links keep working until they expire.
-async function createLoginLink(email, weekly = false) {
+async function createLoginLink(email, weekly = false, waiting = {}) {
   const token = crypto.randomBytes(24).toString('base64url');
   return inTransaction(async client => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
     await client.query(`DELETE FROM login_links WHERE created_at < NOW() - INTERVAL '1 day'`);
     const { rowCount } = await client.query(`
-      INSERT INTO login_links (token_hash, email, weekly)
-      SELECT $1, $2, $3
+      INSERT INTO login_links (token_hash, email, weekly, wait_hash, wait_sid, wait_animal)
+      SELECT $1, $2, $3, $4, $5, $6
       WHERE (SELECT COUNT(*) FROM login_links WHERE email = $2) < 10
         AND NOT EXISTS (SELECT 1 FROM login_links WHERE email = $2 AND created_at > NOW() - INTERVAL '1 minute')
-    `, [hashToken(token), email, weekly]);
+    `, [hashToken(token), email, weekly, waiting.code ? hashToken(waiting.code) : null, waiting.sid || null, waiting.animal || null]);
     return rowCount ? token : null;
   });
 }
@@ -1623,6 +1628,39 @@ async function redeemLoginLink(token, browserSid) {
     if (link.weekly) await setWeeklyEmail(sid, true, client);
     return sid;
   });
+}
+
+// An icon on an iPhone's home screen is a separate browser, and links in emails open in Safari. So the icon
+// waits with a secret code, and whoever opens the link says which animal the icon shows. That way nobody
+// gets into somebody else's account by asking for a link and hoping that they press it.
+async function getWaitingLogin(token) {
+  const { rows } = await pool.query(`
+    SELECT wait_animal AS animal, wait_sid AS sid FROM login_links
+    WHERE token_hash = $1 AND wait_hash IS NOT NULL AND used_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
+  `, [hashToken(token)]);
+  return rows[0] || null;
+}
+
+// { from, to } (session ids) once the icon may log in, { wrong: true } after a wrong animal, which also
+// ends the link, or null if the link no longer works
+async function approveWaitingLogin(token, animal) {
+  const waiting = await getWaitingLogin(token);
+  if (!waiting) return null;
+  if (waiting.animal !== animal) { await deleteLoginLink(token); return { wrong: true }; }
+  const to = await redeemLoginLink(token, waiting.sid);
+  if (!to) return null;
+  await pool.query('UPDATE login_links SET wait_result = $2 WHERE token_hash = $1', [hashToken(token), to]);
+  return { from: waiting.sid, to };
+}
+
+// What the waiting icon asks: the account's session id, false while nobody approved it, null if it's over.
+// It can ask again, because a phone may close the icon before the answer arrives.
+async function collectWaitingLogin(code) {
+  const { rows } = await pool.query(`
+    SELECT wait_result AS sid FROM login_links WHERE wait_hash = $1 AND created_at > NOW() - INTERVAL '2 hours'
+      AND (wait_result IS NOT NULL OR created_at > NOW() - INTERVAL '1 hour')
+  `, [hashToken(code)]);
+  return rows[0] ? rows[0].sid || false : null;
 }
 
 // The email this session is logged in with and whether it gets the weekly email, or null
@@ -2610,7 +2648,7 @@ module.exports = {
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
   saveFriend, getFriends, forgetFriend,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
-  createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
+  createLoginLink, deleteLoginLink, redeemLoginLink, getWaitingLogin, approveWaitingLogin, collectWaitingLogin, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,

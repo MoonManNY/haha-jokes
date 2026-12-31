@@ -17,7 +17,7 @@
 
   // Once somebody saw the invitation, a button at the top is all that's left of it
   function offer() {
-    if (loggedIn || preview) return;
+    if (loggedIn || preview || waitingLogin()) return;
     $('loginBtn').textContent = 'Join the club';
     $('loginBtn').classList.add('join');
     $('loginBtn').setAttribute('onclick', "openLogin(loggedIn ? '' : 'club')");
@@ -28,6 +28,8 @@
     if (rated < AFTER || !['funny', 'really'].includes(rating) || !plan || loggedIn || localStorage.getItem(ASKED)) return;
     // Not in the 18+ section, and not while somebody only listens or watches
     if (adultMode || joke.is_nsfw || currentAudio || currentVideo || activeView !== 'Play' || document.querySelector('.modal-overlay.open')) return;
+    if (sessionStorage.getItem('haha_invited')) return; // the icon was offered in this visit: next time
+    sessionStorage.setItem('haha_invited', '1');
     localStorage.setItem(ASKED, plan === 'show' ? 'shown' : 'counted');
     due = plan === 'show';
     if (!NO_COUNT) POST('/api/club/moment', { joke: joke.id }, 3).catch(() => {});
@@ -78,7 +80,7 @@
       <div class="invite-in invite-sent" hidden>
         <svg viewBox="0 0 220 150" aria-hidden="true"><path d="M40 78 110 34l70 44v54a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8z" fill="#5d0a24"/><text x="60" y="66" font-size="34" text-anchor="middle">😄</text><text x="160" y="66" font-size="34" text-anchor="middle">😆</text><text x="110" y="80" font-size="60" text-anchor="middle">😂</text><path d="M40 78l70 42 70-42v54a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8z" fill="#a3123a"/><path d="M43 137 98 102q12-8 24 0l55 35" fill="none" stroke="#ffcf6b" stroke-width="3"/></svg>
         <h2 tabindex="-1">Your life is about to change. Check your email.</h2>
-        <p>We sent a link to <strong id="inviteTo"></strong>. Press it on this device and you're in. Not there? Try your spam folder. It has no sense of humor.</p>
+        <p>We sent a link to <strong id="inviteTo"></strong>. <span id="inviteHow"></span> Not there? Try your spam folder. It has no sense of humor.</p>
         <button type="button" class="invite-link" id="inviteAgain">Send it again or use another email</button>
       </div>`;
     const bar = document.createElement('div');
@@ -114,13 +116,15 @@
       if (!/^\S+@\S+\.\S+$/.test(email)) { msg.textContent = 'That email looks funny, and not in a good way.'; $('inviteEmail').focus(); return; }
       msg.textContent = 'Waking up the doorman…';
       $('inviteSend').disabled = true;
-      const r = await POST('/api/login', { email, weekly: $('inviteWeekly').checked }).catch(() => ({ error: 'Connection error. Please try again.' }));
+      const r = await POST('/api/login', { email, weekly: $('inviteWeekly').checked, icon: iphoneIcon }).catch(() => ({ error: 'Connection error. Please try again.' }));
       if (!open) return;
       $('inviteSend').disabled = false;
       msg.textContent = r.ok ? '' : r.error || 'Something went wrong. Please try again.';
       if (!r.ok) return;
       localStorage.setItem('haha_login_asked', Date.now()); // lets the link log this browser in without another tap
       $('inviteTo').textContent = email;
+      keepWaiting(r, email);
+      $('inviteHow').textContent = r.wait ? `Press it, tap this animal: ${r.animal}, then come back here.` : "Press it on this device and you're in.";
       answer('email');
       swap(true);
     };

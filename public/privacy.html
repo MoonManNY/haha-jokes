@@ -43,7 +43,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #ffb347;outline-offset:2p
 <li>The kind of device and browser you have, its language and time zone, and the site or link that brought you here.</li>
 <li>When you left. <span class="aside">We try not to take it personally.</span></li>
 </ul>
-<p>All of that goes under a random number that your browser keeps. The counter doesn't write down your name, your email address or your internet address, and never what you type in other boxes. If you log in, the same number belongs to your account, so we could connect the two.</p>
+<p>All of that goes under a random number that your browser keeps, also in a cookie (the crumbly kind websites use), so that you stay you if you come back or put our icon on your phone. The counter doesn't write down your name, your email address or your internet address, and never what you type in other boxes. If you log in, the same number belongs to your account, so we could connect the two.</p>
 
 <h2>What we use it for</h2>
 <p>To find out which jokes work, fix what's broken, and stop showing you the one about the chicken. We don't sell it, and we don't use it for ads.</p>
@@ -76,13 +76,15 @@ button:focus-visible,a:focus-visible{outline:3px solid #ffb347;outline-offset:2p
 <p>We'll put the new date at the top. If it's a big change, we'll say so on the site.</p>
 <p><a href="/">Back to the jokes</a></p>
 </main>
+<script src="/keep.js"></script>
 <script>
 const KEY = 'haha_no_count', stop = document.getElementById('stop'), erase = document.getElementById('erase'), say = document.getElementById('say');
 const off = () => !!localStorage.getItem(KEY);
 const show = () => { stop.textContent = off() ? 'Count me in again' : 'Stop counting me'; };
 show();
 stop.onclick = () => {
-  if (off()) localStorage.removeItem(KEY); else { localStorage.setItem(KEY, '1'); localStorage.removeItem('haha_unsent'); }
+  if (off()) { localStorage.removeItem(KEY); document.cookie = KEY + '=; path=/; max-age=0'; } else { localStorage.setItem(KEY, '1'); localStorage.removeItem('haha_unsent'); }
+  if (off()) document.cookie = KEY + '=1; path=/; max-age=31536000; samesite=lax' + (location.protocol === 'https:' ? '; secure' : '');
   show();
   say.textContent = off() ? "Done. From now on you're a mysterious stranger. We'll assume you're laughing." : 'Welcome back to the audience!';
 };

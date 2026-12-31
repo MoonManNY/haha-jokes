@@ -20,7 +20,7 @@ const {
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
   saveFriend, getFriends, forgetFriend,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
-  createLoginLink, deleteLoginLink, redeemLoginLink, getAccount, setWeeklyEmail, getStreak,
+  createLoginLink, deleteLoginLink, redeemLoginLink, getWaitingLogin, approveWaitingLogin, collectWaitingLogin, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
@@ -138,6 +138,8 @@ const friendLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 const followLimiter    = rateLimit({ windowMs: 60*60*1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
 
+const waitLimiter      = rateLimit({ windowMs: 60*60*1000, max: 1500, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
+
 const visitLimiter     = rateLimit({ windowMs: 60*60*1000, max: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const listenLimiter    = rateLimit({ windowMs: 60*60*1000, max: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const seenLimiter      = rateLimit({ windowMs: 60*60*1000, max: 1500, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
@@ -162,6 +164,10 @@ const INDEX = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf
 const ROBOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp/i;
 const lookCookie = req => (/(?:^|;\s*)haha_look=(\w+)/.exec(req.headers.cookie || '') || [])[1];
 const keepLook = (req, res, look) => res.cookie('haha_look', look, { sameSite: 'lax', secure: req.secure, maxAge: 365 * 864e5 });
+
+// The visitor's id lives in the page (public/keep.js says why it is in a cookie too). The page has to read
+// it, so it isn't httpOnly, and the server never takes anybody's word for who they are from this cookie.
+const keepSid = (req, res, sid) => { if (/^[\w-]{8,64}$/.test(sid || '')) res.cookie('haha_sid', sid, { sameSite: 'lax', secure: req.secure, maxAge: 365 * 864e5 }); };
 
 const mainPage = (req, res) => {
   // ?look=club shows a finished look to whoever has the link, also while it is switched off. It isn't counted.
@@ -839,29 +845,94 @@ app.post('/unsubscribe/friend/:token', async (req, res) => {
 
 // Log in, step 1: email a link. New addresses get one too, so the reply never tells
 // whether an address has an account.
+const ANIMALS = { duck: '🦆', camel: '🐫', octopus: '🐙', penguin: '🐧', giraffe: '🦒', hedgehog: '🦔' };
+const rand = list => list[crypto.randomInt(list.length)];
+
 app.post('/api/login', loginLimiter, async (req, res) => {
   try {
     const email = cleanEmail(req.body.email);
     if (!email) return res.status(400).json({ error: 'Invalid email' });
     if (!isEmailConfigured()) return res.status(503).json({ error: 'Login is not available right now' });
-    const token = await createLoginLink(email, req.body.weekly === true);
+    // Asked for by an icon on an iPhone: it waits here, because the link opens in Safari
+    const waiting = req.body.icon === true && req.headers['x-session-id']
+      ? { code: crypto.randomBytes(24).toString('base64url'), sid: req.sid, animal: rand(Object.keys(ANIMALS)) } : null;
+    const token = await createLoginLink(email, req.body.weekly === true, waiting || {});
     if (!token) return res.status(429).json({ error: 'We already sent you a link. Check your inbox and spam, or try again in a minute.' });
     try {
-      await sendLoginLink(email, siteUrl(req), token);
+      await sendLoginLink(email, siteUrl(req), token, waiting && ANIMALS[waiting.animal]);
     } catch (e) {
       console.error('[Login] Could not send email:', e.message);
       res.locals.error = e;
       await deleteLoginLink(token);
       return res.status(502).json({ error: 'We couldn\'t send the email. Please try again.' });
     }
-    res.json({ ok: true });
+    res.json({ ok: true, ...(waiting && { wait: waiting.code, animal: ANIMALS[waiting.animal] }) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// The link for an icon on an iPhone. All six animals are always there, so the page gives nothing away.
+const animalPage = () => emailLinkPage('Log in', `<h1 id="title">Which animal is on your screen?</h1>
+<p id="text">Your HaHa.com icon is showing one. Tap the same one here and you're in.</p>
+<div id="zoo">${Object.entries(ANIMALS).map(([name, face]) => `<button class="alt" data-animal="${name}" aria-label="${name}">${face}</button>`).join('')}</div>
+<p><button class="alt" id="none" data-animal="none">I don't see any animal</button></p>
+<style>body{padding-top:12vh}#zoo{display:grid;grid-template-columns:repeat(3,84px);gap:12px;justify-content:center;margin:24px 0}#zoo button{padding:0;height:84px;border-radius:20px;font-size:44px}p{line-height:1.5}</style>
+<script>
+const $ = id => document.getElementById(id), all = document.querySelectorAll('[data-animal]');
+const say = (title, text) => { $('title').textContent = title; $('text').textContent = text; };
+const over = (title, text) => { say(title, text); $('zoo').hidden = $('none').hidden = true; $('zoo').style.display = 'none'; };
+all.forEach(b => b.onclick = async () => {
+  all.forEach(x => x.disabled = true);
+  try {
+    const r = await fetch('/api/login/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: location.pathname.split('/').pop(), animal: b.dataset.animal }) });
+    const d = await r.json();
+    if (d.ok) return over("You're in!", 'Go back to the 😂 icon on your home screen. The ' + b.dataset.animal + ' is holding the door.');
+    if (b.dataset.animal === 'none' && d.wrong) return over('Good call', 'Somebody else may have typed your email address. This link no longer works, and nobody got in.');
+    if (d.wrong) return over("That's not the one", 'To be safe, this link no longer works. Tap Log in in your icon to get a new one.');
+    if (r.status === 404) return over('This link no longer works', 'Links work once and last an hour. Tap Log in in your icon to get a new one.');
+    say('Hmm', d.error || 'Something went wrong. Please try again.');
+  } catch (e) { say('Hmm', 'Connection error. Please try again.'); }
+  all.forEach(x => x.disabled = false);
+});
+</script>`);
+
+app.post('/api/login/approve', redeemLimiter, async (req, res) => {
+  try {
+    const done = await approveWaitingLogin(String(req.body.token || ''), String(req.body.animal || ''));
+    if (!done) return res.status(404).json({ error: 'This link no longer works' });
+    if (done.wrong) return res.json({ wrong: true });
+    await moveHere(done.from, done.to);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('[Login] Could not approve:', e.message);
+    res.locals.error = e;
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  }
+});
+
+app.post('/api/login/wait', waitLimiter, async (req, res) => {
+  try {
+    const sid = await collectWaitingLogin(String(req.body.wait || ''));
+    if (sid === null) return res.json({ over: true });
+    if (!sid) return res.json({ waiting: true });
+    keepSid(req, res, sid);
+    await looks.lookOf(sid).then(look => keepLook(req, res, look)).catch(err => console.warn('[Looks]', err.message));
+    res.json({ session_id: sid });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Logging in must work even if the counter doesn't
+async function moveHere(from, to) {
+  await looks.moveVisitor(from, to).catch(err => console.warn('[Looks]', err.message));
+  await counter.moveEvents(from, to).catch(err => console.warn('[Counter]', err.message));
+  await members.moveMember(from, to).catch(err => console.warn('[Club]', err.message));
+}
+
 // Step 2: the link in the email. The browser that asked for it is logged in straight away.
 // Any other one gets a button, because mail scanners open links and would use them up.
-app.get('/login/:token', (_req, res) => {
+app.get('/login/:token', async (req, res) => {
   res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  if (await getWaitingLogin(req.params.token).catch(() => null)) return res.send(animalPage());
   res.send(emailLinkPage('Log in', `<h1 id="title">Log in to HaHa.com</h1><p id="text">Your jokes and streak will be here too.</p><br/>
 <button id="go">Log in</button><p><a id="home" href="/" hidden>Back to HaHa.com</a></p>
 <script>
@@ -904,11 +975,9 @@ app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
   try {
     const session_id = await redeemLoginLink(req.body.token, req.sid);
     if (!session_id) return res.status(404).json({ error: 'This link no longer works' });
-    // Logging in must work even if the counter doesn't
-    await looks.moveVisitor(req.sid, session_id).then(async () => keepLook(req, res, await looks.lookOf(session_id)))
-      .catch(err => console.warn('[Looks]', err.message));
-    await counter.moveEvents(req.sid, session_id).catch(err => console.warn('[Counter]', err.message));
-    await members.moveMember(req.sid, session_id).catch(err => console.warn('[Club]', err.message));
+    await moveHere(req.sid, session_id);
+    await looks.lookOf(session_id).then(look => keepLook(req, res, look)).catch(err => console.warn('[Looks]', err.message));
+    keepSid(req, res, session_id);
     res.json({ session_id });
   } catch (e) {
     console.error('[Login] Could not log in:', e.message);
@@ -920,10 +989,11 @@ app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
 // Who is logged in, whether they get the weekly email, and their streak
 app.get('/api/me', async (req, res) => {
   try {
+    keepSid(req, res, req.headers['x-session-id']); // the main page asks this each time it opens
     const account = await getAccount(req.sid);
-    if (!account) return res.json({ email: null });
     let tz = String(req.query.tz || 'UTC');
     try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
+    if (!account) return res.json({ email: null, streak: await getStreak(req.sid, tz) });
     res.json({ ...account, streak: await getStreak(req.sid, tz) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -1111,6 +1181,7 @@ footer{text-align:center;padding-top:24px}
   ${!one && group > jokes.length && length < 500 ? `<p style="text-align:center"><a class="cta line" href="${link({ n: length + 20 })}#j${length + 1}">Show more</a></p>` : ''}
   <footer><a class="cta" href="/">Get more jokes</a></footer>
 </main>
+<script src="/keep.js"></script>
 <script>
 let sid = localStorage.getItem('haha_sid');
 if (!sid) {
@@ -1165,6 +1236,7 @@ btn.onclick = async () => {
   btn.disabled = false;
 };
 </script>
+<script src="/keep.js"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`);
@@ -1244,7 +1316,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
     // No joke text here: link previews show it to anyone. The site asks for their age first.
     if (joke.is_nsfw) {
       return res.send(emailLinkPage('An 18+ joke', `<h1>🔞 This joke is for adults</h1><p>Are you 18 or older?</p><br/>
-<a href="/?joke=${joke.id}">Open it on HaHa.com</a><br/><br/><a href="/">Show me the other jokes</a><script src="/counter.js"></script>`));
+<a href="/?joke=${joke.id}">Open it on HaHa.com</a><br/><br/><a href="/">Show me the other jokes</a><script src="/keep.js"></script><script src="/counter.js"></script>`));
     }
     const title   = escHtml(safeTitle(joke) || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
@@ -1306,6 +1378,7 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
   </div>
   <p class="brand">HaHa.com — The World's Funniest Jokes<br/><a href="/?join=1">Join for free</a></p>
 </div>
+<script src="/keep.js"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`);
@@ -1404,6 +1477,7 @@ function tick() {
 }
 tick(); setInterval(tick, 1000);
 </script>
+<script src="/keep.js"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`);

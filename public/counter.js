@@ -266,6 +266,7 @@
         return out;
       };
     };
+    around('showIconOffer', { after: () => note('icon_offer', { place: place() }) });
     around('loadNextJoke', { before: () => { asked = now(); } });
     around('renderCard', { before: (joke, daily) => {
       endCard('replaced');
@@ -387,7 +388,7 @@
       const path = plainPath(String(url).split('?')[0]), post = opts?.method === 'POST', start = now();
       const tell = (ok, why) => safe(() => {
         if (path === '/api/visit/share') return note('share', { joke: sharing?.id, place: place(), item: shareHow, share: shareHow === 'email' ? undefined : share });
-        if (/\/(visit|listen|rate)$/.test(path) && ok) return;
+        if (/\/(visit|listen|rate|wait)$/.test(path) && ok) return;
         if (post || !ok || now() - start > 3000) note(ok ? post ? 'saved' : 'slow' : 'failed', { item: path, ms: now() - start, why, place: place() });
       });
       try {
