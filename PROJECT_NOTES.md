@@ -55,7 +55,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
       (new jokes get the combined name on the way in; names in `categories.js`)
 
 ### Members' club (`members.js`, `public/invite.js`, `/members`)
-- After 5 rated jokes, right after a Funny or Really Funny, one invitation takes a turn in the pile of jokes. It starts switched off. The switch (a fair test where half of the visitors get it, or everybody) and the comparison of both halves are on the admin page under Members' club. `/?invite` shows it uncounted.
+- After 5 rated jokes, right after a Funny or Really Funny, one invitation takes a turn in the pile of jokes. The switch (a fair test where half of the visitors get it, or everybody) and the comparison of both halves are on the admin page under Members' club. `/?invite` shows it uncounted.
 - New members pick a nickname on the welcome screen. The members' room has a daily joke, a vote on the next joke to film, a video and a membership card.
 - **A video for members first**: give it `"members_until": "2027-01-15T17:00:00Z"` in `joke-video.json`. Until then only the members' room shows it, and its file can't be opened without the key.
 - A vote ends on Friday at noon in New York. A winner counts as filmed once a video with its joke's id is in `joke-video.json`. While two winners wait for their video, no new vote opens.

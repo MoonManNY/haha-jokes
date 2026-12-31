@@ -62,7 +62,7 @@ async function initMembers() {
 
 // ── The invitation ────────────────────────────────────────────
 const MODES = ['off', 'test', 'all'];
-let mode = 'off'; // until it is switched on on the admin page
+let mode = 'test'; // unless the admin page says otherwise
 
 async function setMode(to) {
   if (!MODES.includes(to)) return false;
