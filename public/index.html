@@ -3203,7 +3203,7 @@ async function addIcon() {
     if (android) Object.entries({
       iconWho: 'Your browser', iconFirst: '1. Open the menu', iconSecondHead: `2. Tap ${edge ? 'Add to Phone' : 'Add to Home Screen'}`,
       iconSecond: 'Or Install app. See neither? Pick "Open in" your browser, then start again from there.',
-      iconThird: '3. Tap Install or Add', iconLast: 'Then look for 😂 among your apps.'
+      iconThird: '3. Tap Install or Add', iconLast: 'Then look for 😂 among your apps. If the menu says Open HaHa.com, it was there all along.'
     }).forEach(([id, text]) => { document.getElementById(id).textContent = text; });
     if (android || insideApp) document.getElementById('iconShape').setAttribute('d', 'M12 5v.01M12 12v.01M12 19v.01');
     document.getElementById('iconWhere').textContent = insideApp ? 'The three dots, usually in a top corner.' : edge ? 'The three dots at the bottom right.' : android ? 'The three dots at the top right, or the three lines at the bottom.'
