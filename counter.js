@@ -219,4 +219,4 @@ async function keepDailyNumbers(more = {}) {
   }
 }
 
-module.exports = { initCounter, cleanEvents, saveEvents, device, watchActions, moveEvents, eraseVisitor, keepDailyNumbers };
+module.exports = { NUMBERS, initCounter, cleanEvents, saveEvents, device, watchActions, moveEvents, eraseVisitor, keepDailyNumbers };
