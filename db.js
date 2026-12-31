@@ -27,6 +27,7 @@ const SCAN_SOURCES = {
 const { findSimilarPairs, KnownJokes } = require('./similar');
 const { lowQuality, MIN_VOTES } = require('./quality');
 const { recommend } = require('./recommend');
+const { isMild, emailScore, MIN_QUALITY } = require('./mild');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
 const { HUMOR, humorNotes, JokeFinder, MAX_ALIKE } = require('./more-like-this');
 const { JokePool, favorites } = require('./next-joke');
@@ -243,6 +244,28 @@ async function initDb() {
       joke_id  INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
       slot     TIMESTAMPTZ NOT NULL,
       position INTEGER NOT NULL
+    )
+  `);
+  // part: 'spoken' (opens the email), 'joke' or 'video'
+  await pool.query(`ALTER TABLE digest_jokes ADD COLUMN IF NOT EXISTS part TEXT NOT NULL DEFAULT 'joke'`);
+  // Jokes John took out of an email. They are not suggested again.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS digest_out (
+      joke_id INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  // One line for each weekly email: the next one, which John can review, and those that went out
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS weekly_emails (
+      slot        TIMESTAMPTZ PRIMARY KEY,
+      subject     TEXT,
+      approved_at TIMESTAMPTZ,
+      skipped_at  TIMESTAMPTZ,
+      sent_at     TIMESTAMPTZ,
+      sent        INTEGER NOT NULL DEFAULT 0,
+      refused     INTEGER NOT NULL DEFAULT 0,
+      html        TEXT
     )
   `);
   await pool.query(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)`);
@@ -678,19 +701,25 @@ async function getTopJokes(limit, adult = false) {
 }
 
 // ── Joke for the welcome email ────────────────────────────────
-// A random pick from the 20 best-rated short jokes. The address isn't confirmed yet, so 18+ and
-// dark jokes are left out. Falls back to our own classics until enough jokes have votes.
-// Skips jokes this session has already rated. Also used as the prize for moving up the leaderboard.
+// A random pick from the 40 best short jokes that are mild enough for an email. Skips jokes this session
+// has already rated. Also used as the prize for moving up the leaderboard.
 async function getWelcomeJoke(sessionId, excludeIds = []) {
   const { rows: rated } = await pool.query('SELECT joke_id FROM user_ratings WHERE session_id = $1', [sessionId]);
   const seen = new Set(rated.map(r => r.joke_id).concat(excludeIds));
-  const ok = j => !seen.has(j.id) && !j.is_nsfw && j.category !== 'Dark' && (j.story + j.punchline).length <= 1000;
-  let picks = (await getTopJokes(200)).filter(j => Number(j.wilson) > 0 && ok(j)).slice(0, 20);
-  if (picks.length < 5) {
-    const { rows } = await pool.query(`SELECT * FROM jokes WHERE source = 'builtin' AND ${LIVE}`);
-    picks = picks.concat(rows.filter(ok));
-  }
+  const picks = (await getMildJokes()).filter(j => !seen.has(j.id)).slice(0, 40);
   return picks.length ? picks[crypto.randomInt(picks.length)] : null;
+}
+
+// The jokes the site may choose for an email (mild.js), best first. `scan` has what the reading run noted.
+async function getMildJokes(maxLength = 1000) {
+  const { rows } = await pool.query(`
+    SELECT j.*, j.funny_count + j.really_count AS liked, s.data AS scan
+    FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
+    WHERE ${LIVE} AND ${inSection(false)} AND j.quality >= $1 AND LENGTH(j.story) + LENGTH(j.punchline) <= $2
+      AND s.data->>'tone' = 'clean' AND s.data->>'age' = 'all'
+  `, [MIN_QUALITY, maxLength]);
+  return rows.filter(j => isMild(j, j.scan)).map(j => ({ ...j, score: emailScore(j) })).filter(j => j.score !== null)
+    .sort((a, b) => b.score - a.score || a.id - b.id);
 }
 
 // ── Stats ─────────────────────────────────────────────────────
@@ -1154,55 +1183,20 @@ async function saveDigestStanding(id, standing) {
     [id, standing?.rank ?? null, standing?.count ?? null]);
 }
 
-// Five jokes not used in an earlier weekly email: this week's favorites, then the best of all time,
-// then our own classics. A send that is picked up again gets the same five.
-async function getDigestJokes(slot) {
-  const { rows: chosen } = await pool.query(
-    'SELECT j.* FROM digest_jokes d JOIN jokes j ON j.id = d.joke_id WHERE d.slot = $1 ORDER BY d.position', [slot]
-  );
-  if (chosen.length) return chosen;
-  const { rows: used } = await pool.query('SELECT joke_id FROM digest_jokes');
-  const skip = new Set(used.map(r => r.joke_id));
-  const { rows: ours } = await pool.query(
-    `SELECT * FROM jokes WHERE source = 'builtin' AND ${LIVE} ORDER BY RANDOM()`
-  );
-  const picks = [];
-  for (const j of [...await getTrendingJokes(7 * 24, 100), ...await getTopJokes(1000), ...ours]) {
-    if (skip.has(j.id) || j.is_nsfw) continue;
-    skip.add(j.id);
-    if (picks.push(j) === 5) break;
-  }
-  for (const [i, j] of picks.entries()) {
-    await pool.query('INSERT INTO digest_jokes (joke_id, slot, position) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [j.id, slot, i]);
-  }
-  return picks;
-}
-
 // ── Weekly email schedule ─────────────────────────────────────
 // Off until switched on from the admin page. The setting holds the time it was switched on.
-async function getAutoDigest() {
-  const { rows } = await pool.query("SELECT 1 FROM app_settings WHERE key = 'auto_digest_since'");
-  return rows.length > 0;
-}
-
-async function setAutoDigest(on) {
-  if (on) {
-    await pool.query("INSERT INTO app_settings (key, value) VALUES ('auto_digest_since', NOW()::text) ON CONFLICT DO NOTHING");
-  } else {
-    await pool.query("DELETE FROM app_settings WHERE key = 'auto_digest_since'");
-  }
-}
-
 // The Monday 9 AM (New York) send that is due now, or null. A send can be late by up to 12 hours,
-// and one from before the schedule was switched on never counts.
+// and one from before the schedule was switched on never counts. John can skip a week, or have every
+// email wait for a yes (weekly.js).
 async function getAutoDigestSlot() {
   const { rows } = await pool.query(`
     SELECT slot FROM (
       SELECT (date_trunc('week', NOW() AT TIME ZONE 'America/New_York') + INTERVAL '9 hours')
              AT TIME ZONE 'America/New_York' AS slot
-    ) s, app_settings a
-    WHERE a.key = 'auto_digest_since' AND a.value::timestamptz <= slot
-      AND NOW() >= slot AND NOW() < slot + INTERVAL '12 hours'
+    ) s JOIN app_settings a ON a.key = 'auto_digest_since' AND a.value::timestamptz <= slot
+    LEFT JOIN weekly_emails w USING (slot)
+    WHERE NOW() >= slot AND NOW() < slot + INTERVAL '12 hours' AND w.skipped_at IS NULL
+      AND (w.approved_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'digest_needs_yes'))
   `);
   return rows[0]?.slot || null;
 }
@@ -1218,12 +1212,14 @@ async function saveDigestResult(result) {
 async function getDigestState() {
   const { rows: [r] } = await pool.query(`
     SELECT s.slot, NOW() AS now,
-      (SELECT value::timestamptz <= s.slot FROM app_settings WHERE key = 'auto_digest_since') AS due,
+      (SELECT value::timestamptz <= s.slot FROM app_settings WHERE key = 'auto_digest_since')
+        AND w.skipped_at IS NULL
+        AND (w.approved_at < NOW() - INTERVAL '1 hour' OR NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'digest_needs_yes')) AS due,
       (SELECT value FROM app_settings WHERE key = 'digest_result') AS result
     FROM (
       SELECT (date_trunc('week', NOW() AT TIME ZONE 'America/New_York') + INTERVAL '9 hours')
              AT TIME ZONE 'America/New_York' AS slot
-    ) s`);
+    ) s LEFT JOIN weekly_emails w USING (slot)`);
   return { slot: r.slot, now: r.now, due: r.due === true, result: r.result ? JSON.parse(r.result) : null };
 }
 
@@ -2641,8 +2637,8 @@ module.exports = {
   getTrendingJokes, getJokeLike, getHumor,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
   getSubscribers, unsubscribeByToken,
-  getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
-  getAutoDigest, setAutoDigest, saveDigestResult, getDigestState, getAutoDigestSlot,
+  getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getMildJokes,
+  saveDigestResult, getDigestState, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,

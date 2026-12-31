@@ -103,7 +103,8 @@ async function getDashboard({ scans, digest, bar, goal }) {
   return {
     needs: {
       repairs: scans.counts.repairs, ask: scans.counts.ask, later: scans.counts.pending, answers: scans.answers,
-      duplicates: totals.duplicates_waiting, reports: open.n, sent_in: totals.jokes_sent_in_waiting, held: totals.jokes_held
+      duplicates: totals.duplicates_waiting, reports: open.n, sent_in: totals.jokes_sent_in_waiting, held: totals.jokes_held,
+      weekly: digest.mode !== 'off' && !digest.approved && !digest.skipped ? 1 : 0
     },
     read: scans.counts.scanned, people, daily: Object.fromEntries(daily), tops: Object.fromEntries(tops), totals, history: byName, digest, bar, goal,
     media: Object.fromEntries(media.map(m => [m.kind, m])), voices: { all: voices.length, off: off.voices }, characters: { all: characters.length, off: off.characters },
