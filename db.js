@@ -379,6 +379,8 @@ async function initDb() {
       joke_id INTEGER NOT NULL REFERENCES jokes(id) ON DELETE CASCADE, asked TIMESTAMPTZ NOT NULL, note TEXT NOT NULL,
       answer TEXT, repaired BOOLEAN, answered TIMESTAMPTZ, taken_back BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (joke_id, asked)
     )`);
+  // verdict: fine, repair or remove. about: the joke's letters when the review was asked for.
+  await pool.query('ALTER TABLE joke_asks ADD COLUMN IF NOT EXISTS verdict TEXT, ADD COLUMN IF NOT EXISTS about TEXT');
   await pool.query(`
     INSERT INTO joke_asks (joke_id, asked, note, answer, answered)
     SELECT joke_id, ai_asked, ai_ask, ai_answer, CASE WHEN ai_answer IS NOT NULL THEN NOW() END FROM joke_scans
@@ -433,6 +435,7 @@ async function initDb() {
     if (n) console.log(`[DB] Stored the scans of ${n} jokes`);
   } catch (e) { console.warn('[DB] Could not store the joke scans:', e.message); }
   try {
+    await askForReviews();
     const n = await applyFixes();
     if (n) console.log(`[DB] Stored ${n} answers to notes for AI`);
   } catch (e) { console.warn('[DB] Could not store the answers to notes for AI:', e.message); }
@@ -1002,20 +1005,53 @@ async function reportJoke(sessionId, jokeId, reason) {
       ON CONFLICT (session_id, joke_id) DO NOTHING
     `, [sessionId, jokeId, reason || '']);
   } catch (e) { if (e.code !== '23505') throw e; }
+  await askForReviews().catch(e => console.warn('[Reports] Could not ask for a review:', e.message));
 }
 
+// Claude looks into every reported joke by itself. The review waits in joke_asks for the next daily run, like
+// John's own notes, but not in joke_scans, so that a report never moves a joke between his lists. A joke gets
+// a new review when it is reported again for another reason, or after its words changed. Only the reasons
+// from our own page go along, because the waiting notes are public.
+const REASONS = ['Offensive or hateful', 'Duplicate joke', 'Broken or incomplete', 'Spam or low quality'];
+const IS_REVIEW = "a.note LIKE 'Review:%'";
+async function askForReviews() {
+  await pool.query(`
+    WITH open AS (
+      SELECT r.joke_id, STRING_AGG(DISTINCT CASE WHEN r.reason = ANY($1) THEN r.reason END, ', ') AS reasons,
+        date_trunc('milliseconds', MAX(r.created_at) AT TIME ZONE 'UTC') AS latest
+      FROM reports r WHERE r.resolved = 0 GROUP BY 1
+    ), wanted AS (
+      SELECT * FROM (SELECT j.id, o.latest, ${LETTERS} AS about, 'Review: a visitor reported this joke' || COALESCE(' as: ' || o.reasons, '') || '.' AS note
+        FROM open o JOIN jokes j ON j.id = o.joke_id) w
+      WHERE NOT EXISTS (SELECT 1 FROM joke_asks a WHERE a.joke_id = w.id AND ${IS_REVIEW} AND NOT a.taken_back
+        AND (a.asked >= w.latest OR (a.note = w.note AND a.about = w.about)))
+    ), older AS (
+      UPDATE joke_asks a SET taken_back = TRUE FROM wanted w WHERE a.joke_id = w.id AND ${IS_REVIEW} AND a.answered IS NULL
+    )
+    INSERT INTO joke_asks (joke_id, asked, note, about)
+    SELECT id, date_trunc('milliseconds', NOW()), note, about FROM wanted ON CONFLICT DO NOTHING`, [REASONS]);
+}
+
+// One line for each reported joke, however many visitors reported it
 async function getReports() {
   const { rows } = await pool.query(`
-    SELECT r.id, r.joke_id, r.reason, r.resolved, r.created_at AT TIME ZONE 'UTC' AS at,
-      j.title, j.story, j.punchline, j.category, s.repair, s.new_story, s.new_punchline, s.ai_ask, s.ai_asked, s.ai_answer
-    FROM reports r JOIN jokes j ON r.joke_id = j.id LEFT JOIN joke_scans s ON s.joke_id = j.id
-    ORDER BY r.resolved, r.created_at DESC LIMIT 200
+    SELECT r.id, r.joke_id, r.reason, r.times, r.resolved, r.at,
+      j.title, j.story, j.punchline, j.category, j.is_archived, s.repair, s.new_story, s.new_punchline,
+      (SELECT COALESCE(json_agg(a ORDER BY a.asked), '[]') FROM (SELECT asked, note, answer, repaired, answered, verdict FROM joke_asks
+        WHERE joke_id = j.id AND NOT taken_back) a) AS talk
+    FROM (SELECT MAX(id) AS id, joke_id, resolved, STRING_AGG(DISTINCT NULLIF(reason, ''), ', ') AS reason, COUNT(*)::int AS times,
+        MAX(created_at) AT TIME ZONE 'UTC' AS at FROM reports GROUP BY joke_id, resolved) r
+      JOIN jokes j ON r.joke_id = j.id LEFT JOIN joke_scans s ON s.joke_id = j.id
+    ORDER BY r.resolved, r.at DESC LIMIT 200
   `);
   return rows;
 }
 
 async function resolveReport(id) {
-  await pool.query('UPDATE reports SET resolved = 1 WHERE id = $1', [id]);
+  await pool.query('UPDATE reports SET resolved = 1 WHERE joke_id = (SELECT joke_id FROM reports WHERE id = $1)', [id]);
+  // Nothing left to look into
+  await pool.query(`UPDATE joke_asks a SET taken_back = TRUE WHERE ${IS_REVIEW} AND a.answered IS NULL
+    AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.joke_id = a.joke_id AND r.resolved = 0)`);
 }
 
 // ── Trending jokes (most activity in last N hours) ────────────
@@ -2346,7 +2382,7 @@ async function editScan(jokeId, story, punchline) {
 // a joke whose words changed since Claude read it (was) is left for the next time.
 async function askAi(jokeId, note) {
   if (note) await keepRow(jokeId);
-  await pool.query('UPDATE joke_asks SET taken_back = TRUE WHERE joke_id = $1 AND answered IS NULL', [jokeId]);
+  await pool.query('UPDATE joke_asks SET taken_back = TRUE WHERE joke_id = $1 AND answered IS NULL AND note NOT LIKE $2', [jokeId, 'Review:%']);
   const { rows } = await pool.query(`
     UPDATE joke_scans SET ai_ask = $2, ai_asked = CASE WHEN $2::text IS NULL THEN NULL ELSE date_trunc('milliseconds', NOW()) END, ai_answer = NULL
     WHERE joke_id = $1 RETURNING ai_asked`, [jokeId, note || null]);
@@ -2354,18 +2390,30 @@ async function askAi(jokeId, note) {
   return { changed: rows.length };
 }
 
+// John's notes first, then the reported jokes, at most 30 of those at a time so that nobody can fill the
+// daily run with reports. talk is what was asked and answered about the joke before.
 async function getAiNotes() {
   const { rows } = await pool.query(`
-    SELECT j.id, s.ai_asked AS asked, s.ai_ask AS note, j.title, j.story, j.punchline, ${LETTERS} AS was,
+    WITH waiting AS (
+      (SELECT joke_id, ai_asked AS asked, ai_ask AS note, 0 AS turn FROM joke_scans
+        WHERE ai_ask IS NOT NULL AND ai_answer IS NULL ORDER BY ai_asked LIMIT 200)
+      UNION ALL
+      (SELECT a.joke_id, a.asked, a.note, 1 FROM joke_asks a WHERE ${IS_REVIEW} AND a.answered IS NULL AND NOT a.taken_back
+        AND NOT EXISTS (SELECT 1 FROM joke_scans s WHERE s.joke_id = a.joke_id AND s.ai_ask IS NOT NULL AND s.ai_answer IS NULL) ORDER BY a.asked LIMIT 30)
+    )
+    SELECT j.id, w.asked, w.note, j.title, j.story, j.punchline, ${LETTERS} AS was,
            CASE WHEN s.repair = 'waiting' THEN s.new_story END AS repair_story,
-           CASE WHEN s.repair = 'waiting' THEN s.new_punchline END AS repair_punchline
-    FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
-    WHERE s.ai_ask IS NOT NULL AND s.ai_answer IS NULL ORDER BY s.ai_asked LIMIT 200`);
+           CASE WHEN s.repair = 'waiting' THEN s.new_punchline END AS repair_punchline,
+           (SELECT json_agg(json_build_object('note', a.note, 'answer', a.answer, 'verdict', a.verdict) ORDER BY a.asked)
+             FROM joke_asks a WHERE a.joke_id = j.id AND a.answered IS NOT NULL) AS talk
+    FROM waiting w JOIN jokes j ON j.id = w.joke_id LEFT JOIN joke_scans s ON s.joke_id = j.id
+    ORDER BY w.turn, w.asked`);
   return rows;
 }
 
 async function applyFixes(fixes = jokeFixes) {
   const col = f => fixes.map(f);
+  const reviews = await applyReviews(fixes);
   const { rowCount } = await pool.query(`
     WITH f AS (
       SELECT * FROM unnest($1::int[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::text[])
@@ -2387,7 +2435,30 @@ async function applyFixes(fixes = jokeFixes) {
     UPDATE joke_asks a SET answer = done.answer, repaired = done.repaired, answered = NOW()
     FROM done WHERE a.joke_id = done.id AND a.asked = done.asked
   `, [col(f => f.id), col(f => f.asked), col(f => f.was), col(f => f.story ?? null), col(f => f.punchline ?? null), col(f => f.answer ?? null)]);
-  return rowCount;
+  return rowCount + reviews;
+}
+
+// What Claude found in the reported jokes. A new text waits for John like every repair, and never replaces one
+// that waits already. Taking a joke off the site is only ever a suggestion.
+async function applyReviews(fixes) {
+  const col = f => fixes.map(f);
+  return inTransaction(async client => {
+    const { rows } = await client.query(`
+      UPDATE joke_asks a SET answer = f.answer, repaired = f.story IS NOT NULL, verdict = f.verdict, answered = NOW()
+      FROM unnest($1::int[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[])
+        AS f(id, asked, was, story, punchline, answer, verdict) JOIN jokes j ON j.id = f.id
+      WHERE a.joke_id = f.id AND a.asked = f.asked AND ${IS_REVIEW} AND a.answered IS NULL AND NOT a.taken_back AND ${LETTERS} = f.was
+      RETURNING f.id, f.was, f.story, f.punchline, f.answer`,
+      [col(f => f.id), col(f => f.asked), col(f => f.was), col(f => f.story ?? null), col(f => f.punchline ?? null), col(f => f.answer ?? null), col(f => f.verdict ?? null)]);
+    for (const f of rows.filter(r => r.story)) {
+      await keepRow(f.id, client);
+      await client.query(`
+        UPDATE joke_scans SET new_story = $2, new_punchline = $3, repair = 'waiting', by_request = TRUE,
+          data = data || jsonb_build_object('was', $4::text, 'note', 'A visitor reported this joke.' || COALESCE(E'\n' || $5::text, ''))
+        WHERE joke_id = $1 AND repair IS DISTINCT FROM 'waiting'`, [f.id, f.story, f.punchline, f.was, f.answer]);
+    }
+    return rows.length;
+  });
 }
 
 // John's answer for a joke the scan hid or wasn't sure about, or that waits under Pending

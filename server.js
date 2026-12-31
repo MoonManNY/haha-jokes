@@ -49,6 +49,7 @@ const dashboard = require('./dashboard');
 const performers = require('./performers');
 const backup = require('./backup');
 const { report, watchAnswers, browserError } = require('./error-reports');
+const { readAnswers } = require('./answers');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -1763,6 +1764,8 @@ initDb()
     const keepNumbers = () => counter.keepDailyNumbers({ recordings: clips.length, videos: videoIds().length, voices: new Set(clips.map(c => c.voice)).size });
     setTimeout(keepNumbers, 60 * 1000);
     setInterval(keepNumbers, 60 * 60 * 1000);
+    readAnswers();
+    setInterval(readAnswers, 10 * 60 * 1000);
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);

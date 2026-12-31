@@ -2055,7 +2055,7 @@ async function openOwner(id, btn) {
   ownerEl('ownState').textContent = [
     j.repair_waits && 'A repaired text for this joke is waiting for you on the admin page.',
     j.pending && 'This joke is on your Pending list.',
-    j.ai_answer ? `AI answered: ${j.ai_answer}` : j.ai_ask && 'Your note is waiting for AI, usually until the next morning.'
+    j.ai_answer ? `AI answered: ${j.ai_answer}` : j.ai_ask && 'Your note is waiting for AI, which answers twice a day.'
   ].filter(Boolean).join('\n');
   ownerEl('ownState').hidden = !ownerEl('ownState').textContent;
   ownerEl('ownNote').value = j.ai_ask || '';
