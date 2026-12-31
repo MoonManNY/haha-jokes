@@ -70,7 +70,7 @@ mark{background:#7a4a0c;color:#fff3e6}
 .act .card-foot{margin-top:10px}
 .act .share-btn{border:0;padding:0 6px;font-size:16px}.report-btn{color:var(--muted);font-size:16px}
 .listen-btn{border:1px solid var(--gold);border-radius:8px;color:var(--gold);font-size:16px;margin:4px 0 14px;background-color:transparent;background-image:linear-gradient(90deg,rgba(255,206,107,.25) var(--done),transparent var(--done))}
-.hush .booth .punchline{filter:none}
+
 .like-btn{background:none;border:1px solid var(--gold);color:var(--gold);border-radius:8px;font-size:16px}.like-btn:hover{background:var(--gold);color:var(--on)}
 .like-bar{background:#5a1f36;border-color:var(--border);color:var(--text);border-radius:10px}
 @media(min-width:1000px){.side #sideHumor:not([hidden]),.side #sideAudio{border-color:var(--border);border-radius:8px;padding:0 12px}}
