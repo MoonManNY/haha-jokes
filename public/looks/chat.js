@@ -248,7 +248,7 @@
   const place = c => c === 'Misc' ? 1000 : order.includes(c) ? order.indexOf(c) : 999;
   window.showCategories = () => {
     const list = () => {
-      const all = [contact('', { name: 'Everyone', face: '😂', color: '#ffd447' }, 'All jokes', !likeOf && !currentCategory && !currentHumor, () => setCategory(null, true)),
+      const all = [contact('', { name: 'Everyone', face: '😂', color: '#ffd447' }, 'All jokes', !likeOf && !currentCategory && !currentHumor && !currentAudio, () => setCategory(null, true)),
         // The people in the order above, then categories without a person. "Misc" says the least, so it is last.
         ...[...categories].sort((a, b) => place(a) - place(b))
           .map(c => contact(c, who(c), c, !likeOf && c === currentCategory, () => setCategory(c)))];
@@ -256,6 +256,7 @@
       if (humorTypes.length || currentHumor) {
         all.splice(1, 0, contact('', { name: mood ? mood.name : 'Your mood', face: mood ? mood.emoji : '🎲', color: '#ffc8e4' }, 'Pick a type of humor', !!mood, openHumor));
       }
+      if (!adultMode) all.splice(2, 0, contact('', { name: 'The radio', face: '🎧', color: '#c9f0c0' }, 'With audio', !likeOf && currentAudio, toggleAudio));
       if (!adultMode) all.splice(6, 0, contact('', { name: 'After dark', face: '🌙', color: '#c3c8d8' }, 'NSFW, 18+', false, openAdult));
       return all;
     };
@@ -267,7 +268,7 @@
   window.fitCategories = () => {};
 
   // Another contact is another conversation
-  for (const name of ['setCategory', 'setHumor', 'showSection']) {
+  for (const name of ['setCategory', 'setHumor', 'toggleAudio', 'showSection']) {
     const shared = window[name];
     window[name] = (...args) => { fresh = true; shared(...args); };
   }

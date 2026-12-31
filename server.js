@@ -35,7 +35,7 @@ const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown } = require('./whole');
-const { audioFor, clips } = require('./joke-audio');
+const { audioFor, audioIds, clips } = require('./joke-audio');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -207,6 +207,8 @@ app.post('/api/look', visitLimiter, async (req, res) => {
 
 // nsfw=1 asks for the 18+ section: only 18+ jokes. Without it there are none.
 const isAdult = req => req.query.nsfw === '1';
+// audio=1 asks for jokes with a recording only
+const onlyAudio = req => req.query.audio === '1' ? audioIds : null;
 
 // Next joke to show
 app.get('/api/jokes/next', async (req, res) => {
@@ -217,7 +219,7 @@ app.get('/api/jokes/next', async (req, res) => {
     // like=5 asks for the next joke of the same kind as joke 5
     const joke = req.query.like
       ? await getJokeLike(parseInt(req.query.like) || 0, req.sid, isAdult(req))
-      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null);
+      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null, onlyAudio(req));
     if (!joke) return res.json({ done: true });
     res.json(publicJoke(joke));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -296,8 +298,9 @@ app.get('/api/count', async (_req, res) => {
 app.get('/api/jokes/search', async (req, res) => {
   try {
     const q = (req.query.q || '').trim();
-    if (q.length < 2) return res.json([]);
-    res.json((await searchJokes(q, req.sid, isAdult(req))).map(publicJoke));
+    const only = onlyAudio(req);
+    if (q.length < 2 && !(only && !q)) return res.json([]);
+    res.json((await searchJokes(q, req.sid, isAdult(req), only)).map(publicJoke));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
