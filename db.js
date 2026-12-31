@@ -1044,14 +1044,23 @@ async function confirmByToken(token) {
 }
 
 // Rates a joke from the buttons in the welcome email, in the subscriber's own history.
-// Returns null if the link no longer works, otherwise whether the digest is confirmed yet.
+// Saving a rating also confirms the weekly email. Returns null if the link no longer works.
 async function rateByToken(token, jokeId, rating) {
   const { rows: [sub] } = await pool.query(
-    'SELECT session_id, confirmed_at FROM email_subscribers WHERE confirm_token = $1 AND active = 1', [token]
+    'SELECT session_id, unsub_token FROM email_subscribers WHERE confirm_token = $1 AND active = 1', [token]
   );
   if (!sub?.session_id || !await getPublicJokeById(jokeId)) return null;
   await rateJoke(sub.session_id, jokeId, rating);
-  return { confirmed: !!sub.confirmed_at };
+  if (!await confirmByToken(token)) return null; // unsubscribed in the meantime
+  return { unsubToken: sub.unsub_token };
+}
+
+// Whether this link belongs to someone who already gets the weekly email
+async function isTokenConfirmed(token) {
+  const { rowCount } = await pool.query(
+    'SELECT 1 FROM email_subscribers WHERE confirm_token = $1 AND active = 1 AND confirmed_at IS NOT NULL', [token]
+  );
+  return rowCount > 0;
 }
 
 // Everyone who asked for the digest, including people who haven't confirmed yet
@@ -2470,7 +2479,7 @@ module.exports = {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
-  requestDigest, allowConfirmResend, confirmByToken, rateByToken,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
   getSubscribers, unsubscribeByToken,
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,
