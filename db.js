@@ -25,7 +25,8 @@ const SCAN_SOURCES = {
   darkjokes: 'reddit.com/r/darkjokes', classic: 'classic'
 };
 const { findSimilarPairs, KnownJokes } = require('./similar');
-const { lowQuality, pickBetter, MIN_VOTES } = require('./quality');
+const { lowQuality, MIN_VOTES } = require('./quality');
+const { recommend } = require('./recommend');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
 const { HUMOR, humorNotes, JokeFinder, MAX_ALIKE } = require('./more-like-this');
 const { JokePool, favorites } = require('./next-joke');
@@ -2439,32 +2440,38 @@ async function getPendingDuplicates(limit = 50) {
   const picks = new Map((await getMatches(rows.map(r => r.id))).map(m => [m.id, m]));
   return rows.map(r => {
     const m = picks.get(r.id);
-    return m ? { ...r, keep_id: m.keep.id, why: m.why } : r;
+    return m ? { ...r, keep_id: m.both ? null : m.keep.id, keep_both: !!m.both, why: m.why } : r;
   });
 }
 
-// The pairs shown as 100% similar, each with the copy to keep. ids: only these pairs.
+// What to do with each pair (recommend.js). ids: only these pairs, or all that are waiting, most alike first.
 async function getMatches(ids = null, db = pool) {
   const joke = t => `json_build_object('id', ${t}.id, 'title', ${t}.title, 'story', ${t}.story, 'punchline', ${t}.punchline,
     'is_held', ${t}.is_held, 'quality', ${t}.quality, 'yes', ${t}.funny_count + ${t}.really_count, 'no', ${t}.not_count,
     'visible', s${t}.visible, 'repair', s${t}.repair)`;
   const { rows } = await db.query(`
-    SELECT pd.id, ${joke('ja')} AS a, ${joke('jb')} AS b
+    SELECT pd.id, ${joke('ja')} AS a, ${joke('jb')} AS b,
+      CASE WHEN sja.data->'same' ? jb.external_id OR sjb.data->'same' ? ja.external_id THEN 'duplicate' ELSE pd.ai_verdict END AS verdict
     FROM potential_duplicates pd
     JOIN jokes ja ON ja.id = pd.joke_a_id LEFT JOIN joke_scans sja ON sja.joke_id = ja.id
     JOIN jokes jb ON jb.id = pd.joke_b_id LEFT JOIN joke_scans sjb ON sjb.joke_id = jb.id
-    WHERE pd.status = 'pending' AND pd.similarity >= 0.995 AND ($1::int[] IS NULL OR pd.id = ANY($1))
+    WHERE pd.status = 'pending' AND ($1::int[] IS NULL OR pd.id = ANY($1))
       AND ja.is_archived = 0 AND jb.is_archived = 0 AND ja.is_low = 0 AND jb.is_low = 0
-    ORDER BY pd.id
+    ORDER BY pd.similarity DESC, pd.id
   `, [ids]);
-  return rows.map(r => ({ id: r.id, ...pickBetter(r.a, r.b) }));
+  const found = [];
+  for (const r of rows) {
+    found.push({ id: r.id, a: r.a.id, b: r.b.id, ...recommend(r.a, r.b, r.verdict) });
+    if (found.length % 20 === 0) await new Promise(setImmediate); // lets the site answer visitors
+  }
+  return found;
 }
 
 async function getMatchStatus() {
   const { rows: [r] } = await pool.query(`
     SELECT (SELECT COUNT(*)::int FROM potential_duplicates pd
             JOIN jokes ja ON ja.id = pd.joke_a_id JOIN jokes jb ON jb.id = pd.joke_b_id
-            WHERE pd.status = 'pending' AND pd.similarity >= 0.995
+            WHERE pd.status = 'pending'
               AND ja.is_archived = 0 AND jb.is_archived = 0 AND ja.is_low = 0 AND jb.is_low = 0) AS waiting,
            (SELECT COUNT(*)::int FROM potential_duplicates
             WHERE batch = (SELECT MAX(batch) FROM potential_duplicates)) AS accepted
@@ -2516,13 +2523,16 @@ async function putBack(client, ids) {
 // Follows every recommendation at once
 async function acceptMatches() {
   return inTransaction(async client => {
-    const goneTo = new Map(), pairs = [];
-    for (const m of await getMatches(null, client)) {
+    const goneTo = new Map(), pairs = [], matches = await getMatches(null, client);
+    for (const m of matches.filter(m => !m.both)) {
       if (goneTo.has(m.keep.id) || goneTo.has(m.remove.id)) continue; // settled by another pair
       goneTo.set(m.remove.id, m.keep.id);
       pairs.push({ id: m.id, remove: m.remove.id });
     }
-    if (!pairs.length) return { removed: 0 };
+    // Two different jokes stay, and the pair leaves the list. One that lost a joke to another pair is off it already.
+    const both = matches.filter(m => m.both && !goneTo.has(m.a) && !goneTo.has(m.b)).map(m => m.id);
+    await client.query("UPDATE potential_duplicates SET status = 'dismissed', batch = NOW() WHERE id = ANY($1::int[])", [both]);
+    if (!pairs.length) return { removed: 0, kept: both.length };
     // Of three copies, the ratings of the first one removed go to the one that is left in the end
     const last = id => { while (goneTo.has(id)) id = goneTo.get(id); return id; };
     const removed = await removeCopies(client, pairs.map(p => ({ keep: last(p.remove), remove: p.remove })));
@@ -2530,7 +2540,7 @@ async function acceptMatches() {
       UPDATE potential_duplicates pd SET status = 'resolved', batch = NOW(), removed_ids = ARRAY[p.remove]
       FROM unnest($1::int[], $2::int[]) AS p(id, remove) WHERE pd.id = p.id
     `, [pairs.map(p => p.id), pairs.map(p => p.remove)]);
-    return { removed: removed.length };
+    return { removed: removed.length, kept: both.length };
   });
 }
 
