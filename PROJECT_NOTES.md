@@ -86,6 +86,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 | `ADMIN_PASSWORD` | Password for `/admin.html` Basic Auth |
 | `ANTHROPIC_API_KEY` | Enables AI duplicate review (Claude Haiku) — optional |
 | `RESEND_API_KEY` | Sends email through Resend (welcome email, weekly digest, login links) — all are off without it |
+| `BETTERSTACK_ERRORS_DSN` | Where error reports go (Better Stack, application HaHa) — no reports without it |
 | `EMAIL_FROM` | Sender, default `HaHa.com <jokes@mail.haha.com>`; its domain must be verified in Resend — optional |
 | `APP_URL` | Site address used in email links, e.g. `https://haha.com` — optional |
 

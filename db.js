@@ -1188,6 +1188,26 @@ async function getAutoDigestSlot() {
   return rows[0]?.slot || null;
 }
 
+// How the last weekly email went, and the Monday send that should have happened by now: the latest one
+// since the schedule was switched on. Used to notice a missed email.
+async function saveDigestResult(result) {
+  await pool.query(`
+    INSERT INTO app_settings (key, value) VALUES ('digest_result', $1)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(result)]);
+}
+
+async function getDigestState() {
+  const { rows: [r] } = await pool.query(`
+    SELECT s.slot, NOW() AS now,
+      (SELECT value::timestamptz <= s.slot FROM app_settings WHERE key = 'auto_digest_since') AS due,
+      (SELECT value FROM app_settings WHERE key = 'digest_result') AS result
+    FROM (
+      SELECT (date_trunc('week', NOW() AT TIME ZONE 'America/New_York') + INTERVAL '9 hours')
+             AT TIME ZONE 'America/New_York' AS slot
+    ) s`);
+  return { slot: r.slot, now: r.now, due: r.due === true, result: r.result ? JSON.parse(r.result) : null };
+}
+
 // ── Leaderboard ───────────────────────────────────────────────
 // Ranks people by how many jokes they rated. Skips don't count, and equal counts share a place.
 const RANKED = `
@@ -2544,7 +2564,7 @@ module.exports = {
   requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
   getSubscribers, unsubscribeByToken,
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
-  getAutoDigest, setAutoDigest, getAutoDigestSlot,
+  getAutoDigest, setAutoDigest, saveDigestResult, getDigestState, getAutoDigestSlot,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
