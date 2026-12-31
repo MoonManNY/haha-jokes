@@ -103,4 +103,4 @@ class KnownJokes {
   }
 }
 
-module.exports = { findSimilarPairs, KnownJokes };
+module.exports = { findSimilarPairs, KnownJokes, pieces };

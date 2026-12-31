@@ -1493,7 +1493,7 @@ app.post('/api/admin/duplicates/:id(\\d+)/undo', async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// Admin: the recommendations for 100% matches: how many, accept them all, or undo that
+// Admin: the recommendations for all pairs: how many, accept them all, or undo that
 app.get('/api/admin/duplicates/matches', async (_req, res) => {
   try { res.json(await getMatchStatus()); }
   catch(e) { res.status(500).json({ error: e.message }); }
