@@ -5,4 +5,6 @@ const clips = require('./joke-audio.json');
 const byId = new Map(clips.map(c => [c.id, { url: `/audio/${c.file}`, seconds: c.seconds, punch: c.punch }]));
 const audioFor = joke => byId.get(joke.external_id) || null;
 
-module.exports = { audioFor, clips };
+const audioIds = [...byId.keys()];
+
+module.exports = { audioFor, audioIds, clips };
