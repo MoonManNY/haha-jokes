@@ -717,6 +717,9 @@ async function getMildJokes(maxLength = 1000) {
     FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
     WHERE ${LIVE} AND ${inSection(false)} AND j.quality >= $1 AND LENGTH(j.story) + LENGTH(j.punchline) <= $2
       AND s.data->>'tone' = 'clean' AND s.data->>'age' = 'all'
+      -- The text may still be broken, and the rating is for the repaired one
+      AND s.repair IS DISTINCT FROM 'waiting' AND NOT s.pending
+      AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.joke_id = j.id AND r.resolved = 0)
   `, [MIN_QUALITY, maxLength]);
   return rows.filter(j => isMild(j, j.scan)).map(j => ({ ...j, score: emailScore(j) })).filter(j => j.score !== null)
     .sort((a, b) => b.score - a.score || a.id - b.id);
