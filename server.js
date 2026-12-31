@@ -35,7 +35,7 @@ const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
-const { audioFor, audioIds, clips } = require('./joke-audio');
+const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
 const { videoFor, videoIds } = require('./joke-video');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
@@ -1028,7 +1028,10 @@ app.get('/api/admin/leaderboard', async (_req, res) => {
 
 // Admin: how much the recordings are played
 app.get('/api/admin/listens', async (_req, res) => {
-  try { res.json({ ...await getListens(), recorded: clips.length }); }
+  try {
+    const { played, ...listens } = await getListens();
+    res.json({ ...listens, recorded: clips.length, voices: voiceTotals(played), enough: ENOUGH });
+  }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 

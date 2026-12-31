@@ -363,6 +363,10 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <span class="count-badge" id="listenCount">…</span>
   </div>
   <p class="sub" id="listenState"></p>
+  <h3 class="sub" style="margin:14px 0 4px">Voices</h3>
+  <p class="sub" id="voiceState"></p>
+  <div id="listenVoices"><div class="spinner"></div></div>
+  <h3 class="sub" style="margin:18px 0 4px">Most played jokes</h3>
   <div id="listenTop"><div class="spinner"></div></div>
 
   <!-- Nicknames -->
@@ -822,6 +826,13 @@ async function loadListens() {
   document.getElementById('listenCount').textContent = `${d.presses} presses`;
   document.getElementById('listenState').textContent =
     `${d.recorded} jokes have a recording. Pressed ${d.today} times today and ${d.week} times in the last 7 days. Heard to the end ${d.finished} times.`;
+  document.getElementById('voiceState').textContent =
+    `How often people hear a joke to the end, by voice. A voice needs ${d.enough} presses before its share means much.`;
+  document.getElementById('listenVoices').innerHTML = d.voices.map(v => `
+    <div class="sub-row">
+      <span class="sub-email">${esc(v.voice)}${v.share === null ? '' : `: ${v.share}% heard to the end`}${v.presses && !v.enough ? ' (too few presses to judge)' : ''}</span>
+      <span class="sub-date">${v.presses} pressed, ${v.jokes} jokes</span>
+    </div>`).join('');
   document.getElementById('listenTop').innerHTML = d.jokes.map(j => `
     <div class="sub-row">
       <a class="sub-email" href="/?joke=${j.id}" target="_blank">${esc(j.title || 'Joke ' + j.id)}</a>

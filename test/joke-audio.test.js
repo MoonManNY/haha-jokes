@@ -24,3 +24,20 @@ test('a joke gets its own clip, and other jokes get none', () => {
   assert.strictEqual(audioFor({ external_id: null }), null);
   assert.strictEqual(audioFor({ external_id: 'wocka_0' }), null);
 });
+
+test('voices are compared by how often their jokes are heard to the end, once there are enough presses', () => {
+  const { voiceTotals } = require('../joke-audio');
+  const names = [...new Set(clips.map(c => c.voice))];
+  const one = v => clips.find(c => c.voice === v).id;
+  const [a, b, c] = names;
+  const t = voiceTotals([
+    { external_id: one(a), presses: 40, finished: 10 },
+    { external_id: one(b), presses: 20, finished: 15 },
+    { external_id: one(c), presses: 2, finished: 2 },
+    { external_id: 'not-recorded', presses: 9, finished: 9 },
+  ]);
+  assert.deepStrictEqual(t.slice(0, 3).map(v => [v.voice, v.share, v.enough]), [[b, 75, true], [a, 25, true], [c, 100, false]]);
+  assert.strictEqual(t.length, names.length);
+  assert.strictEqual(t.reduce((n, v) => n + v.jokes, 0), clips.length);
+  assert.strictEqual(t.at(-1).share, null);
+});

@@ -9,4 +9,26 @@ const audioFor = joke => byId.get(joke.external_id) || null;
 
 const audioIds = [...byId.keys()];
 
-module.exports = { audioFor, audioIds, clips };
+// How each voice is doing. rows: { external_id, presses, finished } for the jokes that somebody played.
+// The voice whose jokes are heard to the end most often comes first; voices with too few presses to judge come last.
+const ENOUGH = 20;
+function voiceTotals(rows) {
+  const by = new Map();
+  const voiceOf = new Map();
+  for (const c of clips) {
+    voiceOf.set(c.id, c.voice);
+    const v = by.get(c.voice) || { voice: c.voice, jokes: 0, presses: 0, finished: 0 };
+    v.jokes++;
+    by.set(c.voice, v);
+  }
+  for (const r of rows) {
+    const v = by.get(voiceOf.get(r.external_id));
+    if (v) { v.presses += r.presses; v.finished += r.finished; }
+  }
+  const all = [...by.values()].map(v => ({
+    ...v, share: v.presses ? Math.min(100, Math.round(100 * v.finished / v.presses)) : null, enough: v.presses >= ENOUGH,
+  }));
+  return all.sort((a, b) => b.enough - a.enough || (a.enough ? b.share - a.share : 0) || b.presses - a.presses || a.voice.localeCompare(b.voice));
+}
+
+module.exports = { audioFor, audioIds, clips, voiceTotals, ENOUGH };
