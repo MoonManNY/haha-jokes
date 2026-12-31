@@ -1,0 +1,38 @@
+/* The invitation to the members' club (invite.js). The same in every look, like the welcome screen it leads to. */
+.invite{position:absolute;inset:0;z-index:5;overflow:hidden auto;display:flex;flex-direction:column;border-radius:18px;border:2px solid #ffcf6b;
+  background:#2a0815;color:#ffe9ee;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;text-align:left;user-select:text;
+  animation:inviteIn .45s cubic-bezier(.34,1.15,.64,1)}
+@keyframes inviteIn{from{transform:translateX(70px) scale(.96);opacity:0}}
+.invite [hidden]{display:none}
+.invite-curtain{flex:none;height:18px;border-bottom:3px solid #ffcf6b;
+  background:repeating-linear-gradient(90deg,#5d0a24 0,#8a0f32 14px,#a3123a 22px,#8a0f32 30px,#5d0a24 44px)}
+.invite-in{flex:1 0 auto;width:100%;max-width:620px;margin:0 auto;padding:12px 18px 14px;display:flex;flex-direction:column;justify-content:space-evenly;gap:10px}
+.invite-top{display:flex;align-items:center;gap:14px}
+.invite-top svg{animation:none;flex:none;width:78px;height:78px;transform:rotate(-6deg)}
+.invite h2{margin:0;font:900 23px/1.15 Georgia,'Times New Roman',serif;color:#ffcf6b;text-wrap:balance;outline:none;letter-spacing:0;text-transform:none}
+.invite p{margin:0;font-size:15.5px;line-height:1.45;overflow-wrap:anywhere}
+.invite-email{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700}
+.invite textarea.modal-input{width:100%;min-height:48px;padding:12px 14px;border-radius:12px;border:1px solid #b98a94;background:#14040b;color:#fff;
+  font:16px/1.4 'Segoe UI',system-ui,sans-serif;resize:none;overflow:hidden}
+.invite textarea::placeholder{color:#b0929c}
+.invite-weekly{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14.5px;line-height:1.35;cursor:pointer}
+.invite-weekly input{flex:none;width:24px;height:24px;margin:0;accent-color:#ffcf6b}
+.invite-go{min-height:52px;border:0;border-radius:50px;background:#ffcf6b;color:#3a0a19;font:800 17px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
+.invite-go:disabled{opacity:.6}
+.invite-msg{font-size:14.5px;text-align:center;color:#ffd9e0}
+.invite-msg:empty{display:none}
+.invite small{display:block;text-align:center;font-size:13px;line-height:1.5;color:#e0bcc6}
+.invite small a{color:inherit;display:inline-block;padding:4px}
+.invite-sent{align-items:center;justify-content:center;gap:16px;text-align:center}
+.invite-sent svg{width:200px;max-width:60%}
+.invite-sent h2{font-size:26px}
+.invite-link{min-height:44px;border:0;background:none;color:#ffcf6b;font:700 15px 'Segoe UI',system-ui,sans-serif;text-decoration:underline;cursor:pointer}
+.invite :is(button,a,input,textarea):focus-visible,.invite-bar button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.invite-bar{flex:none;width:100%;max-width:760px;margin:0 auto;padding:12px 0}
+.invite-bar button{width:100%;min-height:64px;border-radius:13px;border:1px solid rgba(255,255,255,.28);background:#1d1d2c;color:#fff;
+  font:700 17px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
+.login-btn.join{background:#ffcf6b;color:#3a0a19;border:0}
+@media(min-width:1000px){.invite-in{padding:24px 40px 22px;gap:16px}.invite-top svg{width:104px;height:104px}.invite h2{font-size:32px}.invite p{font-size:18px}
+  .invite-curtain{height:26px}.invite-bar{padding:16px 0 22px}}
+@media(max-height:640px){.invite-top svg{width:54px;height:54px}.invite h2{font-size:20px}.invite-sent svg{display:none}.invite-bar{padding:8px 0}.invite-bar button{min-height:52px}}
+@media(prefers-reduced-motion:reduce){.invite{animation:none}}

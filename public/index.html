@@ -17,6 +17,8 @@
 <link rel="manifest" href="/manifest.json"/>
 <link rel="apple-touch-icon" href="/icon.svg"/>
 <script src="/oops.js"></script>
+<script src="/club-seal.js"></script>
+<link rel="stylesheet" href="/invite.css"/>
 <style>
 /* ── Variables ───────────────────────────────────────────── */
 :root{
@@ -715,6 +717,15 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .club button:focus-visible{outline:3px solid #fff;outline-offset:4px}
 .club-bit{position:fixed;left:50%;top:36%;z-index:4;pointer-events:none;font-size:var(--s);opacity:0;
   animation:clubBurst var(--t) 1.45s cubic-bezier(.15,.7,.5,1) both}
+.club-name{width:min(340px,100%);display:flex;flex-direction:column;gap:8px;margin-top:22px;text-align:left;animation:clubFade .5s 2.7s both}
+.club-name label{font-weight:700}
+.club-name input{width:100%;height:50px;padding:0 14px;border-radius:12px;border:1px solid #b98a94;background:#14040b;color:#fff;font:17px inherit;font-family:inherit}
+.club-name input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.club-name span{min-height:1.3em;font-size:15px;color:#ffd9e0}
+.club .club-name button:not(.club-link){margin-top:4px}
+.club .club-link{display:inline-block;align-self:center;margin:6px 0 0;padding:11px 4px;border:0;background:none;color:#ffcf6b;font:700 15px/1.4 inherit;font-family:inherit;text-decoration:underline;cursor:pointer}
+.club .club-name #clubPick{align-self:flex-start;margin:0}
+.me-room{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:14px;background:#a3123a;border:2px solid #ffcf6b;color:#ffcf6b;font-weight:800;text-decoration:none}
 @media(max-height:480px){.club-in{padding-block:12px}.club-seal{width:36vh}.club h2{font-size:1.6rem;margin:12px 0 6px}.club button{margin-top:14px;padding-block:11px}}
 @keyframes clubSpin{to{transform:rotate(360deg)}}
 @keyframes clubOpen{to{transform:scaleX(.2)}}
@@ -1073,6 +1084,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <div><dt>Not funny</dt><dd id="meNot">–</dd></div>
       <div><dt>Days in a row</dt><dd id="meStreak">–</dd></div>
     </dl>
+    <a class="me-room" href="/members">🎩 Go to the members' room</a>
     <div class="me-weekly" id="meWeekly">
       <span class="me-mark" aria-hidden="true"></span>
       <p role="status"><b id="meWeeklyTitle">Weekly jokes email</b><span id="meWeeklyText">Checking…</span></p>
@@ -1544,7 +1556,7 @@ async function rate(r) {
   popEmoji(rand(pops[r]));
   showToast(rand(toasts[r]));
 
-  SAVE(`/api/jokes/${joke.id}/rate`, { rating: r }).then(askNickname).catch(()=>{});
+  SAVE(`/api/jokes/${joke.id}/rate`, { rating: r }).catch(()=>{});
   checkStreak();
   dismissCard('left', () => { loadNextJoke(); refreshStats(); refreshLaughs(); });
 }
@@ -1739,6 +1751,7 @@ async function refreshStats() {
     document.getElementById('progBadge').hidden = !!stats.leaderboard || !loved;
     document.getElementById('lbLink').hidden = document.getElementById('tgPeople').hidden = !stats.leaderboard;
     if (stats.player) showPlayer(stats.player, seen);
+    inviteStats(seen, stats.invite);
   } catch(e) {}
 }
 
@@ -2101,7 +2114,6 @@ async function searchRate(jokeId, rating) {
   badge.style.cssText = `background:${colors[rating]}`;
   badge.textContent = labels[rating];
   refreshStats();
-  askNickname().catch(() => {});
   refreshLaughs();
 }
 
@@ -2398,7 +2410,6 @@ async function emailJoke() {
   } catch(e) {}
   btn.disabled = false;
   if (error) { msg.className = 'modal-msg err'; msg.textContent = error; return; }
-  localStorage.setItem('haha_nick_asked', '1');
   countShare();
   refreshStats();
   closeOverlay('shareModal');
@@ -2803,19 +2814,6 @@ function editNickname(title = 'Your nickname') {
   document.getElementById('nickInput').focus();
 }
 
-// Asks once per browser, after the fifth rating
-async function askNickname() {
-  if (localStorage.getItem('haha_nick_asked')) return;
-  const stats = await GET('/api/stats');
-  const rated = (stats.rated || 0) - (stats.skipped || 0);
-  if (rated < 5 || !stats.player || stats.player.hasNickname) return;
-  await new Promise(r => setTimeout(r, 900)); // let the emoji finish
-  if (localStorage.getItem('haha_nick_asked') || document.querySelector('.modal-overlay.open')) return;
-  localStorage.setItem('haha_nick_asked', '1');
-  player = stats.player;
-  editNickname(`${rated} jokes rated! What should we call you?`);
-}
-
 async function saveNickname() {
   const msg = document.getElementById('nickMsg');
   const btn = document.getElementById('nickSave');
@@ -2911,8 +2909,7 @@ function setEmail(id, email) {
   box.value = email;
   fitEmail(box);
 }
-document.querySelectorAll('[data-email]').forEach(box => {
-  const send = { subEmail: 'subSend', loginEmail: 'loginSend', shareTo: 'shareSend' }[box.id];
+function watchEmail(box, send) {
   box.addEventListener('input', () => {
     if (/\s/.test(box.value)) box.value = box.value.replace(/\s+/g, ''); // a pasted line break or space
     fitEmail(box);
@@ -2922,7 +2919,8 @@ document.querySelectorAll('[data-email]').forEach(box => {
     e.preventDefault();
     document.getElementById(send).click();
   });
-});
+}
+for (const [box, send] of [['subEmail', 'subSend'], ['loginEmail', 'loginSend'], ['shareTo', 'shareSend']]) watchEmail(document.getElementById(box), send);
 window.addEventListener('resize', () => document.querySelectorAll('[data-email]').forEach(fitEmail));
 
 // ═══════════════════════════════════════════════════════════
@@ -2951,11 +2949,13 @@ async function subscribeDigest() {
 // ═══════════════════════════════════════════════════════════
 let loggedIn = false;
 
-// why: 'join' for people who come from a shared joke, 'share' for somebody about to email one
+// why: 'join' for people who come from a shared joke, 'club' from the members' door and the Join the club button,
+// 'share' for somebody about to email one
 function openLogin(why) {
-  if (loggedIn && why === 'join') return;
+  if (loggedIn && ['join', 'club'].includes(why)) return;
   const [title, sub] = {
     join:  ['😂 Join HaHa.com', "It's free and there's no password. Type your email and click the link we send you. Then tap Me to get the 5 funniest jokes every week."],
+    club:  ['🎩 Join the club', "Type your email and we'll send you a link. Click it and you're a member. No password, no meetings. Already a member? This works too."],
     share: ['👋 Log in to send your joke', "Type your email and we'll send you a link. Click it and your joke is waiting, ready to send."]
   }[why] || ['👋 Log in', "Type your email and we'll send you a link. Click it and your jokes and streak are here, on any device. New here? This works too."];
   document.getElementById('loginTitle').textContent = title;
@@ -3040,7 +3040,8 @@ async function sendLogin() {
 }
 
 function logOut() {
-  ['haha_streak', 'haha_streak_date', 'haha_login_asked', 'haha_nick_asked', SID_KEY].forEach(k => localStorage.removeItem(k));
+  ['haha_streak', 'haha_streak_date', 'haha_login_asked', SID_KEY].forEach(k => localStorage.removeItem(k));
+  localStorage.setItem('haha_club_asked', 'member'); // no invitation for somebody who already was in
   location.reload();
 }
 
@@ -3051,6 +3052,7 @@ async function initAccount() {
   const btn = document.getElementById('loginBtn');
   btn.textContent = '👤 Me';
   btn.classList.add('in');
+  btn.classList.remove('join');
   document.getElementById('loginForm').style.display = document.getElementById('loginSent').style.display = 'none';
   document.getElementById('accountBox').style.display = '';
   document.getElementById('accountEmail').textContent = me.email;
@@ -3075,7 +3077,8 @@ const CLUB_LINES = [
   ['The other members stood up when you came in.', 'They were leaving, but still.', "I'll take it"]
 ];
 
-function showClub(then) {
+// name: a new member without a nickname gets asked for one
+function showClub(then, name) {
   const turn = parseInt(localStorage.getItem('haha_club_turn') || '0') || 0;
   localStorage.setItem('haha_club_turn', turn + 1);
   const [head, line, button] = CLUB_LINES[turn % CLUB_LINES.length];
@@ -3084,8 +3087,6 @@ function showClub(then) {
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-labelledby', 'clubHead');
-  const scallops = Array.from({ length: 24 }, (_, i) =>
-    `<circle cx="${100 + 88 * Math.cos(i * Math.PI / 12)}" cy="${100 + 88 * Math.sin(i * Math.PI / 12)}" r="12"/>`).join('');
   const bits = Array.from({ length: 30 }, (_, i) => {
     const angle = i / 30 * 2 * Math.PI, far = 22 + Math.random() * 30;
     return `<span class="club-bit" aria-hidden="true" style="--x:${(Math.cos(angle) * far).toFixed(1)}vw;--y:${(Math.sin(angle) * far * .8 - 8).toFixed(1)}vh;` +
@@ -3094,18 +3095,17 @@ function showClub(then) {
   el.innerHTML = `
     <div class="club-rays"></div><div class="club-curtain l"></div><div class="club-curtain r"></div>${bits}
     <div class="club-in">
-      <svg class="club-seal" viewBox="0 0 200 200" aria-hidden="true">
-        <defs><path id="clubRing" d="M100 100m-69 0a69 69 0 1 1 138 0a69 69 0 1 1 -138 0"/>
-          <radialGradient id="clubGold" cx=".35" cy=".3"><stop offset="0" stop-color="#fff0c2"/><stop offset=".5" stop-color="#ffcf6b"/><stop offset="1" stop-color="#b9781f"/></radialGradient></defs>
-        <g fill="#b9781f">${scallops}</g>
-        <circle cx="100" cy="100" r="90" fill="url(#clubGold)"/>
-        <circle cx="100" cy="100" r="60" fill="#a3123a" stroke="#7a4a0c" stroke-width="2"/>
-        <text fill="#5d0a24" font-size="16.5" font-weight="900" font-family="Georgia,serif"><textPath href="#clubRing" textLength="426">HABEO EMAILUM ★ ERGO HAHA ★ </textPath></text>
-        <text x="100" y="127" font-size="76" text-anchor="middle">😂</text>
-      </svg>
+      ${clubSeal('club')}
       <h2 id="clubHead">${head}</h2>
       <p>${line}</p>
-      <button type="button">${button}</button>
+      ${name ? `<form class="club-name">
+        <label for="clubNick">What should we call you?</label>
+        <input id="clubNick" maxlength="20" autocomplete="off" placeholder="Your nickname"/>
+        <button type="button" class="club-link" id="clubPick">Pick a ridiculous one for me</button>
+        <span id="clubMsg" role="status"></span>
+        <button>Enter the members' room</button>
+        <a class="club-link" href="/members">I'll stay mysterious</a>
+      </form>` : `<button type="button" id="clubGo">${button}</button>${then ? '' : `<a class="club-link" href="/members">Go to the members' room</a>`}`}
     </div>`;
   const shell = document.querySelector('.shell');
   // Keys must not rate the joke behind the curtain
@@ -3118,10 +3118,39 @@ function showClub(then) {
     if (then) then();
   }
   window.addEventListener('keydown', onKey, true);
-  el.querySelector('button').onclick = close;
   shell.inert = true;
   document.body.appendChild(el);
-  el.querySelector('button').focus({ preventScroll: true });
+  if (!name) {
+    const go = document.getElementById('clubGo');
+    go.onclick = close;
+    return go.focus({ preventScroll: true });
+  }
+  const box = document.getElementById('clubNick'), msg = document.getElementById('clubMsg');
+  let ours = null; // the last name we made up
+  document.getElementById('clubPick').onclick = () => { ours = box.value = sillyName(); msg.textContent = ''; };
+  el.querySelector('form').onsubmit = async e => {
+    e.preventDefault();
+    if (!box.value.trim()) return location.assign('/members');
+    msg.textContent = 'Engraving your name…';
+    const save = () => POST('/api/nickname', { nickname: box.value }).catch(() => ({ error: 'Connection error. Please try again.' }));
+    let r = await save();
+    // A name we made up ourselves may be taken by now: it gets a number, like a king
+    if (r.error && box.value === ours) {
+      box.value = `${ours.slice(0, 17).trim()} ${10 + Math.floor(Math.random() * 90)}`;
+      r = await save();
+    }
+    if (r.ok) return location.assign('/members');
+    msg.textContent = r.error || 'Something went wrong. Please try again.';
+  };
+}
+
+const NAME_START = ['Sir', 'Lady', 'Baron', 'Captain', 'Professor', 'Duchess', 'Count', 'Doctor', 'Agent', 'Admiral', 'Coach', 'Aunt'];
+const NAME_END = ['Laughs-a-Lot', 'von Giggle', 'Snort', 'Chuckles', 'Kneeslap', 'Guffaw', 'McGiggle', 'Wheeze', 'Hiccup', 'Snickerdoodle', 'Punderson', 'Belly Laugh'];
+function sillyName() {
+  for (;;) {
+    const name = `${rand(NAME_START)} ${rand(NAME_END)}`;
+    if (name.length <= 20 && name !== document.getElementById('clubNick').value) return name;
+  }
 }
 
 // Logged in or out in another tab: switch this one over too
@@ -3172,6 +3201,7 @@ async function pickLook(id) {
 
 </script>
 <!--look-->
+<script src="/invite.js"></script>
 <script src="/counter.js"></script>
 <script>
 // ═══════════════════════════════════════════════════════════
@@ -3206,14 +3236,16 @@ countVisit();
 const account = initAccount().catch(() => {});
 if (justLoggedIn) {
   sessionStorage.removeItem('haha_just_logged_in');
-  showClub(toShare && (async () => {
+  const then = toShare && (async () => {
     await account;
     if (!loggedIn) return;
     openShare(Number(toShare), false);
     showShare('shareForm');
-  }));
-} else if (params.has('join')) {
-  account.then(() => openLogin('join'));
+  });
+  // Somebody on their way to share a joke isn't held up by the nickname
+  (then ? Promise.resolve() : GET('/api/stats')).catch(() => {}).then(s => showClub(then, s?.player?.hasNickname === false));
+} else if (params.has('join') || params.has('club')) {
+  account.then(() => openLogin(params.has('club') ? 'club' : 'join'));
 }
 if (params.has('from') && ['funny', 'not'].includes(params.get('felt'))) {
   answerFriend(params.get('from'), params.get('felt')).catch(() => {});

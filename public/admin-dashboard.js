@@ -424,7 +424,7 @@ function changeText(became, fields = Object.keys(became)) {
 }
 const ACTIONS = [[/jokes\/:id\/archive/, 'You put a joke on or off the site'], [/jokes\/:id\/adult/, 'You changed whether a joke is 18+'], [/jokes\/:id\/tidy/, 'You pressed Fix the spacing on a joke'], [/scans\/:id\/ask|owner\/jokes\/:id/, 'You wrote or decided something about a joke'],
   [/scans\/bulk/, 'You decided about a whole list'], [/scans\/undo-all/, 'You undid all repairs'], [/scans\/:id/, 'You decided about a repair or rating'], [/duplicates/, 'You worked on duplicates'], [/reports/, 'You dealt with a report'], [/quality/, 'You moved the quality line'],
-  [/auto-digest/, 'You switched the Monday email'], [/digest/, 'You sent the weekly email'], [/looks/, 'You switched a look'], [/categories/, 'You combined or split categories'], [/line-breaks/, 'You ran the clean-up'], [/nicknames/, 'You removed a nickname'], [/performers/, 'You switched a voice or character'],
+  [/auto-digest/, 'You switched the Monday email'], [/digest/, 'You sent the weekly email'], [/looks/, 'You switched a look'], [/admin\/club/, "You changed the members' club"], [/categories/, 'You combined or split categories'], [/line-breaks/, 'You ran the clean-up'], [/nicknames/, 'You removed a nickname'], [/performers/, 'You switched a voice or character'],
   [/backup/, 'You made a backup script'], [/scrape/, 'You looked for new jokes'], [/^DELETE/, 'You deleted a joke'], [/hand-edits/, 'You undid a hidden or translated joke']];
 const jokeLink = id => id ? ` <a href="#joke/${id}">Joke ${id}</a>` : '';
 function lineText(l) {

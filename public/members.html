@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>The members' room — HaHa.com</title>
+<meta name="robots" content="noindex"/>
+<meta name="theme-color" content="#5d0a24"/>
+<link rel="icon" href="/icon.svg"/>
+<script src="/oops.js"></script>
+<style>
+:root{--gold:#ffcf6b;--dark:#3a0a19;--serif:Georgia,'Times New Roman',serif}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#1c0613;color:#ffe9ee;font:16px/1.45 'Segoe UI',system-ui,-apple-system,sans-serif}
+.curtain{height:30px;border-bottom:4px solid var(--gold);background:repeating-linear-gradient(90deg,#5d0a24 0,#8a0f32 14px,#a3123a 22px,#8a0f32 30px,#5d0a24 44px)}
+main{max-width:1180px;margin:0 auto;padding:14px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+a{color:var(--gold)}
+.brand{font-size:22px;font-weight:900;letter-spacing:-.5px;color:#fff;text-decoration:none}
+.brand i{font-style:normal;font-weight:400;color:#ff7d9d}
+.back{display:flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--gold);border-radius:50px;font-size:14px;font-weight:700;text-decoration:none}
+h1{margin:0 0 6px;font:900 clamp(30px,4vw,44px)/1.1 var(--serif);color:var(--gold);outline:none}
+h2{margin:0;font:900 23px/1.2 var(--serif);color:var(--gold)}
+p{margin:0}
+.hello{font-size:17px;margin-bottom:20px;overflow-wrap:anywhere}
+.room{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:18px;align-items:start}
+.side{display:flex;flex-direction:column;gap:18px;min-width:0}
+section{display:flex;flex-direction:column;gap:14px;padding:20px;border:1px solid rgba(255,207,107,.35);border-radius:18px;background:#2a0815}
+.small{font-size:14px;color:#e0bcc6}
+.story{display:flex;flex-direction:column;gap:10px;font-size:17px;line-height:1.55;overflow-wrap:anywhere}
+.story strong{color:#fff}
+.punch{padding:14px 16px;border-radius:10px;background:rgba(255,179,71,.12);color:#ffb347;font-size:18px;font-weight:700;font-style:italic;line-height:1.4;white-space:pre-line;outline:none;overflow-wrap:anywhere}
+button{font:inherit;color:inherit;cursor:pointer}
+.reveal{min-height:52px;border:1px dashed #ffb347;border-radius:12px;background:rgba(255,179,71,.1);color:var(--gold);font-weight:700}
+.rates{display:flex;gap:7px}
+.rates button,.pick{border:1px solid #b98a94;background:#3a0f20;color:#fff}
+.rates button{flex:1;min-height:64px;padding:4px;border-radius:13px;font-size:13px;font-weight:700}
+.rates em{display:block;font-style:normal;font-size:22px;line-height:1.2}
+.rates .on{background:var(--gold);border-color:var(--gold);color:var(--dark)}
+.pick{min-height:64px;padding:10px 16px;border-radius:12px;text-align:left;font-weight:700;line-height:1.35}
+.pick span{display:block;font-weight:400;font-size:14px;color:#f0cfd8}
+.pick:hover,.rates button:not(.on):hover{background:#54162f}
+.gold{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 24px;border:0;border-radius:50px;background:var(--gold);color:var(--dark);font-weight:800;text-decoration:none}
+.link{align-self:flex-start;min-height:44px;padding:0;border:0;background:none;color:var(--gold);font-size:15px;font-weight:700;text-decoration:underline}
+button:disabled{opacity:.6}
+:is(a,button,video):focus-visible{outline:3px solid #fff;outline-offset:3px}
+video{display:block;width:100%;max-height:70vh;border-radius:12px;background:#000}
+b{color:#fff}
+.card{display:flex;align-items:center;gap:14px;padding:18px;border-radius:14px;background:var(--gold);color:var(--dark)}
+.card div{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.card strong{font:900 23px/1.1 var(--serif);overflow-wrap:anywhere}
+.card svg{flex:none;width:92px;height:92px;transform:rotate(8deg)}
+.door{max-width:520px;margin:6vh auto 0;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center;font-size:17px}
+.door svg{width:170px;height:170px;transform:rotate(-6deg)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="curtain" aria-hidden="true"></div>
+<main>
+  <header><a class="brand" href="/">😂 HaHa<i>.com</i></a><a class="back" href="/">Back to the jokes</a></header>
+  <div id="door" class="door"><p role="status" id="doorText">Looking you up in the big book…</p></div>
+  <div id="inside" hidden>
+    <h1 tabindex="-1">The members' room</h1>
+    <p class="hello" id="hello"></p>
+    <div class="room">
+      <div class="side"><section id="daily" hidden></section><section id="vote" hidden></section></div>
+      <div class="side"><section id="film" hidden></section><section id="card"></section></div>
+    </div>
+  </div>
+</main>
+<script src="/club-seal.js"></script>
+<script src="/members.js"></script>
+<script src="/counter.js"></script>
+</body>
+</html>
