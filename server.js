@@ -36,6 +36,7 @@ const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips } = require('./joke-audio');
+const { videoFor, videoIds } = require('./joke-video');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -61,8 +62,8 @@ function publicJoke(joke) {
   if (!joke) return joke;
   // and quality is our own rating, which visitors don't get to see
   const { external_id, quality, ...rest } = withSafeTitle(asShown(joke));
-  const audio = audioFor(joke);
-  return audio ? { ...rest, audio } : rest;
+  const audio = audioFor(joke), video = videoFor(joke);
+  return { ...rest, ...(audio && { audio }), ...(video && { video }) };
 }
 
 // Plain address only: Resend also accepts "Name <a@b.c>", which would let a stranger add their own text
@@ -207,8 +208,8 @@ app.post('/api/look', visitLimiter, async (req, res) => {
 
 // nsfw=1 asks for the 18+ section: only 18+ jokes. Without it there are none.
 const isAdult = req => req.query.nsfw === '1';
-// audio=1 asks for jokes with a recording only
-const onlyAudio = req => req.query.audio === '1' ? audioIds : null;
+// audio=1 asks for jokes with a recording only, video=1 for jokes with a video
+const onlyWith = req => req.query.video === '1' ? videoIds : req.query.audio === '1' ? audioIds : null;
 
 // Next joke to show
 app.get('/api/jokes/next', async (req, res) => {
@@ -222,7 +223,7 @@ app.get('/api/jokes/next', async (req, res) => {
     // like=5 asks for the next joke of the same kind as joke 5
     const joke = req.query.like
       ? await getJokeLike(parseInt(req.query.like) || 0, req.sid, isAdult(req), not)
-      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null, onlyAudio(req), not);
+      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null, onlyWith(req), not);
     if (!joke) return res.json({ done: true });
     res.json(publicJoke(joke));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -301,7 +302,7 @@ app.get('/api/count', async (_req, res) => {
 app.get('/api/jokes/search', async (req, res) => {
   try {
     const q = (req.query.q || '').trim();
-    const only = onlyAudio(req);
+    const only = onlyWith(req);
     if (q.length < 2 && !(only && !q)) return res.json([]);
     res.json((await searchJokes(q, req.sid, isAdult(req), only)).map(publicJoke));
   } catch (e) { res.status(500).json({ error: e.message }); }
