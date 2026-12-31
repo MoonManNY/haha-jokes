@@ -150,10 +150,10 @@ app.use(counter.watchActions);
 app.use(express.json());
 app.use('/admin.html', adminAuth, rememberAdmin);
 
-// Google should only know haha.com, not the Railway address the site is tested on. This stops by itself
+// Google should only know haha.com, not the addresses the site is tested on (Railway's and test.haha.com). This stops by itself
 // for visitors who come in through haha.com.
 app.use((req, res, next) => {
-  if (/\.railway\.app$/i.test(req.hostname)) res.set('X-Robots-Tag', 'noindex');
+  if (/\.railway\.app$|^test\./i.test(req.hostname)) res.set('X-Robots-Tag', 'noindex');
   next();
 });
 // The main page also opens as /?joke=5 and so on. This tells Google that it is all one page.
