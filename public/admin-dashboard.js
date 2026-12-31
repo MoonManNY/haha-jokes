@@ -239,7 +239,7 @@ function askBox(j, plain) {
     <details style="margin-top:14px"><summary class="d-soft" style="cursor:pointer">Ask Claude something else</summary>${askForm(j)}</details>`);
   if (j.ai_answer) return inside('Claude answered', `<p class="d-soft">${esc(askedText(j.ai_ask))}</p><p class="ask-answer">${esc(j.ai_answer)}</p>
     <details><summary class="d-soft" style="cursor:pointer">Ask something else, or have it repaired</summary>${askForm(j)}</details>`);
-  if (j.ai_ask) return inside('Waiting for Claude', `<p>${esc(askedText(j.ai_ask))}</p><p class="d-soft">Sent ${when(j.ai_asked)}. The answer comes with the daily reading, usually the next morning.</p>
+  if (j.ai_ask) return inside('Waiting for Claude', `<p>${esc(askedText(j.ai_ask))}</p><p class="d-soft">Sent ${when(j.ai_asked)}. The answer comes with the next daily reading, and shows here once you put that day's update live.</p>
     <div class="pills"><button class="pill" onclick="sendAsk(${id}, 'back', this)">Take it back</button></div>
     <details style="margin-top:10px"><summary class="d-soft" style="cursor:pointer">Change it</summary>${askForm(j)}</details>`);
   return inside('Ask Claude', askForm(j));
@@ -248,7 +248,7 @@ const askForm = j => `<div class="ask-form">
   <textarea class="d-note" maxlength="980" aria-label="Your question, or what to change" placeholder="Ask a question, like: why is this funny? Or say what to change.">${esc(j.ai_answer || !j.ai_ask ? '' : j.ai_ask.replace(Q, ''))}</textarea>
   <div class="pills"><button class="pill on" onclick="sendAsk(${j.joke_id || j.id}, 'question', this)">Ask this question</button><button class="pill on" onclick="sendAsk(${j.joke_id || j.id}, 'repair', this)"${REASONS.includes(j.reason) ? ` data-reason="${esc(j.reason)}"` : ''}>Have it repaired</button></div>
   <details style="margin-top:10px"><summary class="d-soft" style="cursor:pointer">Ideas for a repair</summary><div class="pills" style="margin-top:8px">${FIXES.map(f => `<button class="pill" onclick="addFix(this)">${f}</button>`).join('')}</div></details>
-  <p class="d-soft" style="margin-top:10px">Free. Claude answers with the daily reading. A repair shows on the site only after you approve it. Write only about the joke, because this list isn't private.</p></div>`;
+  <p class="d-soft" style="margin-top:10px">Free. Claude answers with the next daily reading, and the answer shows here once you put that day's update live. A repair shows on the site only after you approve it. Write only about the joke, because this list isn't private.</p></div>`;
 function addFix(btn) { const t = btn.closest('.ask-form').querySelector('textarea'); t.value = (t.value.trim() ? t.value.trim().replace(/[.]?$/, '. ') : '') + btn.textContent + '.'; t.focus(); }
 
 async function act(work, done, btn) {
