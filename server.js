@@ -14,7 +14,7 @@ const {
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
-  getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
+  getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest, getDigestState,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
@@ -38,10 +38,11 @@ const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
 const { videoFor, videoIds } = require('./joke-video');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
-const { sendDigest, startDigestSchedule } = require('./digest');
+const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
 const { checkNickname } = require('./leaderboard');
 const looks = require('./looks');
 const backup = require('./backup');
+const { report, watchAnswers, browserError } = require('./error-reports');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -138,6 +139,9 @@ const listenLimiter    = rateLimit({ windowMs: 60*60*1000, max: 300, standardHea
 const nicknameLimiter  = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 const backupLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many backups — try again later' } });
 
+const oopsLimiter      = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports' } });
+
+app.use(watchAnswers);
 app.use(express.json());
 app.use('/admin.html', adminAuth, rememberAdmin);
 
@@ -178,6 +182,22 @@ app.use((req, _res, next) => {
 });
 
 // ── API ────────────────────────────────────────────────────────
+
+// Something broke in a visitor's browser (public/oops.js)
+app.post('/api/oops', oopsLimiter, (req, res) => {
+  const found = browserError(req.body, req.get('user-agent'));
+  if (found) report(...found);
+  res.json({});
+});
+
+// Better Stack looks here every few minutes and emails John when the Monday email didn't go out
+app.get('/api/weekly-email-check', async (_req, res) => {
+  try {
+    const missed = isDigestMissed(await getDigestState());
+    // 424, not a 5xx: Better Stack already knows, so it needs no error report as well
+    res.status(missed ? 424 : 200).json(missed ? { ok: false, error: 'The Monday email did not go out' } : { ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 
 // The visitor counter and the looks (looks.js). The admin and robots are not visitors.
 app.post('/api/visit', visitLimiter, async (req, res) => {
@@ -435,6 +455,7 @@ app.get('/api/backup', backupLimiter, async (req, res) => {
     } finally { backingUp = false; }
   } catch (e) {
     console.error('[Backup] Failed:', e.message);
+    res.locals.error = e;
     res.status(500).json({ error: 'The backup could not be made' });
   }
 });
@@ -573,6 +594,7 @@ app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
       await sendJokeToFriend(friend, name, joke, siteUrl(req), token, page && `${siteUrl(req)}/likes/${page}`);
     } catch (e) {
       console.error('[Share] Could not send email:', e.message);
+      res.locals.error = e;
       await unbookJokeEmail(token);
       return res.status(502).json({ error: "We couldn't send the email. Please try again." });
     }
@@ -581,6 +603,7 @@ app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
     res.json({ ok: true });
   } catch (e) {
     console.error('[Share]', e.message);
+    res.locals.error = e;
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
@@ -598,6 +621,7 @@ app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
         await sendWelcome(email, siteUrl(req), token, await getWelcomeJoke(req.sid));
       } catch (e) {
         console.error('[Welcome] Could not send email:', e.message);
+        res.locals.error = e;
         await allowConfirmResend(email);
         return res.status(502).json({ error: 'We couldn\'t send the email. Please try again.' });
       }
@@ -626,7 +650,7 @@ app.post('/confirm/:token', async (req, res) => {
       return res.send(emailLinkPage('Confirmed', '<h1>You\'re in! 😂</h1><p>The funniest jokes of the week are coming to your inbox.</p><br/><a href="/">Back to HaHa.com</a>'));
     }
     res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>Please sign up again on the site.</p><br/><a href="/">Back to HaHa.com</a>'));
-  } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
 // Rating buttons in our emails. The choice is highlighted and one tap saves it. Saving also
@@ -652,7 +676,7 @@ app.post('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) =>
     res.send(emailLinkPage('Rating saved', `<h1>Thanks for the rating!</h1><p>${EMAIL_RATINGS[rating]}. It's in your HaHa.com ratings.</p>
 <p>You're signed up for the weekly email with the 5 funniest jokes.</p><br/><a href="/">Go to HaHa.com</a><br/><br/>
 <p>Don't want the weekly email?</p><form method="post" action="/unsubscribe/${encodeURIComponent(result.unsubToken)}"><button class="alt">Unsubscribe</button></form>`));
-  } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
 // Mail apps with a one-click unsubscribe button send the POST directly.
@@ -664,7 +688,7 @@ app.post('/unsubscribe/:token', async (req, res) => {
   try {
     await unsubscribeByToken(req.params.token);
     res.send(emailLinkPage('Unsubscribe', '<h1>You\'re unsubscribed</h1><p>You won\'t get the weekly digest any more.</p><br/><a href="/">Back to HaHa.com</a>'));
-  } catch (e) { res.status(500).send(emailLinkPage('Unsubscribe', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Unsubscribe', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
 // The addresses this person emailed jokes to, for their eyes only
@@ -722,7 +746,7 @@ app.post('/unsubscribe/friend/:token', async (req, res) => {
       return res.send(emailLinkPage('Done', '<h1>Done</h1><p>You won\'t get any more jokes from friends through HaHa.com.</p><br/><a href="/">Go to HaHa.com</a>'));
     }
     res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>Please use the link in the newest email you got.</p>'));
-  } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
 // Log in, step 1: email a link. New addresses get one too, so the reply never tells
@@ -738,6 +762,7 @@ app.post('/api/login', loginLimiter, async (req, res) => {
       await sendLoginLink(email, siteUrl(req), token);
     } catch (e) {
       console.error('[Login] Could not send email:', e.message);
+      res.locals.error = e;
       await deleteLoginLink(token);
       return res.status(502).json({ error: 'We couldn\'t send the email. Please try again.' });
     }
@@ -797,6 +822,7 @@ app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
     res.json({ session_id });
   } catch (e) {
     console.error('[Login] Could not log in:', e.message);
+    res.locals.error = e;
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
@@ -1011,7 +1037,7 @@ btn.onclick = async () => {
 </script>
 </body>
 </html>`);
-  } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
 // Admin: view reports
@@ -1164,7 +1190,7 @@ app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.end(png);
-  } catch(e) { res.status(500).end(); }
+  } catch (e) { res.locals.error = e; res.status(500).end(); }
 });
 
 // Daily Joke of the Day page
@@ -1456,7 +1482,7 @@ app.get('/sitemap.xml', async (req, res) => {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
 </urlset>`);
-  } catch(e) { res.status(500).end(); }
+  } catch (e) { res.locals.error = e; res.status(500).end(); }
 });
 
 // Robots.txt
@@ -1469,7 +1495,17 @@ app.get('/leaderboard', mainPage);
 // Any other address shows the main page too, but Google hears that it doesn't exist
 app.get('*', (req, res) => mainPage(req, res.status(404)));
 
+// An error no route caught: express answers it, this only keeps it for the report
+app.use((err, _req, res, next) => { res.locals.error = err; next(err); });
+
 // ── Boot ───────────────────────────────────────────────────────
+// Stops the site as before (Railway starts it again), but reports why first
+process.on('uncaughtException', async err => {
+  console.error('[Crash]', err);
+  await report(err, { where: 'crash', tags: { side: 'server' } });
+  process.exit(1);
+});
+
 initDb()
   .then(looks.initLooks)
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
@@ -1482,7 +1518,8 @@ initDb()
       console.log(`    Press Ctrl+C to stop.\n`);
     });
   })
-  .catch(err => {
+  .catch(async err => {
     console.error('[DB] Init failed:', err);
+    await report(err, { where: 'start', tags: { side: 'server' } });
     process.exit(1);
   });
