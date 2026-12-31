@@ -22,7 +22,8 @@ const SCAN_SOURCES = {
   darkhumor: 'reddit.com/r/darkhumor', proghumor: 'reddit.com/r/ProgrammerHumor', cleanjokes: 'reddit.com/r/cleanjokes',
   rpuns: 'reddit.com/r/puns', antijokes: 'reddit.com/r/AntiJokes', offensivejokes: 'reddit.com/r/offensivejokes',
   amjokes: 'reddit.com/r/3amjokes', riddles: 'reddit.com/r/riddles', wordplay: 'reddit.com/r/wordplay',
-  darkjokes: 'reddit.com/r/darkjokes', classic: 'classic'
+  darkjokes: 'reddit.com/r/darkjokes', classic: 'classic',
+  builtin: 'builtin'
 };
 const { findSimilarPairs, KnownJokes } = require('./similar');
 const { lowQuality, MIN_VOTES } = require('./quality');
@@ -379,6 +380,13 @@ async function initDb() {
       noted_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // Claude's estimate of how funny the joke is, 1 to 10, for ages 8-12, 13-17, 18-34, 35-54 and 55+ (NULL inside: unsuitable
+  // for that age), the size of the laugh (1 smile, 2 laugh, 3 big laugh), what you need to know to get it (NULL: timeless),
+  // and whether it is clean enough for the emails (NULL: nobody checked). Not shown to visitors.
+  await pool.query(`
+    ALTER TABLE joke_notes ADD COLUMN IF NOT EXISTS age_scores SMALLINT[], ADD COLUMN IF NOT EXISTS laugh SMALLINT,
+      ADD COLUMN IF NOT EXISTS refs TEXT, ADD COLUMN IF NOT EXISTS email_ok BOOLEAN
+  `);
   // How often visitors press Listen on a joke with a recording, and how often they hear it to the end
   await pool.query(`
     CREATE TABLE IF NOT EXISTS joke_listens (
@@ -411,7 +419,7 @@ async function initDb() {
   // Seed classics on every boot — dedup skips ones already in DB
   let seeded = 0;
   for (const j of classics) {
-    const id = await insertJoke({ ...j, source: 'builtin' });
+    const id = await insertJoke({ ...j, source: 'builtin', external_id: `builtin_${shortHash(j.story)}` });
     if (id) seeded++;
   }
   if (seeded > 0) console.log(`[DB] Added ${seeded} new classic jokes.`);
@@ -1939,7 +1947,7 @@ async function applyHandEdits() {
         SELECT j.id, e.hidden, j.title, j.story, j.punchline,
                COALESCE(e.title, j.title), COALESCE(e.story, j.story), COALESCE(e.punchline, j.punchline)
         FROM jokes j JOIN e ON e.external_id = j.external_id
-        WHERE j.source = 'wocka.com' AND j.is_archived = 0
+        WHERE j.source IN ('wocka.com', 'stupidstuff.org') AND j.is_archived = 0
         ON CONFLICT DO NOTHING RETURNING *
       )
       UPDATE jokes j SET title = s.new_title, story = s.new_story, punchline = s.new_punchline,
@@ -1991,6 +1999,8 @@ const keepRow = (jokeId, db = pool) => db.query(
   "INSERT INTO joke_scans (joke_id, data) SELECT id, '{}' FROM jokes WHERE id = $1 ON CONFLICT DO NOTHING", [jokeId]);
 
 async function applyScans() {
+  // Our own classics have no id from another site, so they get one made of their first words, as in joke-scans.json
+  await pool.query(`UPDATE jokes SET external_id = 'builtin_' || short_hash WHERE source = 'builtin' AND external_id IS NULL`);
   // The picked jokes already have their final text, so there is nothing to repair in them
   const scans = [...jokeScans, ...readyJokes.map(({ story, punchline, title, source, category, ...scan }) => scan)];
   const col = f => scans.map(f);
@@ -2045,28 +2055,32 @@ async function applyScans() {
 // doesn't give the punchline away, where the joke's own did. Unlike a scan, a note that changes in the
 // file is stored again, so notes can be added to jokes that were read long ago.
 // `from` is the title Claude read: if somebody gives the joke another title, that one is shown.
-// Our own classics have no external_id; their notes use builtin_ and the joke's short_hash.
+// It also stores the scores by age, the size of the laugh, the references and the email mark (see joke_notes).
 const lettersOf = c => `regexp_replace(lower(${c}), '[^a-z0-9]', '', 'g')`;
 async function applyNotes(notes = jokeNotes) {
   const col = f => notes.map(f);
   return inTransaction(async client => {
     const { rowCount } = await client.query(`
       WITH n AS (
-        SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[]) AS t(external_id, source, explainer, title, from_title)
+        SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::smallint[], $8::text[], $9::boolean[])
+          AS t(external_id, source, explainer, title, from_title, ages, laugh, refs, email)
       ), found AS (
-        SELECT DISTINCT ON (j.id) j.id, n.explainer, n.title, n.from_title FROM n JOIN jokes j ON j.source = n.source
-          AND n.external_id = CASE WHEN j.source = 'builtin' THEN 'builtin_' || j.short_hash ELSE j.external_id END
+        SELECT DISTINCT ON (j.id) j.id, n.explainer, n.title, n.from_title, n.ages::smallint[] AS ages, n.laugh, n.refs, n.email
+        FROM n JOIN jokes j ON j.source = n.source AND j.external_id = n.external_id
         ORDER BY j.id
       ), titled AS (
         UPDATE jokes j SET safe_title = f.title FROM found f
         WHERE j.id = f.id AND j.safe_title IS DISTINCT FROM f.title
           AND (f.title IS NULL OR ${lettersOf('j.title')} = ${lettersOf('f.from_title')})
       )
-      INSERT INTO joke_notes (joke_id, explainer) SELECT id, explainer FROM found
-      ON CONFLICT (joke_id) DO UPDATE SET explainer = EXCLUDED.explainer, noted_at = NOW()
-      WHERE joke_notes.explainer <> EXCLUDED.explainer
-    `, [col(n => n.id), col(n => n.id.startsWith('builtin_') ? 'builtin' : SCAN_SOURCES[n.id.split('_')[0]]),
-      col(n => n.explain), col(n => n.title ?? null), col(n => n.from ?? null)]);
+      INSERT INTO joke_notes (joke_id, explainer, age_scores, laugh, refs, email_ok) SELECT id, explainer, ages, laugh, refs, email FROM found
+      ON CONFLICT (joke_id) DO UPDATE SET explainer = EXCLUDED.explainer, age_scores = EXCLUDED.age_scores, laugh = EXCLUDED.laugh,
+        refs = EXCLUDED.refs, email_ok = EXCLUDED.email_ok, noted_at = NOW()
+      WHERE (joke_notes.explainer, joke_notes.age_scores, joke_notes.laugh, joke_notes.refs, joke_notes.email_ok)
+        IS DISTINCT FROM (EXCLUDED.explainer, EXCLUDED.age_scores, EXCLUDED.laugh, EXCLUDED.refs, EXCLUDED.email_ok)
+    `, [col(n => n.id), col(n => SCAN_SOURCES[n.id.split('_')[0]]),
+      col(n => n.explain), col(n => n.title ?? null), col(n => n.from ?? null),
+      col(n => n.ages ? `{${n.ages.map(a => a ?? 'NULL')}}` : null), col(n => n.laugh ?? null), col(n => n.refs ?? null), col(n => n.email ?? null)]);
     return rowCount;
   });
 }

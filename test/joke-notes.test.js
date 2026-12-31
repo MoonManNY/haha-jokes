@@ -10,6 +10,10 @@ test('each note has an explainer, and a new title says which title it replaces',
     assert.ok(n.explain.length >= 20 && n.explain.length <= 600, n.id);
     assert.strictEqual(!!n.title, !!n.from, n.id);
     if (n.title) assert.notStrictEqual(n.title, n.from, n.id);
+    if (!n.ages) continue;
+    assert.ok(n.ages.length === 5 && n.ages.every(a => a === null || (Number.isInteger(a) && a >= 1 && a <= 10)), n.id);
+    assert.ok([1, 2, 3].includes(n.laugh), n.id);
+    assert.strictEqual(typeof n.email, 'boolean', n.id);
   }
 });
 
