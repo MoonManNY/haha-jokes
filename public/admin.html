@@ -233,6 +233,19 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div class="btn-row" id="lookButtons"></div>
   <span class="msg" id="lookMsg" role="status"></span>
 
+  <!-- Members' club: the invitation and the vote -->
+  <div class="section-h" id="club" data-menu="Members' club" style="margin-top:32px"><h2>Members' Club</h2></div>
+  <p class="sub">After 5 rated jokes and a laugh, visitors get one invitation to join. <a href="/?invite" target="_blank">See the invitation</a> or <a href="/members" target="_blank">open the members' room</a>.</p>
+  <div class="btn-row" id="clubModes"></div>
+  <p class="sub" id="clubVerdict"></p>
+  <div class="scroll-x"><table class="plain" id="clubScores"></table></div>
+  <h3 style="margin-top:24px">Vote: which joke to film next</h3>
+  <p class="sub" id="clubVoteState"></p>
+  <div id="clubVote"></div>
+  <h3 style="margin-top:24px">Winners waiting for their video</h3>
+  <div id="clubToFilm"></div>
+  <span class="msg" id="clubMsg" role="status"></span>
+
   <!-- Jokes management -->
   <div class="section-h" id="jokes" data-menu="Jokes">
     <h2>Manage Jokes</h2>
@@ -829,6 +842,52 @@ async function switchLook(l) {
 }
 const loadLooks = () => api('GET', '/api/admin/looks').then(d => { if (!d.error) showLooks(d); }).catch(() => {});
 
+// ── Members' club ─────────────────────────────────────────────
+const CLUB_MODES = [['test', 'Fair test: half see it'], ['all', 'Everybody sees it'], ['off', 'Off']];
+
+function clubRow(joke, text, label, change) {
+  const row = document.createElement('div');
+  row.className = 'btn-row';
+  row.style.alignItems = 'center';
+  row.innerHTML = `<a href="#joke/${joke.id}">${esc(joke.title)}</a> <span>${esc(text)}</span>`;
+  const btn = document.createElement('button');
+  btn.className = 'btn btn-primary';
+  btn.textContent = label;
+  btn.onclick = () => changeClub(change);
+  row.append(btn);
+  return row;
+}
+
+function showClubReport({ invite, voting, toFilm }) {
+  document.getElementById('clubModes').replaceChildren(...CLUB_MODES.map(([id, name]) => {
+    const btn = document.createElement('button');
+    btn.className = 'btn ' + (invite.mode === id ? 'btn-green' : 'btn-primary');
+    btn.textContent = name + (invite.mode === id ? ' ✓' : '');
+    btn.setAttribute('aria-pressed', invite.mode === id);
+    btn.onclick = () => changeClub({ mode: id });
+    return btn;
+  }));
+  document.getElementById('clubVerdict').textContent = invite.words;
+  const line = (name, h) => [name, h.people, h.week_over ? `${share(h.back, h.week_over)} of ${h.week_over}` : 'after a week', h.more ?? '–',
+    share(h.gone, h.settled), share(h.joined, h.people), h.shown ? share(h.later, h.people) : '–'];
+  document.getElementById('clubScores').innerHTML = table(['', 'People', 'Came back within a week', 'More jokes rated that day', 'Rated nothing after it', 'Joined', 'Pressed Not now'],
+    [line('Saw the invitation', invite.seen), line('Did not see it', invite.not)]);
+  document.getElementById('clubVoteState').textContent = voting
+    ? `Open until ${new Date(voting.ends).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. A joke you don't want filmed can be swapped for another one.`
+    : toFilm.length ? 'Closed until a winner below has its video.' : 'There are not enough checked jokes for a vote right now.';
+  document.getElementById('clubVote').replaceChildren(...(voting?.jokes || []).map(j => clubRow(j, `${j.votes} vote${j.votes === 1 ? '' : 's'}`, 'Swap', { swap: j.id })));
+  document.getElementById('clubToFilm').replaceChildren(...toFilm.map(j => clubRow(j, '', "Don't film it", { drop: j.round })));
+  if (!toFilm.length) document.getElementById('clubToFilm').innerHTML = '<p class="sub">None right now.</p>';
+}
+
+async function changeClub(change) {
+  const msg = document.getElementById('clubMsg');
+  msg.textContent = '';
+  const d = await api('POST', '/api/admin/club', change).catch(() => ({ error: 'Could not change it. Please try again.' }));
+  if (d.error) msg.textContent = d.error; else showClubReport(d);
+}
+const loadClub = () => api('GET', '/api/admin/club').then(d => { if (!d.error) showClubReport(d); }).catch(() => {});
+
 // ── Leaderboard ───────────────────────────────────────────────
 async function loadLeaderboard() {
   const d = await api('GET', '/api/admin/leaderboard');
@@ -1341,6 +1400,7 @@ loadJokes();
 loadSubscribers();
 api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() => {});
 loadLooks();
+loadClub();
 loadLeaderboard();
 loadListens();
 loadBackup();

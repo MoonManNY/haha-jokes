@@ -169,6 +169,8 @@ async function initDb() {
     )
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
+  // Ticked "also email me the 5 funniest jokes" when asking for the link
+  await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS weekly BOOLEAN NOT NULL DEFAULT FALSE`);
 
   // Jokes emailed to a friend. The friend never signed up for anything, so this has only a hash of
   // their address: enough for the limits and to remember who doesn't want these emails.
@@ -1541,17 +1543,17 @@ async function inTransaction(work) {
 
 // Returns a token for the login email, or null if this address got one in the last minute or
 // 10 in the last day, so nobody can be flooded. Earlier links keep working until they expire.
-async function createLoginLink(email) {
+async function createLoginLink(email, weekly = false) {
   const token = crypto.randomBytes(24).toString('base64url');
   return inTransaction(async client => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
     await client.query(`DELETE FROM login_links WHERE created_at < NOW() - INTERVAL '1 day'`);
     const { rowCount } = await client.query(`
-      INSERT INTO login_links (token_hash, email)
-      SELECT $1, $2
+      INSERT INTO login_links (token_hash, email, weekly)
+      SELECT $1, $2, $3
       WHERE (SELECT COUNT(*) FROM login_links WHERE email = $2) < 10
         AND NOT EXISTS (SELECT 1 FROM login_links WHERE email = $2 AND created_at > NOW() - INTERVAL '1 minute')
-    `, [hashToken(token), email]);
+    `, [hashToken(token), email, weekly]);
     return rowCount ? token : null;
   });
 }
@@ -1568,7 +1570,7 @@ async function redeemLoginLink(token, browserSid) {
     const { rows: [link] } = await client.query(`
       UPDATE login_links SET used_at = NOW()
       WHERE token_hash = $1 AND used_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
-      RETURNING email
+      RETURNING email, weekly
     `, [hashToken(token)]);
     if (!link) return null;
 
@@ -1617,6 +1619,8 @@ async function redeemLoginLink(token, browserSid) {
       `, [browserSid, sid]);
       await client.query('DELETE FROM follows WHERE session_id = $1', [browserSid]);
     }
+    // Clicking the link proves the address, so this needs no confirmation email. It never switches the email off.
+    if (link.weekly) await setWeeklyEmail(sid, true, client);
     return sid;
   });
 }
@@ -1632,8 +1636,8 @@ async function getAccount(sessionId) {
 
 // Turns the weekly email on or off for a logged in person. The login link already proved that the
 // address is theirs, so there is no welcome email to confirm. False if nobody is logged in.
-async function setWeeklyEmail(sessionId, on) {
-  const { rowCount } = await pool.query(on ? `
+async function setWeeklyEmail(sessionId, on, db = pool) {
+  const { rowCount } = await db.query(on ? `
     UPDATE email_subscribers
     SET active = 1, confirmed_at = COALESCE(confirmed_at, NOW()), confirm_token = COALESCE(confirm_token, $2)
     WHERE session_id = $1 AND logged_in_at IS NOT NULL

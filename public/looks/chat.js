@@ -185,7 +185,7 @@
     currentJoke = null;
     stopListening();
     buttons('');
-    SAVE(`/api/jokes/${joke.id}/rate`, { rating: r }).then(askNickname).catch(() => {});
+    SAVE(`/api/jokes/${joke.id}/rate`, { rating: r }).catch(() => {});
     checkStreak();
     add(SAID[r], 'me'); down();
     await wait(500);

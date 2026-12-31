@@ -36,11 +36,12 @@ const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
-const { videoFor, videoIds } = require('./joke-video');
+const { videoFor, videoIds, mayWatch } = require('./joke-video');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
 const { checkNickname } = require('./leaderboard');
 const looks = require('./looks');
+const members = require('./members');
 const counter = require('./counter');
 const dashboard = require('./dashboard');
 const performers = require('./performers');
@@ -178,6 +179,10 @@ const mainPage = (req, res) => {
       .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`));
 };
 app.get('/', mainPage);
+// The name as the file server will read it: a%2emp4 is a.mp4 too
+const fileName = p => { try { return path.basename(decodeURIComponent(p)); } catch (e) { return ''; } };
+// A video that is still for members only needs the key from the members' room
+app.use('/video', (req, res, next) => mayWatch(fileName(req.path), req.query.m) || (process.env.ADMIN_PASSWORD && isAdmin(req)) ? next() : res.status(404).end());
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ── Session middleware ─────────────────────────────────────────
@@ -238,6 +243,7 @@ app.post('/api/seen', seenLimiter, async (req, res) => {
 app.post('/api/seen/erase', visitLimiter, async (req, res) => {
   try {
     if (!req.headers['x-session-id']) return res.status(400).json({ error: 'Nobody to forget' });
+    await members.forgetInvite(req.sid);
     res.json({ ok: true, erased: await counter.eraseVisitor(req.sid) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -262,7 +268,7 @@ app.post('/api/look', visitLimiter, async (req, res) => {
 // nsfw=1 asks for the 18+ section: only 18+ jokes. Without it there are none.
 const isAdult = req => req.query.nsfw === '1';
 // audio=1 asks for jokes with a recording only, video=1 for jokes with a video
-const onlyWith = req => req.query.video === '1' ? videoIds : req.query.audio === '1' ? audioIds : null;
+const onlyWith = req => req.query.video === '1' ? videoIds() : req.query.audio === '1' ? audioIds : null;
 
 // Next joke to show
 app.get('/api/jokes/next', async (req, res) => {
@@ -309,8 +315,9 @@ app.get('/api/jokes/top', async (req, res) => {
 // Stats for this session
 app.get('/api/stats', async (req, res) => {
   try {
-    const [stats, player, leaderboard] = await Promise.all([getStats(req.sid, isAdult(req)), getPlayer(req.sid), isLeaderboardOpen()]);
-    res.json({ ...stats, player, leaderboard });
+    const [stats, player, leaderboard, invite] = await Promise.all([getStats(req.sid, isAdult(req)), getPlayer(req.sid), isLeaderboardOpen(),
+      members.inviteFor(req.sid).catch(err => { console.warn('[Club]', err.message); return null; })]);
+    res.json({ ...stats, player, leaderboard, invite });
   }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -511,6 +518,21 @@ app.post('/api/admin/looks', async (req, res) => {
     const r = await looks.switchLook(req.body.look, !!req.body.on);
     if (r.error) return res.status(400).json(r);
     res.json(await looks.getLookReport());
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: the club invitation, and the vote on the next joke to film
+app.get('/api/admin/club', async (_req, res) => {
+  try { res.json(await members.getClubReport()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/club', async (req, res) => {
+  try {
+    const { mode, swap, drop } = req.body;
+    const done = mode !== undefined ? await members.setMode(mode) : swap !== undefined ? await members.swapCandidate(Number(swap)) : await members.dropWinner(Number(drop));
+    if (!done) return res.status(400).json({ error: "That didn't work. Open this page again and try once more." });
+    res.json(await members.getClubReport());
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -822,7 +844,7 @@ app.post('/api/login', loginLimiter, async (req, res) => {
     const email = cleanEmail(req.body.email);
     if (!email) return res.status(400).json({ error: 'Invalid email' });
     if (!isEmailConfigured()) return res.status(503).json({ error: 'Login is not available right now' });
-    const token = await createLoginLink(email);
+    const token = await createLoginLink(email, req.body.weekly === true);
     if (!token) return res.status(429).json({ error: 'We already sent you a link. Check your inbox and spam, or try again in a minute.' });
     try {
       await sendLoginLink(email, siteUrl(req), token);
@@ -886,6 +908,7 @@ app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
     await looks.moveVisitor(req.sid, session_id).then(async () => keepLook(req, res, await looks.lookOf(session_id)))
       .catch(err => console.warn('[Looks]', err.message));
     await counter.moveEvents(req.sid, session_id).catch(err => console.warn('[Counter]', err.message));
+    await members.moveMember(req.sid, session_id).catch(err => console.warn('[Club]', err.message));
     res.json({ session_id });
   } catch (e) {
     console.error('[Login] Could not log in:', e.message);
@@ -902,6 +925,46 @@ app.get('/api/me', async (req, res) => {
     let tz = String(req.query.tz || 'UTC');
     try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = 'UTC'; }
     res.json({ ...account, streak: await getStreak(req.sid, tz) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ── The members' club (members.js) ────────────────────────────
+// The moment for the invitation has come. Half of the visitors see it, the others are only counted.
+app.post('/api/club/moment', visitLimiter, async (req, res) => {
+  try {
+    if (!req.headers['x-session-id'] || ROBOT.test(req.get('user-agent') || '') || (process.env.ADMIN_PASSWORD && isAdmin(req))) return res.json({});
+    const joke = Number(req.body.joke);
+    await members.noteInvite(req.sid, Number.isInteger(joke) && joke > 0 && joke < 2 ** 31 ? joke : null);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/club/answer', visitLimiter, async (req, res) => {
+  try {
+    if (!members.ANSWERS.includes(req.body.answer)) return res.status(400).json({ error: 'Invalid answer' });
+    await members.noteAnswer(req.sid, req.body.answer);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/members', (_req, res) => res.set('X-Robots-Tag', 'noindex').sendFile(path.join(__dirname, 'public', 'members.html')));
+
+app.get('/api/members', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    if (!await getAccount(req.sid)) return res.json({ member: false });
+    const [player, daily, vote, film] = await Promise.all([getPlayer(req.sid), members.getDaily(req.sid), members.getVote(req.sid), members.getFilm()]);
+    res.json({ member: true, name: player.name, hasNickname: player.hasNickname, vote, film, daily: daily && { ...daily, joke: publicJoke(daily.joke) } });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/members/vote', visitLimiter, async (req, res) => {
+  try {
+    const { round, joke } = req.body;
+    if (!Number.isInteger(round) || !Number.isInteger(joke)) return res.status(400).json({ error: 'Pick a joke' });
+    if (!await getAccount(req.sid)) return res.status(401).json({ error: 'Please log in again.' });
+    if (!await members.vote(req.sid, round, joke)) return res.status(409).json({ error: 'That vote just closed. Open this page again for the new one.' });
+    res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -1578,6 +1641,8 @@ process.on('uncaughtException', async err => {
 
 initDb()
   .then(looks.initLooks)
+  // The site must work without the club
+  .then(() => members.initMembers().catch(err => console.warn('[Club] Could not start:', err.message)))
   // The site must work without the counter
   .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
   .then(() => performers.initPerformers().catch(err => console.warn('[Performers] Could not start:', err.message)))
@@ -1585,7 +1650,7 @@ initDb()
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes
     setInterval(() => applyQuality().catch(err => console.warn('[DB] Quality bar:', err.message)), 60 * 60 * 1000); // new votes
-    const keepNumbers = () => counter.keepDailyNumbers({ recordings: clips.length, videos: videoIds.length ?? videoIds.size, voices: new Set(clips.map(c => c.voice)).size });
+    const keepNumbers = () => counter.keepDailyNumbers({ recordings: clips.length, videos: videoIds().length, voices: new Set(clips.map(c => c.voice)).size });
     setTimeout(keepNumbers, 60 * 1000);
     setInterval(keepNumbers, 60 * 60 * 1000);
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
