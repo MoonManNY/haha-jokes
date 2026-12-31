@@ -513,7 +513,24 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .listen-btn .pause,.listen-btn.on .play{display:none}
 .listen-btn.on .pause{display:block}
 .listen-btn small{font-size:14px;font-weight:600;opacity:.85}
-.hush .punchline{filter:blur(9px)}
+/* A joke with a recording keeps its last line to itself until somebody hears it or asks for it */
+.covered{cursor:pointer;color:transparent;text-shadow:0 0 14px var(--a2);user-select:none;-webkit-user-select:none;min-height:56px}
+.covered::before{content:'Tap to show the punchline';position:absolute;inset:0;z-index:1;display:grid;place-items:center;
+  font-size:15px;font-style:normal;color:#fff;text-shadow:0 0 6px #000,0 0 14px #000}
+.covered:focus-visible{outline:3px solid #fff;outline-offset:3px}
+/* Each word comes in as the voice says it. Its place is kept, so the lines don't jump. */
+.said b{font-weight:inherit;display:inline-block;opacity:0}
+.said b.in{opacity:1;animation:word-in .22s ease-out}
+.said b.now{color:#16101f;background:var(--a2);border-radius:4px;box-shadow:0 0 0 3px var(--a2);text-shadow:none}
+/* With the Audio button on there is only the title, until the voice starts */
+.listen-only :is(.card-story,.punchline):not(.said),.listen-only:not(.speaking) .booth{display:none}
+@keyframes word-in{from{opacity:0;transform:translateY(5px) scale(.8)}60%{transform:scale(1.12)}}
+@media(prefers-reduced-motion:reduce){.said b.in{animation:none}}
+.speaking :is(.card-story,.lcard-story,.scard-story,.punchline,.lcard-punch,.scard-punch):not(.said){display:none}
+.said p{margin:0}
+.said p+p{margin-top:4px}
+.lcard-story.said{max-height:none}
+.lcard-story.said::after{content:none}
 .punchline{transition:filter .25s}
 @media(prefers-reduced-motion:reduce){.punchline{transition:none}}
 
@@ -1280,6 +1297,15 @@ function storyHtml(story) {
 // Empty for lists and other jokes without a real punchline: those are all story
 const punchHtml = j => j.punchline ? `<div class="punchline">${esc(j.punchline)}</div>` : '';
 
+// Reading it before pressing Listen would spoil the recording
+const coveredPunch = j => `<div class="punchline covered" role="button" tabindex="0" aria-label="Show the punchline" onclick="uncover(this)"
+  onkeydown="if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();uncover(this)}">${esc(j.punchline)}</div>`;
+function uncover(punch) {
+  if (!punch?.classList.contains('covered')) return;
+  punch.classList.remove('covered');
+  ['role', 'tabindex', 'aria-label', 'onclick', 'onkeydown'].forEach(a => punch.removeAttribute(a));
+}
+
 function buildCard(joke, isDaily = false) {
   const el = document.createElement('div');
   el.className = 'card' + (isDaily ? ' jotd' : '');
@@ -1296,7 +1322,7 @@ function buildCard(joke, isDaily = false) {
     <div class="card-title">${esc(joke.title || joke.category)}</div>
     ${listenButton(joke)}
     <div class="card-story">${storyHtml(joke.story)}</div>
-    ${punchHtml(joke)}
+    ${joke.audio && joke.punchline ? coveredPunch(joke) : punchHtml(joke)}
     <div class="card-foot">
       ${likeButton(joke)}
       <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">🔗 Share</button>
@@ -1311,6 +1337,7 @@ function renderCard(joke, isDaily = false) {
   document.getElementById('rateBar').style.display = 'flex';
   const stage = document.getElementById('stage');
   const card  = buildCard(joke, isDaily);
+  if (currentAudio && !likeOf && joke.audio) card.classList.add('listen-only');
   card.classList.add('enter');
   stage.appendChild(card);
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1327,12 +1354,13 @@ function renderCard(joke, isDaily = false) {
 // On long jokes the punchline is below the edge of the card; a button says so until it is in sight
 function cuePunchline() {
   const card = document.querySelector('.card:last-of-type');
-  const punch = card && currentJoke && card.querySelector('.punchline');
-  document.getElementById('toPunch').hidden = !punch || punch.offsetTop + 30 < card.scrollTop + card.clientHeight;
+  const punch = card && currentJoke && !card.matches('.listen-only') && card.querySelector('.punchline');
+  document.getElementById('toPunch').hidden = !punch || card.classList.contains('speaking') || punch.offsetTop + 30 < card.scrollTop + card.clientHeight;
 }
 function goToPunchline() {
   const punch = document.querySelector('.card:last-of-type .punchline');
   if (!punch) return;
+  uncover(punch);
   punch.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 window.addEventListener('resize', cuePunchline);
@@ -2230,17 +2258,25 @@ async function submitJoke() {
 // LISTEN
 // ═══════════════════════════════════════════════════════════
 // Some jokes come with a recording (joke.audio). It only ever starts when somebody presses the button.
-// While it plays, the written punchline on the same card stays blurred until the voice gets there.
+// The voice tells the joke a little differently, so while it plays the card shows the words it says.
+// Each word appears as it is said, so nobody reads ahead to the punchline. Afterwards the written joke is back.
 let voice = null, listening = null; // one player for the whole page, and the clip in it
+const LINGER = 2500; // how long the spoken words stay after the last one, in milliseconds
+let endedAt = 0;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const listenButton = j => j.audio ? `<button class="listen-btn" data-id="${j.id}" data-url="${esc(j.audio.url)}" data-punch="${Number(j.audio.punch)}" data-seconds="${Number(j.audio.seconds)}"
+  data-setup="${esc(j.audio.setup)}" data-last="${esc(j.audio.last)}" data-times="${(j.audio.times || []).join()}"
   onclick="listen(this)" aria-label="Listen to this joke"><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg><svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg><span>Listen</span><small>${clock(j.audio.seconds)}</small></button>` : '';
 
 function listen(btn) {
   if (!voice) {
     voice = new Audio();
     ['play', 'pause', 'timeupdate', 'ended'].forEach(e => voice.addEventListener(e, showListening));
-    voice.addEventListener('ended', () => countListen(true));
+    voice.addEventListener('ended', () => {
+      countListen(true);
+      setTimeout(showListening, LINGER);
+    });
+    voice.addEventListener('ended', () => { endedAt = Date.now(); }, { capture: true });
     voice.addEventListener('error', () => {
       if (!listening) return;
       stopListening();
@@ -2252,6 +2288,12 @@ function listen(btn) {
   if (listening?.url !== url) {
     listening = { id, url, punch: Number(punch), seconds: Number(seconds) };
     voice.src = url;
+  }
+  if (voice.ended) { // told again: the words start over
+    const again = listening;
+    listening = null;
+    showListening();
+    listening = again;
   }
   if (!voice.currentTime || voice.ended) countListen(false); // going on after a pause is not a new press
   voice.play().catch(() => {}); // the error event above tells the visitor
@@ -2279,8 +2321,65 @@ function showListening() {
     btn.querySelector('span').textContent = on ? 'Pause' : 'Listen';
     btn.querySelector('small').textContent = clock(Math.max(0, btn.dataset.seconds - at));
     btn.style.setProperty('--done', `${Math.min(100, at / btn.dataset.seconds * 100)}%`);
-    btn.closest('.card')?.classList.toggle('hush', on && at < listening.punch);
+    const card = btn.closest('.card,.lcard,.scard,.top-card');
+    card?.classList.toggle('hush', on && at < listening.punch);
+    if (mine && (voice.ended || at >= listening.punch)) uncover(card?.querySelector('.covered'));
+    // With only the title to go back to, the words stay when the voice stops
+    const stay = mine && (card?.matches('.listen-only.speaking') || (voice.ended && Date.now() - endedAt < LINGER));
+    showSpoken(btn, card, on || !!stay);
   });
+}
+
+// The written joke stays in the card, hidden, so that anything else that changes it still works
+function showSpoken(btn, card, on) {
+  const story = card?.querySelector('.card-story,.lcard-story,.scard-story');
+  if (!story || on === card.classList.contains('speaking')) return;
+  card.classList.toggle('speaking', on);
+  if (on) {
+    const punchClass = { 'lcard-story': 'lcard-punch', 'scard-story': 'scard-punch' }[story.classList[0]] || 'punchline';
+    const line = (cls, text) => {
+      const el = document.createElement('div');
+      el.className = `${cls} said`;
+      // Each speaker on a new line
+      el.innerHTML = text.split(/(?<=") (?=")/).map(l => `<p>${l.split(' ').map(w => `<b>${esc(w)}</b>`).join(' ')}</p>`).join('');
+      return el;
+    };
+    const written = card.querySelector('.' + punchClass);
+    const setup = line(story.classList[0], btn.dataset.setup), last = line(punchClass, btn.dataset.last);
+    story.before(setup);
+    written ? written.before(last) : story.after(last);
+    const full = story.closest('details');
+    if (full) full.open = true;
+    if (card.matches('.card')) card.scrollTop = 0;
+    sayWords(card, btn.dataset.times.split(',').map(Number));
+  } else card.querySelectorAll('.said').forEach(el => el.remove());
+  cuePunchline();
+}
+
+function sayWords(card, times) {
+  const words = [...card.querySelectorAll('.said b')];
+  let said = 0;
+  const step = () => {
+    if (!words[0]?.isConnected) return;
+    const at = voice.ended ? Infinity : voice.currentTime * 100 + 5; // a touch early looks right
+    const from = said;
+    while (said < words.length && !(times[said] > at)) words[said++].classList.add('in');
+    if (said > from) {
+      words[from - 1]?.classList.remove('now');
+      words[said - 1].classList.add('now');
+      followWord(card, words[said - 1]);
+    }
+    if (voice.ended) words[said - 1]?.classList.remove('now');
+    else requestAnimationFrame(step);
+  };
+  step();
+}
+
+// The play card scrolls inside itself: keep the word that is being said in sight
+function followWord(card, word) {
+  if (!card.matches('.card') || card.scrollHeight <= card.clientHeight) return;
+  const below = word.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom + 56;
+  if (below > 0) card.scrollBy({ top: below + 60, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
 // ═══════════════════════════════════════════════════════════
