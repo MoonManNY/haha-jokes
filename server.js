@@ -25,7 +25,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, getHandEdits, undoHandEdit,
+  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches
 } = require('./db');
@@ -34,7 +34,7 @@ const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
-const { asShown } = require('./whole');
+const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips } = require('./joke-audio');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
@@ -359,7 +359,7 @@ app.get('/api/jokes/:id(\\d+)', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ── Remove button on the site, for the admin only ─────────────
+// ── Admin button on the site's jokes, for the admin only ──────
 app.get('/api/owner', (req, res) => {
   res.set('Cache-Control', 'no-store').json({ admin: isAdmin(req) });
 });
@@ -370,6 +370,47 @@ app.post('/api/owner/jokes/:id(\\d+)/:action(remove|undo)', adminOnly, async (re
     res.json({ changed: await change([Number(req.params.id)]) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+app.get('/api/owner/jokes/:id(\\d+)', adminOnly, async (req, res) => {
+  try {
+    const joke = await getOwnerJoke(Number(req.params.id));
+    if (!joke) return res.status(404).json({ error: 'Not found' });
+    const { external_id, ...rest } = joke.no_punch ? { ...joke, story: joined(joke.story, joke.punchline), punchline: '' } : joke;
+    res.set('Cache-Control', 'no-store').json({ ...rest, has_audio: !!audioFor(joke) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// These do the same as the buttons on the admin page
+const OWNER_ACTIONS = {
+  ask:   (id, b) => askAi(id, noteFrom(b)),
+  later: (id, b) => setPending(id, b.on !== false),
+  adult: (id, b) => setAdult(id, !!b.adult, 'admin'),
+  edit: async (id, b) => {
+    const joke = await getOwnerJoke(id);
+    if (!joke) return { error: 'Not found' };
+    const title = String(b.title ?? '').trim();
+    if (b.story !== undefined) {
+      const text = jokeText({ ...b, no_punch: joke.no_punch });
+      if (text.error) return text;
+      await editScan(id, text.story, text.punchline);
+    }
+    if (title && title !== joke.title) await updateJoke(id, { title });
+  }
+};
+app.post('/api/owner/jokes/:id(\\d+)/:action(ask|later|adult|edit)', adminOnly, async (req, res) => {
+  try {
+    const r = await OWNER_ACTIONS[req.params.action](Number(req.params.id), req.body);
+    if (r?.error) return res.status(400).json(r);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// What somebody typed for a joke, and a note for AI, from the admin page or the site
+function jokeText(body) {
+  const [story, punchline] = [body.story, body.punchline].map(t => String(t ?? '').replace(/\r\n?/g, '\n').trim());
+  return !story || (!punchline && body.no_punch !== true) ? { error: 'A joke needs a setup and a punchline' } : { story, punchline };
+}
+const noteFrom = body => String(body.note ?? '').trim().slice(0, 1000);
 
 // ── Admin auth gate for all /api/admin/* ──────────────────────
 app.use('/api/admin', adminAuth);
@@ -1279,13 +1320,13 @@ app.post('/api/admin/scans/:id(\\d+)/:action(approve|undo|skip|show|hide|later|n
 
 // Admin: John's own text for a joke, and his note for AI about it (an empty note takes it back)
 app.post('/api/admin/scans/:id(\\d+)/edit', async (req, res) => {
-  const [story, punchline] = [req.body.story, req.body.punchline].map(t => String(t ?? '').replace(/\r\n?/g, '\n').trim());
-  if (!story || (!punchline && req.body.no_punch !== true)) return res.status(400).json({ error: 'A joke needs a setup and a punchline' });
-  try { res.json(await editScan(parseInt(req.params.id), story, punchline)); }
+  const text = jokeText(req.body);
+  if (text.error) return res.status(400).json(text);
+  try { res.json(await editScan(parseInt(req.params.id), text.story, text.punchline)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 app.post('/api/admin/scans/:id(\\d+)/ask', async (req, res) => {
-  try { res.json(await askAi(parseInt(req.params.id), String(req.body.note ?? '').trim().slice(0, 1000))); }
+  try { res.json(await askAi(parseInt(req.params.id), noteFrom(req.body))); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 

@@ -437,9 +437,25 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   pointer-events:none;white-space:nowrap;
   transition:transform .35s cubic-bezier(.34,1.4,.64,1);
   box-shadow:0 8px 32px rgba(0,0,0,.5)}
-.owner-btn{background:transparent;border:1px solid rgba(255,82,82,.45);color:#ff8a8a;border-radius:50px;
+.owner-btn{background:transparent;border:1px solid rgba(150,170,255,.5);color:#b9c6ff;border-radius:50px;
   min-height:44px;padding:0 16px;font-size:14px;font-weight:700;cursor:pointer}
 .owner-btn:disabled{opacity:.5}
+#ownerModal .modal-box{max-height:92vh;max-height:92dvh;overflow-y:auto;outline:none}
+#ownerModal [hidden]{display:none}
+#ownerModal label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+#ownerModal textarea{border-radius:14px;resize:vertical;line-height:1.45}
+#ownerModal button:disabled{opacity:.5}
+#ownState{white-space:pre-line;color:var(--text)}
+#ownEdit summary{min-height:44px;display:flex;align-items:center;font-size:15px;font-weight:700;cursor:pointer}
+#ownEdit summary::before{content:'▸';margin-right:8px}
+#ownEdit[open] summary::before{content:'▾'}
+#ownEdit>div{display:flex;flex-direction:column;gap:12px}
+.own-row{display:flex;flex-wrap:wrap;gap:8px}
+.own-row>*{flex:1 1 140px}
+.own-row .reason-btn{min-height:44px;text-align:center}
+.own-row .own-remove{border-color:rgba(255,82,82,.45);color:#ff8a8a}
+#ownMsg:empty{display:none}
+#ownerModal a{color:var(--a3);font-size:14px;align-self:center;min-height:44px;display:flex;align-items:center}
 .skip-row.owner .swipe-hint{display:none}
 .owner-bar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:900;
   display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 24px);background:#22223a;color:#fff;
@@ -465,7 +481,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .rbtn{padding-inline:2px;font-size:13.5px}
   .skip-btn{height:100%;padding:0 12px}
   .skip-btn span,.swipe-hint,.kb-hint{display:none}
-  /* The owner's Remove button needs a row of its own with Skip */
+  /* The owner's Admin button needs a row of its own with Skip */
   .rate-bar:has(.owner){flex-direction:column}
   .owner .skip-btn{height:44px;padding:0 26px}
   .cat-row,.cat-top{gap:5px}
@@ -970,6 +986,39 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 <div class="toast" id="toast"></div>
 <div class="owner-bar" id="ownerBar" role="status" hidden><span id="ownerMsg"></span><button id="ownerUndo">Undo</button></div>
 <div id="ePop" style="display:none"><div id="eInner"></div></div>
+
+<!-- Admin tools for one joke. Visitors never get the button that opens this -->
+<div class="modal-overlay" id="ownerModal" onclick="if(event.target===this)closeOwner()">
+  <div class="modal-box" role="dialog" aria-labelledby="ownHead" tabindex="-1">
+    <div class="modal-title" id="ownHead"></div>
+    <div class="modal-sub" id="ownState" hidden></div>
+    <label>What should AI fix in this joke?
+      <textarea class="modal-input" id="ownNote" rows="3" maxlength="1000" placeholder="For example: make it shorter, or the punchline isn't clear"></textarea></label>
+    <div class="own-row">
+      <button class="modal-btn" onclick="ownerAsk()">🤖 Save note for AI</button>
+      <button class="reason-btn" id="ownBack" onclick="ownerAsk(true)">Take the note back</button>
+    </div>
+    <div class="modal-sub">Free. The fixed joke comes back on the admin page for your OK. Write only about the joke, because these notes aren't private.</div>
+    <details id="ownEdit">
+      <summary>✏️ Edit it myself</summary>
+      <div>
+        <label>Title<input class="modal-input" id="ownTitle" maxlength="200"></label>
+        <label><span id="ownStoryName">Setup</span><textarea class="modal-input" id="ownStory" rows="6"></textarea></label>
+        <label id="ownPunchRow">Punchline<textarea class="modal-input" id="ownPunch" rows="2"></textarea></label>
+        <div class="modal-sub" id="ownAudio">This joke has a recording, which keeps the old words.</div>
+        <button class="modal-btn" onclick="ownerSave()">Save the joke</button>
+      </div>
+    </details>
+    <div class="own-row">
+      <button class="reason-btn" id="ownLater" onclick="ownerLater()"></button>
+      <button class="reason-btn" id="ownAdult" onclick="ownerAdult()"></button>
+      <button class="reason-btn own-remove" onclick="ownerRemove()">🗑️ Remove</button>
+    </div>
+    <div class="modal-msg err" id="ownMsg" role="alert"></div>
+    <a href="/admin.html">Open the admin page</a>
+    <button class="modal-cancel" onclick="closeOwner(true)">Close</button>
+  </div>
+</div>
 
 <!-- Log in modal -->
 <div class="modal-overlay" id="loginModal" onclick="if(event.target===this)closeOverlay('loginModal')">
@@ -1727,7 +1776,7 @@ function rand(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
 // ═══════════════════════════════════════════════════════════
 document.addEventListener('keydown', e => {
   const popup = document.querySelector('.modal-overlay.open');
-  if (popup && e.key === 'Escape') return popup.id === 'ageModal' ? declineAge() : closeOverlay(popup.id);
+  if (popup && e.key === 'Escape') return popup.id === 'ageModal' ? declineAge() : popup.id === 'ownerModal' ? closeOwner() : closeOverlay(popup.id);
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ' && e.target.closest('button,a,summary')) return; // space presses the button
   if (activeView !== 'Play' || !currentJoke || document.querySelector('.modal-overlay.open')) return;
@@ -1843,26 +1892,27 @@ function renderSearchResults(jokes, q) {
       </div>
     </div>`;
   }).join('');
-  addRemoveButtons();
+  addOwnerButtons();
 }
 
 // ═══════════════════════════════════════════════════════════
-// REMOVE BUTTON (only for the site's owner)
+// ADMIN BUTTON (only for the site's owner)
 // ═══════════════════════════════════════════════════════════
-// Opening the admin page sets haha_admin in this browser. The server still checks every removal.
+// Opening the admin page sets haha_admin in this browser. The server still checks every change.
 let isOwner = false;
 if (localStorage.getItem('haha_admin')) {
-  GET('/api/owner').then(d => { isOwner = !!d.admin; addRemoveButtons(); }).catch(() => {});
+  GET('/api/owner').then(d => { isOwner = !!d.admin; addOwnerButtons(); }).catch(() => {});
 }
 
-function addRemoveButtons() {
+function addOwnerButtons() {
   if (!isOwner) return;
   const add = (foot, id) => {
     if (!foot || foot.querySelector('.owner-btn')) return;
     const btn = document.createElement('button');
     btn.className = 'owner-btn';
-    btn.textContent = '🗑️ Remove';
-    btn.onclick = () => { const joke = id || currentJoke?.id; if (joke) removeJoke(joke, btn); };
+    btn.textContent = '🛠️ Admin';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.onclick = () => { const joke = id || currentJoke?.id; if (joke) openOwner(joke, btn); };
     foot.appendChild(btn);
   };
   // Beside Skip, so it is in reach without scrolling through a long joke
@@ -1870,6 +1920,95 @@ function addRemoveButtons() {
   row.classList.add('owner');
   add(row);
   document.querySelectorAll('.scard').forEach(c => add(c.querySelector('.scard-foot'), Number(c.id.slice(2))));
+}
+
+let ownerJoke = null, ownerFrom = null;
+const ownerEl = id => document.getElementById(id);
+const ownerFields = () => ['ownNote', 'ownTitle', 'ownStory', 'ownPunch'].map(id => ownerEl(id).value.trim());
+let ownerWas = '';
+
+async function openOwner(id, btn) {
+  btn.disabled = true;
+  const j = await GET(`/api/owner/jokes/${id}`).catch(() => ({ error: 'That didn\'t work. Please try again.' }));
+  btn.disabled = false;
+  if (j.error) return showToast(j.error);
+  ownerJoke = j;
+  ownerFrom = btn;
+  ownerEl('ownHead').textContent = `🛠️ Joke #${j.id}`;
+  ownerEl('ownState').textContent = [
+    j.repair_waits && 'A repaired text for this joke is waiting for you on the admin page.',
+    j.pending && 'This joke is on your Pending list.',
+    j.ai_answer ? `AI answered: ${j.ai_answer}` : j.ai_ask && 'Your note is waiting for AI, usually until the next morning.'
+  ].filter(Boolean).join('\n');
+  ownerEl('ownState').hidden = !ownerEl('ownState').textContent;
+  ownerEl('ownNote').value = j.ai_ask || '';
+  ownerEl('ownBack').hidden = !j.ai_ask;
+  ownerEl('ownEdit').open = false;
+  ownerEl('ownTitle').value = j.title || '';
+  // A joke without a punchline is one text
+  ownerEl('ownStory').value = j.story;
+  ownerEl('ownPunch').value = j.punchline || '';
+  ownerEl('ownPunchRow').hidden = j.no_punch;
+  ownerEl('ownStoryName').textContent = j.no_punch ? 'The whole joke' : 'Setup';
+  ownerEl('ownAudio').hidden = !j.has_audio;
+  ownerEl('ownLater').textContent = j.pending ? '↩ Take off Pending' : '⏳ Decide later';
+  ownerEl('ownAdult').textContent = j.is_nsfw ? '👪 Fine for everyone' : '🔞 Mark as 18+';
+  ownerEl('ownMsg').textContent = '';
+  ownerWas = ownerFields().join('\0');
+  ownerEl('ownerModal').classList.add('open');
+  const box = document.querySelector('#ownerModal .modal-box');
+  box.scrollTop = 0;
+  box.focus();
+}
+
+// A stray tap or Escape must not throw away what was typed
+function closeOwner(sure) {
+  if (!sure && ownerFields().join('\0') !== ownerWas) {
+    ownerEl('ownMsg').textContent = 'You typed something that isn\'t saved. Save it, or press Close.';
+    ownerEl('ownMsg').scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  closeOverlay('ownerModal');
+  ownerFrom?.focus({ preventScroll: true });
+}
+
+async function ownerDo(action, body, done) {
+  const joke = ownerJoke, buttons = document.querySelectorAll('#ownerModal button');
+  buttons.forEach(b => { b.disabled = true; });
+  const d = await POST(`/api/owner/jokes/${joke.id}/${action}`, body).catch(() => ({ error: 'That didn\'t work. Please try again.' }));
+  buttons.forEach(b => { b.disabled = false; });
+  if (d.error) { ownerEl('ownMsg').textContent = d.error; ownerEl('ownMsg').scrollIntoView({ block: 'nearest' }); return false; }
+  closeOwner(true);
+  showToast(done);
+  return true;
+}
+
+function ownerAsk(back) {
+  const note = back ? '' : ownerEl('ownNote').value.trim();
+  if (!back && !note) return ownerEl('ownNote').focus();
+  ownerDo('ask', { note }, back ? 'Note taken back' : 'Note saved for AI 🤖');
+}
+const ownerLater = () => ownerDo('later', { on: !ownerJoke.pending }, ownerJoke.pending ? 'Taken off Pending' : 'It is on your Pending list ⏳');
+const ownerAdult = () => ownerDo('adult', { adult: !ownerJoke.is_nsfw }, ownerJoke.is_nsfw ? 'Now fine for everyone' : 'Now in the 18+ section');
+function ownerRemove() {
+  closeOwner(true);
+  removeJoke(ownerJoke.id, ownerFrom);
+}
+
+async function ownerSave() {
+  const id = ownerJoke.id, [, title, story, punchline] = ownerFields();
+  const [, , oldStory, oldPunch] = ownerWas.split('\0');
+  const body = { title };
+  if (story !== oldStory || punchline !== oldPunch) Object.assign(body, { story, punchline });
+  if (!await ownerDo('edit', body, 'Saved ✏️')) return;
+  const found = document.getElementById('sc' + id);
+  if (found) {
+    found.querySelector('.scard-title').textContent = title;
+    found.querySelector('.scard-story').textContent = story;
+    const punch = found.querySelector('.scard-punch');
+    if (punch) punch.textContent = punchline;
+  }
+  if (currentJoke?.id === id) loadSpecificJoke(id);
 }
 
 async function changeJoke(id, action) {
