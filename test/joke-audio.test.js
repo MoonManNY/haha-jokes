@@ -13,6 +13,8 @@ test('each clip has its file, and the last line comes in the second half or just
     assert.ok(fs.existsSync(path.join(dir, c.file)), c.file);
     assert.ok(c.punch > c.seconds * 0.4 && c.punch < c.seconds, c.id);
     assert.ok(c.setup && c.last, `${c.id} has no words`);
+    assert.strictEqual(c.times.length, `${c.setup} ${c.last}`.split(' ').length, `${c.id}: one time for each word`);
+    assert.ok(c.times.every((t, i) => t >= (c.times[i - 1] || 0) && t < c.seconds * 100), `${c.id}: words in order`);
   }
   assert.deepStrictEqual(fs.readdirSync(dir).sort(), clips.map(c => c.file).sort());
 });
