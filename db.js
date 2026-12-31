@@ -2100,12 +2100,20 @@ const SCAN_VIEWS = {
   low: 'j.is_low = 1 AND j.is_archived = 0'
 };
 
-async function getScans(view, offset = 0, limit = 10) {
-  const where = SCAN_VIEWS[view] || SCAN_VIEWS.repairs;
+// How many jokes wait in each list, and how many notes for Claude have an answer
+async function getScanCounts() {
   const { rows: [counts] } = await pool.query(`
-    SELECT COUNT(*) FILTER (WHERE ${READ})::int AS scanned, ${Object.entries(SCAN_VIEWS).map(([k, w]) => `COUNT(*) FILTER (WHERE ${w})::int AS ${k}`).join(', ')}
+    SELECT COUNT(*) FILTER (WHERE ${READ})::int AS scanned, ${Object.entries(SCAN_VIEWS).map(([k, w]) => `COUNT(*) FILTER (WHERE ${w})::int AS ${k}`).join(', ')},
+           COUNT(*) FILTER (WHERE s.ai_answer IS NOT NULL)::int AS answers
     FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
   `);
+  const { answers, ...rest } = counts;
+  return { counts: rest, answers };
+}
+
+async function getScans(view, offset = 0, limit = 10) {
+  const where = SCAN_VIEWS[view] || SCAN_VIEWS.repairs;
+  const { counts } = await getScanCounts();
   const { rows } = await pool.query(`
     SELECT j.id, j.title, j.story, j.punchline, j.is_nsfw, j.is_held, j.quality, s.data,
            s.new_story, s.new_punchline, s.old_story, s.old_punchline, s.repair,
@@ -2575,7 +2583,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, applyNotes, applyWhole, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, applyFixes, undoHandEdit,
+  getHandEdits, applyNotes, applyWhole, getScans, getScanCounts, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, applyFixes, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches,
   pool

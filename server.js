@@ -25,7 +25,7 @@ const {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, getHandEdits, undoHandEdit,
+  getScans, getScanCounts, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, getHandEdits, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches
 } = require('./db');
@@ -42,6 +42,8 @@ const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
 const { checkNickname } = require('./leaderboard');
 const looks = require('./looks');
 const counter = require('./counter');
+const dashboard = require('./dashboard');
+const performers = require('./performers');
 const backup = require('./backup');
 const { report, watchAnswers, browserError } = require('./error-reports');
 
@@ -510,6 +512,41 @@ app.post('/api/admin/looks', async (req, res) => {
     if (r.error) return res.status(400).json(r);
     res.json(await looks.getLookReport());
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Admin: the dashboard, one joke with everything about it, recordings and videos, and the history
+const dashboardApi = (path, work) => app.get(`/api/admin/${path}`, async (req, res) => {
+  try {
+    const answer = await work(req);
+    if (!answer) return res.status(404).json({ error: 'Not found' });
+    res.json(answer);
+  } catch (e) {
+    res.locals.error = e;
+    res.status(500).json({ error: e.message });
+  }
+});
+dashboardApi('dashboard', async () => {
+  const [scans, digest, auto, bar] = await Promise.all([getScanCounts(), getDigestState(), getAutoDigest(), getQualityBar()]);
+  return dashboard.getDashboard({ scans, digest: { ...digest, auto }, bar, goal: LEADERBOARD_GOAL });
+});
+dashboardApi('item/:id(\\d+)', req => dashboard.getItem(Number(req.params.id)));
+dashboardApi('media', () => dashboard.getMedia());
+dashboardApi('history', req => dashboard.getHistory(String(req.query.show || 'all'), req.query.before && String(req.query.before)));
+app.post('/api/admin/jokes/:id(\\d+)/tidy', async (req, res) => {
+  try { res.json(await dashboard.tidyJoke(Number(req.params.id), updateJoke)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/performers', async (req, res) => {
+  try {
+    const r = await performers.switchPerformer(String(req.body.kind), String(req.body.name), req.body.on === true);
+    if (r.error) return res.status(400).json(r);
+    res.json(r);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// The voices and characters that new recordings and videos must leave out. Only names, so anybody may read it.
+app.get('/api/performers/off', async (_req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await performers.switchedOff()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // Admin stats
@@ -1543,6 +1580,7 @@ initDb()
   .then(looks.initLooks)
   // The site must work without the counter
   .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
+  .then(() => performers.initPerformers().catch(err => console.warn('[Performers] Could not start:', err.message)))
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes

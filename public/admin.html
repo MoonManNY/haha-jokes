@@ -51,7 +51,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .joke-card.archived{opacity:.55;border-color:rgba(255,179,71,.2)}
 .jc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
 .jc-title{font-size:.95rem;font-weight:800;color:#fff;line-height:1.3}
-.jc-badges{display:flex;gap:5px;flex-shrink:0;flex-wrap:wrap}
+.jc-badges{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;max-width:55%}
 .badge{padding:2px 8px;border-radius:50px;font-size:.7rem;font-weight:700;white-space:nowrap}
 .b-cat{background:rgba(123,97,255,.18);color:#b39ddb;border:1px solid rgba(123,97,255,.25)}
 .b-src{background:rgba(255,255,255,.06);color:#888;border:1px solid rgba(255,255,255,.1)}
@@ -199,6 +199,7 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 .plain th{color:#b0b0cc;font-weight:700}
 .plain th:first-child,.plain td:first-child{text-align:left}
 </style>
+<link rel="stylesheet" href="/admin-dashboard.css"/>
 </head>
 <body>
 <nav class="menu" id="menu" aria-label="Sections">
@@ -206,25 +207,12 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <div class="menu-list" id="menuList"></div>
 </nav>
 <div class="wrap">
-  <h1 id="overview" data-menu="Overview">HaHa<span>.com</span> Admin</h1>
-  <p class="sub"><a href="/">← Back to site</a> &nbsp;·&nbsp; Refreshes on load</p>
+  <h1>HaHa<span>.com</span> Admin</h1>
+  <p class="sub"><a href="/">← Back to site</a></p>
 
-  <!-- Stats -->
-  <div class="stats">
-    <div class="stat"><div class="stat-v" id="sJokes">…</div><div class="stat-l">Total Jokes</div></div>
-    <div class="stat"><div class="stat-v" id="sActive">…</div><div class="stat-l">Active</div></div>
-    <div class="stat"><div class="stat-v" id="sArchived">…</div><div class="stat-l">Archived</div></div>
-    <div class="stat"><div class="stat-v" id="sRatings">…</div><div class="stat-l">Ratings</div></div>
-    <div class="stat"><div class="stat-v" id="sSessions">…</div><div class="stat-l">Sessions</div></div>
-    <div class="stat"><div class="stat-v" id="sSubs">…</div><div class="stat-l">Subscribers</div></div>
-    <div class="stat"><div class="stat-v" id="sReports">…</div><div class="stat-l">Open Reports</div></div>
-  </div>
-
-  <div class="btn-row">
-    <button class="btn btn-primary" onclick="scrape()">🔄 Trigger Scrape</button>
-    <button class="btn btn-green" onclick="loadStats()">↻ Refresh Stats</button>
-    <span class="msg" id="scrapeMsg"></span>
-  </div>
+  <!-- Dashboard: admin-dashboard.js fills it, and the page for one joke, recording, video or number -->
+  <div id="one" class="dash" hidden></div>
+  <div id="overview" data-menu="Dashboard" class="dash"><div id="dashBody"><div class="spinner"></div></div></div>
 
   <!-- Visitors and looks -->
   <div class="section-h" id="visitors" data-menu="Visitors" style="margin-top:32px">
@@ -247,6 +235,10 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <span class="count-badge" id="jokeCount">…</span>
   </div>
 
+  <div class="btn-row">
+    <button class="btn btn-sm btn-primary" onclick="scrape()">🔄 Look for new jokes now</button>
+    <span class="msg" id="scrapeMsg"></span>
+  </div>
   <div class="toolbar">
     <input class="search-box" id="searchBox" type="search" placeholder="Search title, story, source…"
       oninput="onSearch()" autocomplete="off"/>
@@ -357,6 +349,22 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   <p class="sub" id="boardState"></p>
   <div id="boardTop"><div class="spinner"></div></div>
 
+  <div class="section-h" id="recordings" data-menu="Recordings"><h2>Jokes With a Voice</h2></div>
+  <p class="sub">Every joke that visitors can listen to. Press the title for everything about it.</p>
+  <div id="recordingsBody" class="dash"></div>
+
+  <div class="section-h" id="videos" data-menu="Videos"><h2>Joke Videos</h2></div>
+  <p class="sub">Every joke that visitors can watch. Press the title for everything about it.</p>
+  <div id="videosBody" class="dash"></div>
+
+  <div class="section-h" id="voices" data-menu="Voices"><h2>Voice Actors</h2></div>
+  <p class="sub">Switch a voice off and no new recording or video uses it. Everything it already made stays on the site, with its data.</p>
+  <div id="voicesBody" class="dash"></div>
+
+  <div class="section-h" id="characters" data-menu="Characters"><h2>Video Characters</h2></div>
+  <p class="sub">Switch a character off and no new video uses it. Everything it already made stays on the site, with its data.</p>
+  <div id="charactersBody" class="dash"></div>
+
   <!-- Listen button -->
   <div class="section-h" id="listens" data-menu="Listen button" style="margin-top:32px">
     <h2>Listen Button</h2>
@@ -415,6 +423,11 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
     <span class="msg" id="matchMsg"></span>
   </div>
   <div id="dupList"><div class="spinner"></div></div>
+
+  <!-- History -->
+  <div class="section-h" id="history" data-menu="History"><h2>History</h2></div>
+  <p class="sub">Everything that changed, newest first. Nothing here is ever deleted.</p>
+  <div id="historyBody" class="dash"></div>
 </div>
 
 <!-- Edit Modal -->
@@ -474,22 +487,12 @@ async function api(method, url, body) {
 
 // ── Stats ────────────────────────────────────────────────────
 async function loadStats() {
-  const d = await api('GET', '/api/admin/stats');
-  document.getElementById('sJokes').textContent    = d.totalJokes.toLocaleString();
-  document.getElementById('sRatings').textContent  = d.totalRatings.toLocaleString();
-  document.getElementById('sSessions').textContent = d.totalSessions.toLocaleString();
-
-  // active / archived counts from sources breakdown
-  const all = await api('GET', '/api/admin/jokes?filter=all&limit=1');
-  const arc = await api('GET', '/api/admin/jokes?filter=archived&limit=1');
   const pen = await api('GET', '/api/admin/jokes?filter=pending&limit=1');
   const held = await api('GET', '/api/admin/jokes?filter=held&limit=1');
   const wait = await api('GET', '/api/admin/jokes?filter=waiting&limit=1');
   document.getElementById('waitingCount').textContent = wait.total.toLocaleString();
   document.getElementById('heldCount').textContent = held.total.toLocaleString();
   document.getElementById('pendingCount').textContent = pen.total.toLocaleString();
-  document.getElementById('sActive').textContent   = (all.total - arc.total - pen.total - wait.total - held.total).toLocaleString();
-  document.getElementById('sArchived').textContent = arc.total.toLocaleString();
 }
 
 // ── Jokes list ───────────────────────────────────────────────
@@ -511,7 +514,7 @@ function renderJokes(jokes) {
   document.getElementById('jokeList').innerHTML = jokes.map(j => `
     <div class="joke-card${j.is_archived ? ' archived' : ''}" id="jc${j.id}">
       <div class="jc-top">
-        <div class="jc-title">#${j.id} — ${esc(j.title || j.category)}</div>
+        <div class="jc-title"><a href="#joke/${j.id}">#${j.id} — ${esc(j.title || j.category)}</a></div>
         <div class="jc-badges">
           <span class="badge b-cat">${esc(j.category)}</span>
           <span class="badge b-src">${esc(j.source)}</span>
@@ -683,6 +686,7 @@ async function saveEdit() {
   document.getElementById('modalBg').classList.remove('open');
   editingId = null;
   loadJokes();
+  refresh();
 }
 
 // ── Scrape ───────────────────────────────────────────────────
@@ -707,7 +711,6 @@ async function loadReports(showAll) {
   const reports = await api('GET', '/api/admin/reports');
   const filtered = showResolved ? reports : reports.filter(r => !r.resolved_at);
   document.getElementById('reportCount').textContent = `${filtered.length} open`;
-  document.getElementById('sReports').textContent = reports.filter(r => !r.resolved_at).length;
   if (!filtered.length) {
     document.getElementById('reportList').innerHTML = '<div class="empty">No reports</div>';
     return;
@@ -715,7 +718,7 @@ async function loadReports(showAll) {
   document.getElementById('reportList').innerHTML = filtered.map(r => `
     <div class="report-card${r.resolved_at ? ' resolved' : ''}" id="rc${r.id}">
       <div class="rc-top">
-        <div class="rc-title">Joke #${r.joke_id} — ${esc(r.title || r.category || '')}</div>
+        <div class="rc-title"><a href="#joke/${r.joke_id}">Joke #${r.joke_id} — ${esc(r.title || r.category || '')}</a></div>
         <span class="rc-reason">${esc(r.reason || 'No reason given')}</span>
       </div>
       <div class="rc-preview">${esc((r.story || '').substring(0, 120))}${(r.story || '').length > 120 ? '…' : ''}</div>
@@ -742,7 +745,6 @@ async function loadSubscribers() {
   const subs = await api('GET', '/api/admin/subscribers');
   const confirmed = subs.filter(s => s.confirmed_at).length;
   document.getElementById('subCount').textContent = `${confirmed} confirmed, ${subs.length - confirmed} waiting to confirm`;
-  document.getElementById('sSubs').textContent = confirmed;
   if (!subs.length) {
     document.getElementById('subList').innerHTML = '<div class="empty">No subscribers yet</div>';
     return;
@@ -1231,7 +1233,7 @@ async function loadDuplicates() {
   const side = (d, s) => `
       <div class="dup-side${d.keep_id ? d.keep_id === d[`joke_${s}_id`] ? ' best' : ' worse' : ''}">
         ${d.keep_id ? `<div class="dup-pick">${d.keep_id === d[`joke_${s}_id`] ? '⭐ Recommended to keep. ' + esc(d.why) : 'Recommended to remove'}</div>` : ''}
-        <div class="dup-id">Joke #${d[`joke_${s}_id`]} · ${esc(d[s + '_category'])} · ${esc(d[s + '_source'])}</div>
+        <div class="dup-id"><a href="#joke/${d[`joke_${s}_id`]}">Joke #${d[`joke_${s}_id`]}</a> · ${esc(d[s + '_category'])} · ${esc(d[s + '_source'])}</div>
         <div class="dup-title">${esc(d[s + '_title'])}</div>
         <div class="dup-story dup-full">${esc(d[s + '_story'])}</div>
         <div class="dup-punch dup-full">${esc(d[s + '_punchline'])}</div>
@@ -1326,46 +1328,6 @@ async function aiReviewAll() {
 
 localStorage.setItem('haha_admin', '1'); // the site then asks the server whether to show Remove buttons
 
-// ── Menu ─────────────────────────────────────────────────────
-// Every element with data-menu gets a line here, so a new section only needs an id and data-menu.
-(() => {
-  const menu = document.getElementById('menu'), btn = document.getElementById('menuBtn');
-  const items = [...document.querySelectorAll('[data-menu]')].map(section => {
-    const link = document.createElement('a'), badge = section.querySelector('.count-badge');
-    link.href = '#' + section.id;
-    link.textContent = section.dataset.menu;
-    if (badge) {
-      const count = link.appendChild(document.createElement('small'));
-      const copy = () => { count.textContent = badge.textContent; };
-      copy();
-      new MutationObserver(copy).observe(badge, { childList: true, characterData: true, subtree: true });
-    }
-    document.getElementById('menuList').append(link);
-    return { section, link };
-  });
-
-  const open = on => { menu.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); };
-  btn.addEventListener('click', () => open(!menu.classList.contains('open')));
-  document.addEventListener('click', e => { if (!menu.contains(e.target) || e.target.closest('a')) open(false); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
-
-  // Mark the section being looked at
-  let now;
-  const mark = () => {
-    const item = items.filter(i => i.section.getBoundingClientRect().top <= 100).pop() || items[0];
-    if (item === now) return;
-    now = item;
-    for (const i of items) {
-      i.link.classList.toggle('on', i === item);
-      if (i === item) i.link.setAttribute('aria-current', 'true'); else i.link.removeAttribute('aria-current');
-    }
-    document.getElementById('menuNow').textContent = item.section.dataset.menu;
-  };
-  addEventListener('scroll', mark, { passive: true });
-  addEventListener('resize', mark);
-  mark();
-})();
-
 // ── Boot ─────────────────────────────────────────────────────
 loadStats();
 loadJokes();
@@ -1384,5 +1346,6 @@ loadHandEdits();
 loadBar();
 loadScans();
 </script>
+<script src="/admin-dashboard.js"></script>
 </body>
 </html>
