@@ -2,6 +2,12 @@
 // id is the joke's external_id. The admin page lists them and can put each one back.
 module.exports = [
   { id: 'wocka_8435', hide: true },  // a sexual joke about a child
+  // Sexual jokes with schoolchildren
+  { id: 'wocka_8012', hide: true }, { id: 'wocka_1158', hide: true }, { id: 'wocka_9537', hide: true },
+  { id: 'wocka_1430', hide: true }, { id: 'stupid_469', hide: true }, { id: 'wocka_519', hide: true },
+  // The ending is missing
+  { id: 'stupid_56', hide: true }, { id: 'wocka_3214', hide: true }, { id: 'wocka_303', hide: true }, { id: 'wocka_3406', hide: true },
+  { id: 'wocka_4514', hide: true }, { id: 'wocka_10663', hide: true }, { id: 'stupid_2737', hide: true }, { id: 'wocka_14209', hide: true },
   // Not in English, and the joke doesn't survive a translation
   { id: 'wocka_16893', hide: true }, // Italian
   { id: 'wocka_16995', hide: true }, // French, a hidden message in every other line
