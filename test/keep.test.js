@@ -27,7 +27,7 @@ test('whoever switched the counter off stays uncounted', () => {
 });
 
 test('keep.js runs before anything that reads or makes the visitor id', () => {
-  for (const [file, uses] of [['public/index.html', "const SID_KEY = 'haha_sid'"], ['public/privacy.html', "getItem('haha_sid')"]]) {
+  for (const [file, uses] of [['public/index.html', "const SID_KEY = 'haha_sid'"], ['public/members.html', '/members.js'], ['public/privacy.html', "getItem('haha_sid')"]]) {
     const page = read(file);
     assert.ok(page.indexOf('/keep.js') > 0 && page.indexOf('/keep.js') < page.indexOf(uses), file);
   }

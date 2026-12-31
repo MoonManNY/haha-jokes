@@ -50,6 +50,8 @@
       sending = false;
     }
     setInterval(send, 10000);
+    // Parts of the site with their own file tell what happened this way
+    doc.addEventListener('haha-note', e => safe(() => note(...e.detail)));
 
     // ── Who is where ──────────────────────────────────────────
     let card = null, shown = 0, asked = 0; // the joke on the play page, how many there were, and when the next one was asked for
