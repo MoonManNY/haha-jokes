@@ -707,30 +707,26 @@ let showResolved = false;
 
 async function loadReports(showAll) {
   if (showAll !== undefined) showResolved = showAll;
-  document.getElementById('reportList').innerHTML = '<div class="spinner"></div>';
-  const reports = await api('GET', '/api/admin/reports');
-  const filtered = showResolved ? reports : reports.filter(r => !r.resolved_at);
-  document.getElementById('reportCount').textContent = `${filtered.length} open`;
-  if (!filtered.length) {
-    document.getElementById('reportList').innerHTML = '<div class="empty">No reports</div>';
-    return;
-  }
-  document.getElementById('reportList').innerHTML = filtered.map(r => `
-    <div class="report-card${r.resolved_at ? ' resolved' : ''}" id="rc${r.id}">
+  const list = document.getElementById('reportList');
+  const reports = await api('GET', '/api/admin/reports').catch(() => ({ error: true }));
+  if (reports.error) { list.innerHTML = '<div class="empty">Could not load the reports</div>'; return; }
+  const open = reports.filter(r => !r.resolved), shown = showResolved ? reports : open;
+  document.getElementById('reportCount').textContent = `${open.length} open`;
+  list.innerHTML = shown.map(r => `
+    <div class="report-card${r.resolved ? ' resolved' : ''}" id="rc${r.id}">
       <div class="rc-top">
         <div class="rc-title"><a href="#joke/${r.joke_id}">Joke #${r.joke_id} — ${esc(r.title || r.category || '')}</a></div>
         <span class="rc-reason">${esc(r.reason || 'No reason given')}</span>
       </div>
-      <div class="rc-preview">${esc((r.story || '').substring(0, 120))}${(r.story || '').length > 120 ? '…' : ''}</div>
-      <div class="rc-meta">Reported ${new Date(r.reported_at).toLocaleString()} · Session ${(r.session_id||'').substring(0,8)}…
-        ${r.resolved_at ? ' · <span style="color:#00e676">Resolved</span>' : ''}</div>
-      ${!r.resolved_at ? `<div>
+      <div class="rc-joke">${esc(r.story)}<b>${esc(r.punchline)}</b></div>
+      <div class="rc-meta">Reported ${when(r.at)}${r.resolved ? ' · <span style="color:#00e676">Resolved</span>' : ''}</div>
+      ${!r.resolved ? `<div class="btn-row" style="margin:0">
         <button class="btn btn-sm btn-restore" onclick="resolveReport(${r.id})">✅ Resolve</button>
         <button class="btn btn-sm btn-edit" onclick="openEdit(${r.joke_id})">✏️ Edit Joke</button>
         <button class="btn btn-sm btn-delete" onclick="confirmDelete(${r.joke_id})">🗑️ Delete Joke</button>
-      </div>` : ''}
-    </div>
-  `).join('');
+      </div>
+      ${askBox(r, true)}<p class="d-msg rc-say" role="status"></p>` : ''}
+    </div>`).join('') || '<div class="empty">No reports</div>';
 }
 
 async function resolveReport(id) {
@@ -1331,7 +1327,6 @@ localStorage.setItem('haha_admin', '1'); // the site then asks the server whethe
 // ── Boot ─────────────────────────────────────────────────────
 loadStats();
 loadJokes();
-loadReports();
 loadSubscribers();
 api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() => {});
 loadLooks();
