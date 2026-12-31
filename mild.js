@@ -11,8 +11,8 @@ const MIN_QUALITY = 8;  // of 10
 
 // scan: what the reading run noted about a joke (joke-scans.json)
 // marked: the later run's answer to whether it suits an email (joke_notes.email_ok), or null when it has none.
-// A yes lets in gentle teasing and a priest at the gates of heaven, but these still keep a joke out.
-const NEVER_ABOUT = new Set(['sex', 'sexuality', 'race', 'politics', 'disability', 'drugs', 'swearing', 'cheating']);
+// A yes lets in gentle teasing, but these still keep a joke out.
+const NEVER_ABOUT = new Set(['sex', 'sexuality', 'race', 'religion', 'politics', 'disability', 'drugs', 'swearing', 'cheating']);
 function isMild(joke, scan, marked = null) {
   if (marked === false || NOT_THESE_WORDS.test(`${joke.title} ${joke.category} ${joke.story} ${joke.punchline}`)) return false;
   if (!scan) return marked === true;
