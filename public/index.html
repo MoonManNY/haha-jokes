@@ -513,6 +513,11 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .listen-btn .pause,.listen-btn.on .play{display:none}
 .listen-btn.on .pause{display:block}
 .listen-btn small{font-size:14px;font-weight:600;opacity:.85}
+/* A joke with a recording keeps its last line to itself until somebody hears it or asks for it */
+.covered{cursor:pointer;color:transparent;text-shadow:0 0 14px var(--a2);user-select:none;-webkit-user-select:none;min-height:56px}
+.covered::before{content:'Tap to show the punchline';position:absolute;inset:0;z-index:1;display:grid;place-items:center;
+  font-size:15px;font-style:normal;color:#fff;text-shadow:0 0 6px #000,0 0 14px #000}
+.covered:focus-visible{outline:3px solid #fff;outline-offset:3px}
 /* Each word comes in as the voice says it. Its place is kept, so the lines don't jump. */
 .said b{font-weight:inherit;display:inline-block;opacity:0}
 .said b.in{opacity:1;animation:word-in .22s ease-out}
@@ -1262,6 +1267,15 @@ function storyHtml(story) {
 // Empty for lists and other jokes without a real punchline: those are all story
 const punchHtml = j => j.punchline ? `<div class="punchline">${esc(j.punchline)}</div>` : '';
 
+// Reading it before pressing Listen would spoil the recording
+const coveredPunch = j => `<div class="punchline covered" role="button" tabindex="0" aria-label="Show the punchline" onclick="uncover(this)"
+  onkeydown="if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();uncover(this)}">${esc(j.punchline)}</div>`;
+function uncover(punch) {
+  if (!punch?.classList.contains('covered')) return;
+  punch.classList.remove('covered');
+  ['role', 'tabindex', 'aria-label', 'onclick', 'onkeydown'].forEach(a => punch.removeAttribute(a));
+}
+
 function buildCard(joke, isDaily = false) {
   const el = document.createElement('div');
   el.className = 'card' + (isDaily ? ' jotd' : '');
@@ -1278,7 +1292,7 @@ function buildCard(joke, isDaily = false) {
     <div class="card-title">${esc(joke.title || joke.category)}</div>
     ${listenButton(joke)}
     <div class="card-story">${storyHtml(joke.story)}</div>
-    ${punchHtml(joke)}
+    ${joke.audio && joke.punchline ? coveredPunch(joke) : punchHtml(joke)}
     <div class="card-foot">
       ${likeButton(joke)}
       <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">🔗 Share</button>
@@ -1315,6 +1329,7 @@ function cuePunchline() {
 function goToPunchline() {
   const punch = document.querySelector('.card:last-of-type .punchline');
   if (!punch) return;
+  uncover(punch);
   punch.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 window.addEventListener('resize', cuePunchline);
@@ -2272,6 +2287,7 @@ function showListening() {
     btn.style.setProperty('--done', `${Math.min(100, at / btn.dataset.seconds * 100)}%`);
     const card = btn.closest('.card,.lcard,.scard,.top-card');
     card?.classList.toggle('hush', on && at < listening.punch);
+    if (mine && (voice.ended || at >= listening.punch)) uncover(card?.querySelector('.covered'));
     showSpoken(btn, card, on || (mine && voice.ended && Date.now() - endedAt < LINGER));
   });
 }
