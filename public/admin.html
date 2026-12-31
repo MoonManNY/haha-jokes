@@ -907,6 +907,7 @@ function markWords(text, other, cls) {
 }
 
 function scanFacts(d) {
+  if (!d.ratings) return '<div class="dup-id" style="margin-top:8px">Claude has not read this joke yet.</div>';
   const names = { funny: 'funny', clever: 'clever', surprise: 'surprise', retell: 'retelling', wide: 'wide appeal', edge: 'edgy' };
   return `<div class="dup-id" style="margin-top:8px">${Object.entries(names).map(([k, n]) => `${n} ${Number(d.ratings[k])}`).join(' · ')}</div>
     <div class="dup-id">For: ${esc({ all: 'everyone', teen: 'teens and up', adult: 'adults' }[d.age] || '')} · ${esc((d.categories || []).join(', '))}</div>
@@ -983,7 +984,7 @@ async function loadScans(view = scView, offset = 0) {
       ${scanFacts(j.data)}
       <div class="btn-row" style="margin:10px 0 0">${{
         repairs: repairBtns + later,
-        pending: (waiting ? repairBtns : '') + (asks ? askBtns : '') + btn(j, 'now', '↩ Back to its list', 'btn-archive'),
+        pending: (waiting ? repairBtns : '') + (asks || !waiting ? askBtns : '') + (asks || waiting ? btn(j, 'now', '↩ Back to its list', 'btn-archive') : ''),
         ai: (waiting ? repairBtns : '') + (asks ? askBtns : ''),
         approved: btn(j, 'undo', '↩ Undo', 'btn-archive'),
         ask: askBtns + later,

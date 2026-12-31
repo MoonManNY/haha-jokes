@@ -438,9 +438,25 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   pointer-events:none;white-space:nowrap;
   transition:transform .35s cubic-bezier(.34,1.4,.64,1);
   box-shadow:0 8px 32px rgba(0,0,0,.5)}
-.owner-btn{background:transparent;border:1px solid rgba(255,82,82,.45);color:#ff8a8a;border-radius:50px;
+.owner-btn{background:transparent;border:1px solid rgba(150,170,255,.5);color:#b9c6ff;border-radius:50px;
   min-height:44px;padding:0 16px;font-size:14px;font-weight:700;cursor:pointer}
 .owner-btn:disabled{opacity:.5}
+#ownerModal .modal-box{max-height:92vh;max-height:92dvh;overflow-y:auto;outline:none}
+#ownerModal [hidden]{display:none}
+#ownerModal label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+#ownerModal textarea{border-radius:14px;resize:vertical;line-height:1.45}
+#ownerModal button:disabled{opacity:.5}
+#ownState{white-space:pre-line;color:var(--text)}
+#ownEdit summary{min-height:44px;display:flex;align-items:center;font-size:15px;font-weight:700;cursor:pointer}
+#ownEdit summary::before{content:'▸';margin-right:8px}
+#ownEdit[open] summary::before{content:'▾'}
+#ownEdit>div{display:flex;flex-direction:column;gap:12px}
+.own-row{display:flex;flex-wrap:wrap;gap:8px}
+.own-row>*{flex:1 1 140px}
+.own-row .reason-btn{min-height:44px;text-align:center}
+.own-row .own-remove{border-color:rgba(255,82,82,.45);color:#ff8a8a}
+#ownMsg:empty{display:none}
+#ownerModal a{color:var(--a3);font-size:14px;align-self:center;min-height:44px;display:flex;align-items:center}
 .skip-row.owner .swipe-hint{display:none}
 .owner-bar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:900;
   display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 24px);background:#22223a;color:#fff;
@@ -466,7 +482,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .rbtn{padding-inline:2px;font-size:13.5px}
   .skip-btn{height:100%;padding:0 12px}
   .skip-btn span,.swipe-hint,.kb-hint{display:none}
-  /* The owner's Remove button needs a row of its own with Skip */
+  /* The owner's Admin button needs a row of its own with Skip */
   .rate-bar:has(.owner){flex-direction:column}
   .owner .skip-btn{height:44px;padding:0 26px}
   .cat-row,.cat-top{gap:5px}
@@ -641,6 +657,20 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 /* The line under the header already shows both numbers, so phones have room for Log in */
 @media(max-width:480px){#hpDB,#hpSeen{display:none}}
 #loginModal .modal-sub{color:#b8b8cc;overflow-wrap:anywhere}
+/* After the link is sent: happy faces jump out of an envelope */
+#loginSent{text-align:center;overflow:hidden}
+#loginSent .modal-title{font-size:clamp(1.45rem,6.4vw,1.75rem);line-height:1.15;outline:none;text-wrap:balance}
+#loginSent .modal-sub{font-size:1rem}
+.sent-again{color:#b39ddb}
+#loginSent .modal-link{font-size:15px;min-height:44px}
+.mail-pop{position:relative;width:250px;height:178px;margin:0 auto;flex-shrink:0}
+.mail-pop svg{position:absolute;left:55px;bottom:0;width:140px;height:92px;overflow:visible}
+.mail-pop span{position:absolute;left:50%;bottom:38px;margin-left:-.62em;font-size:var(--s);line-height:1.2;
+  transform:translate(var(--x),var(--y)) rotate(var(--r));animation:mailPop .75s var(--d) cubic-bezier(.3,1.5,.5,1) backwards,mailBob 2.2s calc(var(--d) + .8s) ease-in-out infinite alternate}
+@keyframes mailPop{from{transform:translate(0,30px) scale(.2);opacity:0}}
+@keyframes mailBob{to{transform:translate(var(--x),calc(var(--y) - 7px)) rotate(calc(var(--r) * -1))}}
+@media(prefers-reduced-motion:reduce){.mail-pop span{animation:none}}
+@media(max-height:480px){.mail-pop{display:none}}
 #accountBox{max-height:100vh;max-height:100dvh;overflow-y:auto}
 .me-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .me-stats div{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
@@ -971,6 +1001,39 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 <div class="owner-bar" id="ownerBar" role="status" hidden><span id="ownerMsg"></span><button id="ownerUndo">Undo</button></div>
 <div id="ePop" style="display:none"><div id="eInner"></div></div>
 
+<!-- Admin tools for one joke. Visitors never get the button that opens this -->
+<div class="modal-overlay" id="ownerModal" onclick="if(event.target===this)closeOwner()">
+  <div class="modal-box" role="dialog" aria-labelledby="ownHead" tabindex="-1">
+    <div class="modal-title" id="ownHead"></div>
+    <div class="modal-sub" id="ownState" hidden></div>
+    <label>What should AI fix in this joke?
+      <textarea class="modal-input" id="ownNote" rows="3" maxlength="1000" placeholder="For example: make it shorter, or the punchline isn't clear"></textarea></label>
+    <div class="own-row">
+      <button class="modal-btn" onclick="ownerAsk()">🤖 Save note for AI</button>
+      <button class="reason-btn" id="ownBack" onclick="ownerAsk(true)">Take the note back</button>
+    </div>
+    <div class="modal-sub">Free. The fixed joke comes back on the admin page for your OK. Write only about the joke, because these notes aren't private.</div>
+    <details id="ownEdit">
+      <summary>✏️ Edit it myself</summary>
+      <div>
+        <label>Title<input class="modal-input" id="ownTitle" maxlength="200"></label>
+        <label><span id="ownStoryName">Setup</span><textarea class="modal-input" id="ownStory" rows="6"></textarea></label>
+        <label id="ownPunchRow">Punchline<textarea class="modal-input" id="ownPunch" rows="2"></textarea></label>
+        <div class="modal-sub" id="ownAudio">This joke has a recording, which keeps the old words.</div>
+        <button class="modal-btn" onclick="ownerSave()">Save the joke</button>
+      </div>
+    </details>
+    <div class="own-row">
+      <button class="reason-btn" id="ownLater" onclick="ownerLater()"></button>
+      <button class="reason-btn" id="ownAdult" onclick="ownerAdult()"></button>
+      <button class="reason-btn own-remove" onclick="ownerRemove()">🗑️ Remove</button>
+    </div>
+    <div class="modal-msg err" id="ownMsg" role="alert"></div>
+    <a href="/admin.html">Open the admin page</a>
+    <button class="modal-cancel" onclick="closeOwner(true)">Close</button>
+  </div>
+</div>
+
 <!-- Log in modal -->
 <div class="modal-overlay" id="loginModal" onclick="if(event.target===this)closeOverlay('loginModal')">
   <form class="modal-box" id="loginForm" onsubmit="event.preventDefault();sendLogin()" novalidate>
@@ -981,6 +1044,22 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
     <div class="modal-msg" id="loginMsg" role="status"></div>
     <button type="button" class="modal-cancel" onclick="closeOverlay('loginModal')">Not now</button>
   </form>
+  <div class="modal-box" id="loginSent" style="display:none">
+    <div class="mail-pop" aria-hidden="true">
+      <svg viewBox="0 0 140 92"><path d="M4 34 70 -8l66 42v50a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="#4a2fb8"/></svg>
+      <span style="--s:40px;--x:-88px;--y:-52px;--r:-16deg;--d:.35s">😄</span>
+      <span style="--s:40px;--x:88px;--y:-50px;--r:16deg;--d:.45s">😆</span>
+      <span style="--s:50px;--x:-48px;--y:-72px;--r:-9deg;--d:.25s">🤣</span>
+      <span style="--s:50px;--x:48px;--y:-72px;--r:9deg;--d:.3s">😁</span>
+      <span style="--s:68px;--x:0px;--y:-58px;--r:4deg;--d:.15s">😂</span>
+      <svg viewBox="0 0 140 92"><path d="M4 34 70 74l66-40v50a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="#7b61ff"/><path d="M7 89 58 55q12-8 24 0l51 34" fill="none" stroke="#b5a5ff" stroke-width="3" stroke-linecap="round"/></svg>
+    </div>
+    <div class="modal-title" id="loginSentTitle" tabindex="-1">Your life is about to change. Check your email.</div>
+    <div class="modal-sub">We sent a link to <strong id="loginSentTo"></strong>. Click it on this device and you're in.</div>
+    <div class="modal-sub">Not there? Try your spam folder. It has no sense of humor.</div>
+    <button type="button" class="modal-btn" onclick="closeOverlay('loginModal')">I'm ready</button>
+    <button type="button" class="modal-link sent-again" onclick="showLoginSent(false)">Send it again or use another email</button>
+  </div>
   <div class="modal-box" id="accountBox" style="display:none">
     <div class="modal-title">👋 You're logged in</div>
     <div class="modal-sub">Your jokes and streak are saved to <strong id="accountEmail"></strong>.</div>
@@ -1718,7 +1797,7 @@ function rand(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
 // ═══════════════════════════════════════════════════════════
 document.addEventListener('keydown', e => {
   const popup = document.querySelector('.modal-overlay.open');
-  if (popup && e.key === 'Escape') return popup.id === 'ageModal' ? declineAge() : closeOverlay(popup.id);
+  if (popup && e.key === 'Escape') return popup.id === 'ageModal' ? declineAge() : popup.id === 'ownerModal' ? closeOwner() : closeOverlay(popup.id);
   if (/^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ' && e.target.closest('button,a,summary')) return; // space presses the button
   if (activeView !== 'Play' || !currentJoke || document.querySelector('.modal-overlay.open')) return;
@@ -1845,26 +1924,27 @@ function renderSearchResults(jokes, q) {
       </div>
     </div>`;
   }).join('');
-  addRemoveButtons();
+  addOwnerButtons();
 }
 
 // ═══════════════════════════════════════════════════════════
-// REMOVE BUTTON (only for the site's owner)
+// ADMIN BUTTON (only for the site's owner)
 // ═══════════════════════════════════════════════════════════
-// Opening the admin page sets haha_admin in this browser. The server still checks every removal.
+// Opening the admin page sets haha_admin in this browser. The server still checks every change.
 let isOwner = false;
 if (localStorage.getItem('haha_admin')) {
-  GET('/api/owner').then(d => { isOwner = !!d.admin; addRemoveButtons(); }).catch(() => {});
+  GET('/api/owner').then(d => { isOwner = !!d.admin; addOwnerButtons(); }).catch(() => {});
 }
 
-function addRemoveButtons() {
+function addOwnerButtons() {
   if (!isOwner) return;
   const add = (foot, id) => {
     if (!foot || foot.querySelector('.owner-btn')) return;
     const btn = document.createElement('button');
     btn.className = 'owner-btn';
-    btn.textContent = '🗑️ Remove';
-    btn.onclick = () => { const joke = id || currentJoke?.id; if (joke) removeJoke(joke, btn); };
+    btn.textContent = '🛠️ Admin';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.onclick = () => { const joke = id || currentJoke?.id; if (joke) openOwner(joke, btn); };
     foot.appendChild(btn);
   };
   // Beside Skip, so it is in reach without scrolling through a long joke
@@ -1872,6 +1952,95 @@ function addRemoveButtons() {
   row.classList.add('owner');
   add(row);
   document.querySelectorAll('.scard').forEach(c => add(c.querySelector('.scard-foot'), Number(c.id.slice(2))));
+}
+
+let ownerJoke = null, ownerFrom = null;
+const ownerEl = id => document.getElementById(id);
+const ownerFields = () => ['ownNote', 'ownTitle', 'ownStory', 'ownPunch'].map(id => ownerEl(id).value.trim());
+let ownerWas = '';
+
+async function openOwner(id, btn) {
+  btn.disabled = true;
+  const j = await GET(`/api/owner/jokes/${id}`).catch(() => ({ error: 'That didn\'t work. Please try again.' }));
+  btn.disabled = false;
+  if (j.error) return showToast(j.error);
+  ownerJoke = j;
+  ownerFrom = btn;
+  ownerEl('ownHead').textContent = `🛠️ Joke #${j.id}`;
+  ownerEl('ownState').textContent = [
+    j.repair_waits && 'A repaired text for this joke is waiting for you on the admin page.',
+    j.pending && 'This joke is on your Pending list.',
+    j.ai_answer ? `AI answered: ${j.ai_answer}` : j.ai_ask && 'Your note is waiting for AI, usually until the next morning.'
+  ].filter(Boolean).join('\n');
+  ownerEl('ownState').hidden = !ownerEl('ownState').textContent;
+  ownerEl('ownNote').value = j.ai_ask || '';
+  ownerEl('ownBack').hidden = !j.ai_ask;
+  ownerEl('ownEdit').open = false;
+  ownerEl('ownTitle').value = j.title || '';
+  // A joke without a punchline is one text
+  ownerEl('ownStory').value = j.story;
+  ownerEl('ownPunch').value = j.punchline || '';
+  ownerEl('ownPunchRow').hidden = j.no_punch;
+  ownerEl('ownStoryName').textContent = j.no_punch ? 'The whole joke' : 'Setup';
+  ownerEl('ownAudio').hidden = !j.has_audio;
+  ownerEl('ownLater').textContent = j.pending ? '↩ Take off Pending' : '⏳ Decide later';
+  ownerEl('ownAdult').textContent = j.is_nsfw ? '👪 Fine for everyone' : '🔞 Mark as 18+';
+  ownerEl('ownMsg').textContent = '';
+  ownerWas = ownerFields().join('\0');
+  ownerEl('ownerModal').classList.add('open');
+  const box = document.querySelector('#ownerModal .modal-box');
+  box.scrollTop = 0;
+  box.focus();
+}
+
+// A stray tap or Escape must not throw away what was typed
+function closeOwner(sure) {
+  if (!sure && ownerFields().join('\0') !== ownerWas) {
+    ownerEl('ownMsg').textContent = 'You typed something that isn\'t saved. Save it, or press Close.';
+    ownerEl('ownMsg').scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  closeOverlay('ownerModal');
+  ownerFrom?.focus({ preventScroll: true });
+}
+
+async function ownerDo(action, body, done) {
+  const joke = ownerJoke, buttons = document.querySelectorAll('#ownerModal button');
+  buttons.forEach(b => { b.disabled = true; });
+  const d = await POST(`/api/owner/jokes/${joke.id}/${action}`, body).catch(() => ({ error: 'That didn\'t work. Please try again.' }));
+  buttons.forEach(b => { b.disabled = false; });
+  if (d.error) { ownerEl('ownMsg').textContent = d.error; ownerEl('ownMsg').scrollIntoView({ block: 'nearest' }); return false; }
+  closeOwner(true);
+  showToast(done);
+  return true;
+}
+
+function ownerAsk(back) {
+  const note = back ? '' : ownerEl('ownNote').value.trim();
+  if (!back && !note) return ownerEl('ownNote').focus();
+  ownerDo('ask', { note }, back ? 'Note taken back' : 'Note saved for AI 🤖');
+}
+const ownerLater = () => ownerDo('later', { on: !ownerJoke.pending }, ownerJoke.pending ? 'Taken off Pending' : 'It is on your Pending list ⏳');
+const ownerAdult = () => ownerDo('adult', { adult: !ownerJoke.is_nsfw }, ownerJoke.is_nsfw ? 'Now fine for everyone' : 'Now in the 18+ section');
+function ownerRemove() {
+  closeOwner(true);
+  removeJoke(ownerJoke.id, ownerFrom);
+}
+
+async function ownerSave() {
+  const id = ownerJoke.id, [, title, story, punchline] = ownerFields();
+  const [, , oldStory, oldPunch] = ownerWas.split('\0');
+  const body = { title };
+  if (story !== oldStory || punchline !== oldPunch) Object.assign(body, { story, punchline });
+  if (!await ownerDo('edit', body, 'Saved ✏️')) return;
+  const found = document.getElementById('sc' + id);
+  if (found) {
+    found.querySelector('.scard-title').textContent = title;
+    found.querySelector('.scard-story').textContent = story;
+    const punch = found.querySelector('.scard-punch');
+    if (punch) punch.textContent = punchline;
+  }
+  if (currentJoke?.id === id) loadSpecificJoke(id);
 }
 
 async function changeJoke(id, action) {
@@ -2788,8 +2957,8 @@ function openLogin(why) {
   document.getElementById('loginTitle').textContent = title;
   document.getElementById('loginSub').textContent = sub;
   document.getElementById('loginModal').classList.add('open');
-  if (document.getElementById('loginForm').style.display !== 'none') document.getElementById('loginEmail').focus();
-  else refreshMe();
+  if (loggedIn) refreshMe();
+  else showLoginSent(false);
 }
 
 const getMe = () => GET('/api/me?tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'));
@@ -2837,6 +3006,14 @@ async function setWeekly() {
   btn.disabled = false;
 }
 
+// Swaps the form for the "check your email" message, or back
+function showLoginSent(on) {
+  document.getElementById('loginForm').style.display = on ? 'none' : '';
+  document.getElementById('loginSent').style.display = on ? '' : 'none';
+  document.getElementById('loginMsg').textContent = '';
+  document.getElementById(on ? 'loginSentTitle' : 'loginEmail').focus(); // also puts the phone's keyboard away
+}
+
 async function sendLogin() {
   const email = document.getElementById('loginEmail').value.trim();
   const msg   = document.getElementById('loginMsg');
@@ -2849,8 +3026,8 @@ async function sendLogin() {
     const r = await POST('/api/login', { email });
     if (r.ok) {
       localStorage.setItem('haha_login_asked', Date.now()); // lets the link log this browser in without another tap
-      msg.className = 'modal-msg ok';
-      msg.textContent = 'Check your inbox (and spam) and click the link. Open it on this device.';
+      document.getElementById('loginSentTo').textContent = email;
+      showLoginSent(true);
     } else {
       msg.className = 'modal-msg err'; msg.textContent = r.error || 'Something went wrong.';
     }
@@ -2870,7 +3047,7 @@ async function initAccount() {
   const btn = document.getElementById('loginBtn');
   btn.textContent = '👤 Me';
   btn.classList.add('in');
-  document.getElementById('loginForm').style.display = 'none';
+  document.getElementById('loginForm').style.display = document.getElementById('loginSent').style.display = 'none';
   document.getElementById('accountBox').style.display = '';
   document.getElementById('accountEmail').textContent = me.email;
   showWeekly(me.weekly);
