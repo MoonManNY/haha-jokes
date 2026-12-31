@@ -513,7 +513,10 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .listen-btn .pause,.listen-btn.on .play{display:none}
 .listen-btn.on .pause{display:block}
 .listen-btn small{font-size:14px;font-weight:600;opacity:.85}
-.hush .punchline{filter:blur(9px)}
+.hush .said.punchline,.hush .lcard-punch,.hush .scard-punch{filter:blur(9px)}
+.speaking :is(.card-story,.lcard-story,.scard-story,.punchline,.lcard-punch,.scard-punch):not(.said){display:none}
+.lcard-story.said{max-height:none}
+.lcard-story.said::after{content:none}
 .punchline{transition:filter .25s}
 @media(prefers-reduced-motion:reduce){.punchline{transition:none}}
 
@@ -2202,10 +2205,12 @@ async function submitJoke() {
 // LISTEN
 // ═══════════════════════════════════════════════════════════
 // Some jokes come with a recording (joke.audio). It only ever starts when somebody presses the button.
-// While it plays, the written punchline on the same card stays blurred until the voice gets there.
+// The voice tells the joke a little differently, so while it plays the card shows the words it says.
+// The last line stays blurred until the voice gets there, and afterwards the written joke is back.
 let voice = null, listening = null; // one player for the whole page, and the clip in it
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const listenButton = j => j.audio ? `<button class="listen-btn" data-id="${j.id}" data-url="${esc(j.audio.url)}" data-punch="${Number(j.audio.punch)}" data-seconds="${Number(j.audio.seconds)}"
+  data-setup="${esc(j.audio.setup)}" data-last="${esc(j.audio.last)}"
   onclick="listen(this)" aria-label="Listen to this joke"><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg><svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg><span>Listen</span><small>${clock(j.audio.seconds)}</small></button>` : '';
 
 function listen(btn) {
@@ -2251,8 +2256,38 @@ function showListening() {
     btn.querySelector('span').textContent = on ? 'Pause' : 'Listen';
     btn.querySelector('small').textContent = clock(Math.max(0, btn.dataset.seconds - at));
     btn.style.setProperty('--done', `${Math.min(100, at / btn.dataset.seconds * 100)}%`);
-    btn.closest('.card')?.classList.toggle('hush', on && at < listening.punch);
+    showSpoken(btn, on, on && at < listening.punch);
   });
+}
+
+// The written joke stays in the card, hidden, so that anything else that changes it still works
+function showSpoken(btn, on, secret) {
+  const card = btn.closest('.card,.lcard,.scard,.top-card');
+  const story = card?.querySelector('.card-story,.lcard-story,.scard-story');
+  if (!story) return;
+  const toldNow = on && !secret && card.classList.contains('hush');
+  card.classList.toggle('hush', secret);
+  // On a small screen the last line can be below the edge of the card
+  if (toldNow && card.matches('.card') && !document.getElementById('toPunch').hidden) goToPunchline();
+  if (on === card.classList.contains('speaking')) return;
+  card.classList.toggle('speaking', on);
+  if (on) {
+    const punchClass = { 'lcard-story': 'lcard-punch', 'scard-story': 'scard-punch' }[story.classList[0]] || 'punchline';
+    const line = (cls, text) => {
+      const el = document.createElement('div');
+      el.className = `${cls} said`;
+      // Each speaker on a new line
+      el.innerHTML = storyHtml(text.replace(/" "/g, '"\n"'));
+      return el;
+    };
+    const written = card.querySelector('.' + punchClass);
+    const setup = line(story.classList[0], btn.dataset.setup), last = line(punchClass, btn.dataset.last);
+    story.before(setup);
+    written ? written.before(last) : story.after(last);
+    const full = story.closest('details');
+    if (full) full.open = true;
+  } else card.querySelectorAll('.said').forEach(el => el.remove());
+  cuePunchline();
 }
 
 // ═══════════════════════════════════════════════════════════

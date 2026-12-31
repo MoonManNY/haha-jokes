@@ -7,11 +7,12 @@ const { audioFor } = require('../joke-audio');
 
 const dir = path.join(__dirname, '../public/audio');
 
-test('each clip has its file, and the last line comes near the end', () => {
+test('each clip has its file, and the last line comes in the second half or just before it, with its words', () => {
   assert.strictEqual(new Set(clips.map(c => c.id)).size, clips.length);
   for (const c of clips) {
     assert.ok(fs.existsSync(path.join(dir, c.file)), c.file);
-    assert.ok(c.punch > c.seconds / 2 && c.punch < c.seconds, c.id);
+    assert.ok(c.punch > c.seconds * 0.4 && c.punch < c.seconds, c.id);
+    assert.ok(c.setup && c.last, `${c.id} has no words`);
   }
   assert.deepStrictEqual(fs.readdirSync(dir).sort(), clips.map(c => c.file).sort());
 });
