@@ -89,3 +89,9 @@ button.m-pic{cursor:pointer}
   .d-line{grid-template-columns:1fr;gap:2px}
   .meter{grid-template-columns:105px 1fr 24px}
 }
+.rc-joke{white-space:pre-line;font-size:.92rem;line-height:1.55;color:#d6d6ea;margin-bottom:8px;overflow-wrap:anywhere}
+.rc-joke b{display:block;margin-top:8px;color:#ffab40}
+.ask{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
+.ask>strong{display:block;margin-bottom:8px}
+.ask-answer{white-space:pre-line;margin:8px 0 12px;line-height:1.55}
+.ask .pills{margin-top:10px}

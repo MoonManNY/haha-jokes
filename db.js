@@ -342,6 +342,16 @@ async function initDb() {
       ADD COLUMN IF NOT EXISTS ai_asked   TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS ai_answer  TEXT
   `);
+  // Every question or wish for AI with its answer. joke_scans only knows the latest one.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS joke_asks (
+      joke_id INTEGER NOT NULL REFERENCES jokes(id) ON DELETE CASCADE, asked TIMESTAMPTZ NOT NULL, note TEXT NOT NULL,
+      answer TEXT, repaired BOOLEAN, answered TIMESTAMPTZ, taken_back BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (joke_id, asked)
+    )`);
+  await pool.query(`
+    INSERT INTO joke_asks (joke_id, asked, note, answer, answered)
+    SELECT joke_id, ai_asked, ai_ask, ai_answer, CASE WHEN ai_answer IS NOT NULL THEN NOW() END FROM joke_scans
+    WHERE ai_ask IS NOT NULL AND ai_asked IS NOT NULL ON CONFLICT DO NOTHING`);
   // What the buttons for a whole list changed, so that one press puts it all back. See bulkScans
   await pool.query(`
     CREATE TABLE IF NOT EXISTS scan_bulk (
@@ -946,9 +956,10 @@ async function reportJoke(sessionId, jokeId, reason) {
 
 async function getReports() {
   const { rows } = await pool.query(`
-    SELECT r.*, j.title, LEFT(j.story, 100) AS story_preview, j.category, j.source
-    FROM reports r JOIN jokes j ON r.joke_id = j.id
-    WHERE r.resolved = 0 ORDER BY r.created_at DESC
+    SELECT r.id, r.joke_id, r.reason, r.resolved, r.created_at AT TIME ZONE 'UTC' AS at,
+      j.title, j.story, j.punchline, j.category, s.repair, s.new_story, s.new_punchline, s.ai_ask, s.ai_asked, s.ai_answer
+    FROM reports r JOIN jokes j ON r.joke_id = j.id LEFT JOIN joke_scans s ON s.joke_id = j.id
+    ORDER BY r.resolved, r.created_at DESC LIMIT 200
   `);
   return rows;
 }
@@ -2272,14 +2283,17 @@ async function editScan(jokeId, story, punchline) {
 // ── Notes for AI ──────────────────────────────────────────────
 // John writes what to change in a joke. That costs nothing: the note waits until the next time Claude
 // reads jokes, and the answer comes back in joke-fixes.json: either a new text, which goes on the list of
-// repairs to approve, or only an answer. An answer belongs to one note, by the time it was written, and
+// repairs to approve, or only an answer. A note that starts with "Question:" wants an answer and no new
+// text. An answer belongs to one note, by the time it was written, and
 // a joke whose words changed since Claude read it (was) is left for the next time.
 async function askAi(jokeId, note) {
   if (note) await keepRow(jokeId);
-  const { rowCount } = await pool.query(`
+  await pool.query('UPDATE joke_asks SET taken_back = TRUE WHERE joke_id = $1 AND answered IS NULL', [jokeId]);
+  const { rows } = await pool.query(`
     UPDATE joke_scans SET ai_ask = $2, ai_asked = CASE WHEN $2::text IS NULL THEN NULL ELSE date_trunc('milliseconds', NOW()) END, ai_answer = NULL
-    WHERE joke_id = $1`, [jokeId, note || null]);
-  return { changed: rowCount };
+    WHERE joke_id = $1 RETURNING ai_asked`, [jokeId, note || null]);
+  if (note && rows.length) await pool.query('INSERT INTO joke_asks (joke_id, asked, note) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [jokeId, rows[0].ai_asked, note]);
+  return { changed: rows.length };
 }
 
 async function getAiNotes() {
@@ -2298,7 +2312,7 @@ async function applyFixes(fixes = jokeFixes) {
     WITH f AS (
       SELECT * FROM unnest($1::int[], $2::timestamptz[], $3::text[], $4::text[], $5::text[], $6::text[])
         AS t(id, asked, was, story, punchline, answer)
-    )
+    ), done AS (
     UPDATE joke_scans s SET
       new_story = COALESCE(f.story, s.new_story), new_punchline = COALESCE(f.punchline, s.new_punchline),
       repair = CASE WHEN f.story IS NULL THEN s.repair ELSE 'waiting' END,
@@ -2310,6 +2324,10 @@ async function applyFixes(fixes = jokeFixes) {
       ai_answer = CASE WHEN f.story IS NULL THEN f.answer END
     FROM f JOIN jokes j ON j.id = f.id
     WHERE s.joke_id = f.id AND s.ai_asked = f.asked AND s.ai_ask IS NOT NULL AND s.ai_answer IS NULL AND ${LETTERS} = f.was
+    RETURNING f.id, f.asked, f.answer, f.story IS NOT NULL AS repaired
+    )
+    UPDATE joke_asks a SET answer = done.answer, repaired = done.repaired, answered = NOW()
+    FROM done WHERE a.joke_id = done.id AND a.asked = done.asked
   `, [col(f => f.id), col(f => f.asked), col(f => f.was), col(f => f.story ?? null), col(f => f.punchline ?? null), col(f => f.answer ?? null)]);
   return rowCount;
 }
