@@ -14,7 +14,7 @@ const {
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
-  getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest, getDigestState,
+  getSubscribers, unsubscribeByToken, getDigestState,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
@@ -37,8 +37,10 @@ const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
 const { videoFor, videoIds, mayWatch } = require('./joke-video');
-const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
+const { sendWelcome, sendLoginLink, sendJokeToFriend, sendTestDigest, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
+const weekly = require('./weekly');
+const { weeklyEmail } = require('./weekly-email');
 const { checkNickname } = require('./leaderboard');
 const looks = require('./looks');
 const members = require('./members');
@@ -196,6 +198,8 @@ app.get('/', mainPage);
 const fileName = p => { try { return path.basename(decodeURIComponent(p)); } catch (e) { return ''; } };
 // A video that is still for members only needs the key from the members' room
 app.use('/video', (req, res, next) => mayWatch(fileName(req.path), req.query.m) || (process.env.ADMIN_PASSWORD && isAdmin(req)) ? next() : res.status(404).end());
+// The fonts may be used from inside our emails too
+app.use('/looks', (req, res, next) => { if (/\.woff2$/.test(req.path)) res.set('Access-Control-Allow-Origin', '*'); next(); });
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ── Session middleware ─────────────────────────────────────────
@@ -561,8 +565,8 @@ const dashboardApi = (path, work) => app.get(`/api/admin/${path}`, async (req, r
   }
 });
 dashboardApi('dashboard', async () => {
-  const [scans, digest, auto, bar] = await Promise.all([getScanCounts(), getDigestState(), getAutoDigest(), getQualityBar()]);
-  return dashboard.getDashboard({ scans, digest: { ...digest, auto }, bar, goal: LEADERBOARD_GOAL });
+  const [scans, digest, bar] = await Promise.all([getScanCounts(), weekly.getState(), getQualityBar()]);
+  return dashboard.getDashboard({ scans, digest, bar, goal: LEADERBOARD_GOAL });
 });
 dashboardApi('item/:id(\\d+)', req => dashboard.getItem(Number(req.params.id)));
 dashboardApi('media', () => dashboard.getMedia());
@@ -1268,22 +1272,46 @@ app.get('/api/admin/subscribers', async (_req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Admin: send weekly digest
-app.post('/api/admin/digest', async (req, res) => {
+// Admin: the weekly email (weekly.js): the next one to review, and those that went out
+dashboardApi('weekly', () => weekly.getReport());
+const weeklyPage = (path, work) => app.get(`/api/admin/weekly/${path}`, async (req, res) => {
   try {
-    res.json(await sendDigest(siteUrl(req)));
-  } catch (e) { res.status(500).json({ error: e.message }); }
+    const slot = new Date(String(req.query.slot));
+    const html = isNaN(slot) ? null : await work(req, slot);
+    if (!html) return res.status(404).send('This email is not here any more.');
+    res.send(html.replace('<head>', '<head><base target="_blank">'));
+  } catch (e) {
+    res.locals.error = e;
+    res.status(500).send('The email could not be shown.');
+  }
 });
-
-// Admin: send the weekly email by itself, or not
-app.get('/api/admin/auto-digest', async (_req, res) => {
-  try { res.json({ on: await getAutoDigest() }); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+weeklyPage('sent', (_req, slot) => weekly.sentHtml(slot));
+weeklyPage('preview', async (req, slot) => {
+  if (slot.getTime() !== (await weekly.nextSlot()).getTime()) return null;
+  return weeklyEmail({ base: siteUrl(req), email: await weekly.getEmail(slot), campaign: 'preview' }).html;
 });
-
-app.post('/api/admin/auto-digest', async (req, res) => {
-  try { await setAutoDigest(req.body.on === true); res.json({ on: await getAutoDigest() }); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+const weeklyDo = (path, work) => app.post(`/api/admin/weekly/${path}`, async (req, res) => {
+  try {
+    const answer = await work(req.body, req);
+    res.status(answer.error ? 400 : 200).json(answer);
+  } catch (e) {
+    res.locals.error = e;
+    res.status(500).json({ error: e.message });
+  }
+});
+const jokeId = n => Number.isInteger(Number(n)) ? Number(n) : 0;
+weeklyDo('out',     b => weekly.takeOut(b.slot, jokeId(b.id)));
+weeklyDo('back',    b => weekly.putBack(b.slot, jokeId(b.id), jokeId(b.instead)));
+weeklyDo('up',      b => weekly.moveUp(b.slot, jokeId(b.id)));
+weeklyDo('subject', b => weekly.setSubject(b.slot, b.subject));
+weeklyDo('yes',     b => weekly.approve(b.slot));
+weeklyDo('skip',    b => weekly.skip(b.slot, b.on === true));
+weeklyDo('mode',    async b => await weekly.setMode(b.mode) ? {} : { error: 'That is not one of the choices.' });
+weeklyDo('send',    (_b, req) => sendDigest(siteUrl(req), new Date(), undefined, { now: true }));
+weeklyDo('test',    async (b, req) => {
+  if (!/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(b.email || '')) return { error: 'Please type an email address.' };
+  await sendTestDigest(b.email, await weekly.getEmail(await weekly.nextSlot()), siteUrl(req), 'test');
+  return {};
 });
 
 // Admin: the leaderboard, also while visitors can't see it yet

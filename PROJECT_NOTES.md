@@ -46,7 +46,8 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] Stats dashboard (total jokes, ratings, subscribers, open reports)
 - [x] Joke management — edit, delete, approve
 - [x] Reports section — view, resolve, edit/delete reported jokes
-- [x] Subscribers section — view list, send weekly digest (goes only to people who confirmed through their welcome email)
+- [x] Subscribers section: view list
+- [x] Weekly email: review the next one (take out jokes, change the subject, skip, send a test) and see those that went out. `weekly.js` keeps the emails, `weekly-email.js` is the look, `digest.js` sends. The site only picks mild jokes for its emails: `mild.js`. A video joke joins at more than 30 videos.
 - [x] Duplicates section — scan DB for similar jokes, AI review via Claude
 - [x] Joke Clean-up section — before/after of jokes with damaged text, Fix all, Undo
       (new jokes are cleaned on the way in; `cleanup.js` runs the rules, tests: `npm test`)

@@ -1,18 +1,20 @@
-// The weekly email: the top jokes, plus congratulations and a bonus joke for people who moved up
-// the leaderboard since their last one. Sent from the admin page, or on Mondays when switched on.
+// Sends the weekly email: the jokes chosen in weekly.js, plus congratulations and a bonus joke for people who
+// moved up the leaderboard since their last one. Sent from the admin page, or on Mondays when switched on.
 const {
-  getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
+  getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding,
   getStandings, isLeaderboardOpen, getWelcomeJoke, getAutoDigestSlot,
   saveDigestResult, getDigestState
 } = require('./db');
 const { sendDigestEmail, isEmailConfigured } = require('./mailer');
+const weekly = require('./weekly');
+const { weeklyEmail } = require('./weekly-email');
 const { report } = require('./error-reports');
 
 let running = false;
 
 // slot: when this send was due. Anyone emailed since `skipIfSince` is left out, so an interrupted
-// send can be picked up again without emailing anybody twice.
-async function sendDigest(base, slot = new Date(), skipIfSince = slot) {
+// send can be picked up again without emailing anybody twice. now: John sends next Monday's email today.
+async function sendDigest(base, slot = new Date(), skipIfSince = slot, { now = false } = {}) {
   if (!isEmailConfigured()) throw new Error('Email not configured. Set RESEND_API_KEY in Railway environment variables.');
   if (running) return { sent: 0, message: 'The weekly email is already being sent' };
   running = true;
@@ -20,7 +22,11 @@ async function sendDigest(base, slot = new Date(), skipIfSince = slot) {
     const subs = await getDigestRecipients(slot, skipIfSince);
     if (!subs.length) await keepResult(slot, []);
     if (!subs.length) return { sent: 0, message: 'No confirmed subscribers yet' };
-    const jokes     = await getDigestJokes(slot);
+    if (now) await weekly.takeForNow(slot);
+    const email    = await weekly.getEmail(slot);
+    const campaign = weekly.campaign(slot);
+    if (!email.parts.length) throw new Error('There are no jokes for the weekly email');
+    await weekly.startSending(slot, email.subject, weeklyEmail({ base, email, campaign }).html);
     const standings = await getStandings(subs.map(s => s.session_id).filter(Boolean));
     const open      = await isLeaderboardOpen(); // no congratulations while visitors can't see it
     const results   = [];
@@ -35,10 +41,10 @@ async function sendDigest(base, slot = new Date(), skipIfSince = slot) {
         if (open && now && sub.last_rank && now.rank < sub.last_rank && now.count > sub.last_count) {
           climb = {
             rank: now.rank, places: sub.last_rank - now.rank, count: now.count, added: now.count - sub.last_count,
-            joke: await getWelcomeJoke(sub.session_id, jokes.map(j => j.id))
+            joke: await getWelcomeJoke(sub.session_id, email.parts.map(j => j.id))
           };
         }
-        await sendDigestEmail(sub, jokes, base, climb);
+        await sendDigestEmail(sub, email, base, climb, campaign);
         results.push({ email: sub.email, ok: true });
         await saveDigestStanding(sub.id, now);
       } catch (err) {
@@ -49,6 +55,8 @@ async function sendDigest(base, slot = new Date(), skipIfSince = slot) {
       }
       await new Promise(r => setTimeout(r, 150)); // Resend allows 10 requests a second
     }
+    await weekly.addSent(slot, results.filter(r => r.ok).length, results.filter(r => !r.ok && !r.later).length)
+      .catch(e => console.error('[Digest] Could not note how many were sent:', e.message));
     await keepResult(slot, results);
     return { sent: results.filter(r => r.ok).length, total: results.length, results };
   } finally {

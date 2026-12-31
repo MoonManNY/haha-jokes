@@ -343,18 +343,17 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
   <div id="reportList"><div class="spinner"></div></div>
 
+  <!-- Weekly email: admin-weekly.js fills both pages -->
+  <div class="section-h" id="weekly" data-menu="Weekly email"><h2>Next Weekly Email</h2></div>
+  <div class="dash" id="weeklyBody"><div class="spinner"></div></div>
+
+  <div class="section-h" id="sent" data-menu="Sent emails"><h2>Sent Emails</h2></div>
+  <div class="dash" id="sentBody"><div class="spinner"></div></div>
+
   <!-- Subscribers -->
   <div class="section-h" id="subscribers" data-menu="Email subscribers" style="margin-top:32px">
     <h2>Email Subscribers</h2>
     <span class="count-badge" id="subCount">…</span>
-  </div>
-  <div class="btn-row">
-    <button class="btn btn-green" onclick="sendDigest()">📧 Send Weekly Digest</button>
-    <span class="msg" id="digestMsg"></span>
-  </div>
-  <div class="btn-row">
-    <button class="btn btn-primary" id="autoBtn" onclick="toggleAutoDigest()" disabled>…</button>
-    <span class="msg" id="autoMsg"></span>
   </div>
   <div id="subList"><div class="spinner"></div></div>
 
@@ -768,36 +767,6 @@ async function loadSubscribers() {
       <span class="sub-date">${new Date(s.created_at).toLocaleDateString()} · ${s.confirmed_at ? 'Confirmed' : 'Waiting to confirm'}</span>
     </div>
   `).join('');
-}
-
-async function sendDigest() {
-  const msg = document.getElementById('digestMsg');
-  msg.textContent = 'Sending…';
-  try {
-    const r = await api('POST', '/api/admin/digest');
-    if (r.message) {
-      msg.textContent = r.message;
-    } else {
-      msg.textContent = `Sent to ${r.sent} / ${r.total} subscribers`;
-    }
-  } catch(e) { msg.textContent = 'Error sending digest'; }
-}
-
-// ── Automatic weekly email ─────────────────────────────────────
-let autoOn = false;
-function showAutoDigest(on) {
-  if (typeof on !== 'boolean') throw new Error('No answer');
-  autoOn = on;
-  const btn = document.getElementById('autoBtn');
-  btn.disabled = false;
-  btn.textContent = on ? '⏸ Stop sending automatically' : '⏰ Send automatically every Monday';
-  document.getElementById('autoMsg').textContent = on
-    ? 'On: goes out every Monday at 9 AM New York time.' : 'Off: only goes out when you press Send Weekly Digest.';
-}
-async function toggleAutoDigest() {
-  document.getElementById('autoBtn').disabled = true;
-  try { showAutoDigest((await api('POST', '/api/admin/auto-digest', { on: !autoOn })).on); }
-  catch(e) { showAutoDigest(autoOn); document.getElementById('autoMsg').textContent = 'Could not change it. Please try again.'; }
 }
 
 // ── Visitors and looks ────────────────────────────────────────
@@ -1398,7 +1367,6 @@ localStorage.setItem('haha_admin', '1'); // the site then asks the server whethe
 loadStats();
 loadJokes();
 loadSubscribers();
-api('GET', '/api/admin/auto-digest').then(r => showAutoDigest(r.on)).catch(() => {});
 loadLooks();
 loadClub();
 loadLeaderboard();
@@ -1412,6 +1380,7 @@ loadHandEdits();
 loadBar();
 loadScans();
 </script>
+<script src="/admin-weekly.js"></script>
 <script src="/admin-dashboard.js"></script>
 </body>
 </html>

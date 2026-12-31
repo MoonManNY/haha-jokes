@@ -95,3 +95,23 @@ button.m-pic{cursor:pointer}
 .ask>strong{display:block;margin-bottom:8px}
 .ask-answer{white-space:pre-line;margin:8px 0 12px;line-height:1.55}
 .ask .pills{margin-top:10px}
+
+/* Weekly email */
+.w-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.w-label{display:block;font-size:1rem;font-weight:800;margin:22px 0 6px}
+.w-subject{display:flex;gap:8px;align-items:center}
+.w-subject input{flex:1;min-width:0;min-height:44px;background:#0b0b16;color:#f0f0f8;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:0 12px;font:inherit;font-size:1rem}
+.w-joke{padding:16px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.w-joke strong{display:block;font-size:1.05rem;margin:6px 0;overflow-wrap:anywhere}
+.w-joke summary{cursor:pointer;color:#b3a4ff;font-weight:700;font-size:.88rem;padding:6px 0}
+.w-joke audio{width:100%;margin-top:10px}
+.w-joke .pills{margin-top:10px}
+.w-mode{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.w-mode input{width:20px;height:20px;accent-color:#7b61ff}
+.w-preview{width:100%;height:min(900px,85vh);border:1px solid rgba(255,255,255,.18);border-radius:12px;background:#120309}
+.w-sent{margin-bottom:12px}
+.w-sent summary{cursor:pointer}
+.w-sent summary strong{overflow-wrap:anywhere}
+.w-sent summary small{display:block;color:#a9a9c6;margin-top:3px}
+#mailMsg label{margin-right:6px}
+@media(max-width:860px){.w-two{grid-template-columns:minmax(0,1fr)}}

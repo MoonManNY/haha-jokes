@@ -31,7 +31,7 @@ const HOUR = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 function numbers() {
   const d = dash, p = d.people[days] || {}, t = d.totals, m = d.media, prior = { 1: 'yesterday', 7: 'the week before', 30: 'the month before' }[days];
   const than = key => { const a = p[key] || 0, b = p[key + '_before'] || 0; return !b ? '' : a === b ? `same as ${prior}` : `${num(Math.abs(a - b))} ${a > b ? 'more' : 'fewer'} than ${prior}`; };
-  const shares = (p.links || 0) + (p.mailed || 0), slot = nextMonday();
+  const shares = (p.links || 0) + (p.mailed || 0), slot = new Date(d.digest.slot).toLocaleDateString('en-US', { ...NY, weekday: 'short', month: 'short', day: 'numeric' });
   const members = d.history.members, gain = key => { const h = d.history[key]; const old = h && h.length > 7 && h[h.length - 8][1]; return old === false || old === undefined ? '' : `${t[key] >= old ? '+' : ''}${num(t[key] - old)} in a week`; };
   return {
     people: {
@@ -52,7 +52,7 @@ function numbers() {
     members: {
       weekly: { name: 'Weekly email readers', value: num(t.weekly_readers), sub: gain('weekly_readers') || 'confirmed', history: 'weekly_readers', what: 'People who confirmed that they want the weekly email.', boxes: [['All sign-ups', list(d.tops.signups)]], to: ['subscribers', 'Email subscribers'] },
       members: { name: 'Members who log in', value: num(t.members), sub: gain('members') || 'with their email', history: 'members', what: 'People who logged in with their email, so their ratings are saved.', boxes: [['What they set up', plainRow('Chose a nickname', num(t.nicknames)) + plainRow('Opened a page with their favorites', num(t.pages_open)) + plainRow('Following somebody', num(t.follows))]], to: ['nicknames', 'Nicknames'] },
-      email: { name: 'Next weekly email', value: d.digest.auto ? slot : 'Off', sub: d.digest.auto ? '9 AM New York time, by itself' : 'not sent by itself', what: 'The weekly email goes out by itself every Monday at 9 AM New York time to everyone who confirmed, unless you switch it off.', to: ['subscribers', 'Email subscribers'] },
+      email: { name: 'Next weekly email', value: d.digest.mode === 'off' ? 'Off' : d.digest.skipped ? 'Skipped' : slot, sub: { auto: '9 AM New York time, by itself', yes: d.digest.approved ? 'you said yes' : 'waits for your yes', off: 'not sent by itself' }[d.digest.mode], href: '#weekly' },
       leaderboard: { name: 'Leaderboard', value: t.raters >= d.goal ? 'Open' : `${num(t.raters)} of ${d.goal}`, sub: t.raters >= d.goal ? `${many(t.raters, 'person', 'people')} on it` : 'people needed before it opens', history: 'raters', what: `Visitors see the leaderboard once ${d.goal} people have rated a joke.`, to: ['leaderboard', 'Leaderboard'] }
     },
     media: {
@@ -76,14 +76,8 @@ function numbers() {
     }
   };
 }
-function nextMonday() {
-  const now = new Date(new Date().toLocaleString('en-US', NY)), d = new Date(now);
-  d.setDate(d.getDate() + ((8 - d.getDay()) % 7)); d.setHours(9, 0, 0, 0);
-  if (d <= now) d.setDate(d.getDate() + 7);
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
 const NEEDS = [
+  ['weekly', 'Weekly email to review', 'Jokes for the next one', '#weekly'],
   ['repairs', 'Repairs to approve', 'Jokes Claude cleaned up', '#repairs', () => loadScans('repairs')],
   ['duplicates', 'Possible duplicates', 'Pairs that look the same', '#duplicates'],
   ['ask', 'Keep or hide?', 'Claude was not sure', '#repairs', () => loadScans('ask')],
@@ -111,7 +105,7 @@ function showDashboard() {
     ${done.length ? `<p class="d-soft" style="margin-top:10px">Nothing waiting in: ${done.join(', ')}</p>` : ''}
     <div class="d-head"><h2>Visitors and laughs</h2>${periodPills()}</div>${group('people')}
     <p class="d-soft" style="margin-top:8px">* ${since()}.</p>
-    <div class="d-head"><h2>Members and email</h2></div>${group('members')}
+    <div class="d-head"><h2>Members and email</h2><div class="pills"><a class="pill on" href="#weekly">Review the next email</a><a class="pill" href="#sent">See what we sent</a></div></div>${group('members')}
     <div class="d-head"><h2>Recordings and videos</h2></div>${group('media')}
     <div class="d-head"><h2>Joke collection</h2></div>${group('jokes')}
     <div class="d-head"><h2>Is the site healthy?</h2></div>${group('health')}`;
@@ -426,7 +420,7 @@ function changeText(became, fields = Object.keys(became)) {
 }
 const ACTIONS = [[/jokes\/:id\/archive/, 'You put a joke on or off the site'], [/jokes\/:id\/adult/, 'You changed whether a joke is 18+'], [/jokes\/:id\/tidy/, 'You pressed Fix the spacing on a joke'], [/scans\/:id\/ask|owner\/jokes\/:id/, 'You wrote or decided something about a joke'],
   [/scans\/bulk/, 'You decided about a whole list'], [/scans\/undo-all/, 'You undid all repairs'], [/scans\/:id/, 'You decided about a repair or rating'], [/duplicates/, 'You worked on duplicates'], [/reports/, 'You dealt with a report'], [/quality/, 'You moved the quality line'],
-  [/auto-digest/, 'You switched the Monday email'], [/digest/, 'You sent the weekly email'], [/looks/, 'You switched a look'], [/admin\/club/, "You changed the members' club"], [/categories/, 'You combined or split categories'], [/line-breaks/, 'You ran the clean-up'], [/nicknames/, 'You removed a nickname'], [/performers/, 'You switched a voice or character'],
+  [/auto-digest|weekly\/mode/, 'You switched the Monday email'], [/digest|weekly\/send/, 'You sent the weekly email'], [/weekly\/test/, 'You sent yourself a test of the weekly email'], [/admin\/weekly/, 'You changed the next weekly email'], [/looks/, 'You switched a look'], [/admin\/club/, "You changed the members' club"], [/categories/, 'You combined or split categories'], [/line-breaks/, 'You ran the clean-up'], [/nicknames/, 'You removed a nickname'], [/performers/, 'You switched a voice or character'],
   [/backup/, 'You made a backup script'], [/scrape/, 'You looked for new jokes'], [/^DELETE/, 'You deleted a joke'], [/hand-edits/, 'You undid a hidden or translated joke']];
 const jokeLink = id => id ? ` <a href="#joke/${id}">Joke ${id}</a>` : '';
 function lineText(l) {
@@ -469,7 +463,7 @@ function itemHistory(d) {
 // Every element with data-menu starts a page and gets a line in the menu, so a new section only needs an id
 // and data-menu. What follows it belongs to its page, up to the next one.
 const pages = {};
-const MORE = { overview: showDashboard, recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), voices: showVoices, characters: showCharacters, history: () => showHistory() };
+const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), voices: showVoices, characters: showCharacters, history: () => showHistory() };
 const UNDER = { joke: 'jokes', recording: 'recordings', video: 'videos', number: 'overview' };
 (() => {
   const menu = $('menu'), btn = $('menuBtn');
