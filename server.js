@@ -216,10 +216,13 @@ app.get('/api/jokes/next', async (req, res) => {
     const categories = req.query.categories
       ? req.query.categories.split(',').map(c => c.trim()).filter(Boolean)
       : null;
+    // not=5,6 leaves out jokes this visitor has on the screen or rated a moment ago: the page asks for the
+    // next joke while somebody is still reading
+    const not = String(req.query.not || '').split(',').map(Number).filter(n => n > 0 && n < 2 ** 31 && Number.isInteger(n)).slice(0, 20);
     // like=5 asks for the next joke of the same kind as joke 5
     const joke = req.query.like
-      ? await getJokeLike(parseInt(req.query.like) || 0, req.sid, isAdult(req))
-      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null, onlyAudio(req));
+      ? await getJokeLike(parseInt(req.query.like) || 0, req.sid, isAdult(req), not)
+      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null, onlyAudio(req), not);
     if (!joke) return res.json({ done: true });
     res.json(publicJoke(joke));
   } catch (e) { res.status(500).json({ error: e.message }); }
