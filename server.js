@@ -86,6 +86,13 @@ function siteUrl(req) {
   if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
   return req ? `${req.protocol}://${req.get('host')}` : null;
 }
+// A login belongs to the address it started on, and so does an icon on a phone. So a login link goes
+// back to that address when it is one of ours, and otherwise to siteUrl.
+const OUR_HOSTS = ['haha-jokes-production.up.railway.app', 'test.haha.com', 'haha.com', 'www.haha.com'];
+function loginUrl(req) {
+  const host = String(req.get('host') || '').toLowerCase();
+  return OUR_HOSTS.includes(host) ? `https://${host}` : siteUrl(req);
+}
 
 const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Puns', 'Dark', 'Reddit'];
 
@@ -863,7 +870,7 @@ app.post('/api/login', loginLimiter, async (req, res) => {
     const token = await createLoginLink(email, req.body.weekly === true, waiting || {});
     if (!token) return res.status(429).json({ error: 'We already sent you a link. Check your inbox and spam, or try again in a minute.' });
     try {
-      await sendLoginLink(email, siteUrl(req), token, waiting && ANIMALS[waiting.animal]);
+      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal]);
     } catch (e) {
       console.error('[Login] Could not send email:', e.message);
       res.locals.error = e;
