@@ -116,7 +116,7 @@ async function getDashboard({ scans, digest, bar, goal }) {
 async function getItem(id) {
   const [joke] = await rowsOf(`
     SELECT j.*, to_char(j.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created, s.data AS scan, s.repair, s.new_story, s.new_punchline, s.visible, s.pending AS decide_later,
-      s.ai_ask, s.ai_asked, s.ai_answer, n.explainer
+      s.ai_ask, s.ai_asked, s.ai_answer, n.explainer, n.age_scores, n.laugh, n.refs, n.email_ok
     FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id LEFT JOIN joke_notes n ON n.joke_id = j.id WHERE j.id = $1`, [id]);
   if (!joke) return null;
   const [votes, [seen], ends, places, media, listens, plays, stops, shares, reports, changes, actions, liked, asks] = await Promise.all([
