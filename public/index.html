@@ -355,6 +355,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   white-space:nowrap;transition:background .15s,color .15s}
 #catMore,#humorMore{flex-shrink:1;min-width:64px;overflow:hidden;text-overflow:ellipsis}
 .search-audio{align-self:flex-start}
+.search-with{display:flex;gap:8px}
 .cat-pill:hover{color:var(--text)}
 .cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));
   border-color:transparent;color:#fff}
@@ -470,7 +471,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .owner .skip-btn{height:44px;padding:0 26px}
   .cat-row,.cat-top{gap:5px}
   .cat-row .cat-pill{padding:0 8px}
-  #adultPill span,.cat-row:has(#catMore.active,#humorMore.active) #audioPill span{display:none}
+  #adultPill span,#audioPill span,#videoPill span{display:none}
   .report-btn span{display:none}
 }
 @media(max-height:600px){
@@ -504,15 +505,15 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .like-bar .adult-leave{min-height:44px}
 
 /* ── Listen ──────────────────────────────────────────────── */
-.listen-btn{align-self:flex-start;flex-shrink:0;display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 18px 0 14px;
+.listen-btn,.watch-btn{align-self:flex-start;flex-shrink:0;display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 18px 0 14px;
   border-radius:50px;border:1px solid rgba(255,179,71,.55);background:rgba(255,179,71,.14);color:#ffd08a;
   font:inherit;font-size:15px;font-weight:800;white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums;
   --done:0%;background-image:linear-gradient(90deg,rgba(255,179,71,.28) var(--done),transparent var(--done))}
-.listen-btn:hover{border-color:var(--a2);color:#fff}
-.listen-btn svg{width:16px;height:16px;fill:currentColor;flex:none}
+.listen-btn:hover,.watch-btn:hover{border-color:var(--a2);color:#fff}
+:is(.listen-btn,.watch-btn) svg{width:16px;height:16px;fill:currentColor;flex:none}
 .listen-btn .pause,.listen-btn.on .play{display:none}
 .listen-btn.on .pause{display:block}
-.listen-btn small{font-size:14px;font-weight:600;opacity:.85}
+:is(.listen-btn,.watch-btn) small{font-size:14px;font-weight:600;opacity:.85}
 /* A joke with a recording keeps its last line to itself until somebody hears it or asks for it */
 .covered{cursor:pointer;color:transparent;text-shadow:0 0 14px var(--a2);user-select:none;-webkit-user-select:none;min-height:56px}
 .covered::before{content:'Tap to show the punchline';position:absolute;inset:0;z-index:1;display:grid;place-items:center;
@@ -524,6 +525,15 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .said b.now{color:#16101f;background:var(--a2);border-radius:4px;box-shadow:0 0 0 3px var(--a2);text-shadow:none}
 /* With the Audio button on there is only the title, until the voice starts */
 .listen-only :is(.card-story,.punchline):not(.said),.listen-only:not(.speaking) .booth{display:none}
+.watch-btn{border-color:rgba(127,200,255,.55);background:rgba(127,200,255,.14);color:#a9d8ff}
+.watch-btn:hover{border-color:#a9d8ff}
+.watch{position:relative;align-self:center;flex:none;height:min(44dvh,560px);aspect-ratio:9/16;max-width:100%;margin-inline:auto;border-radius:16px;overflow:hidden;background:#000}
+.watch video{display:block;width:100%;height:100%;object-fit:cover}
+.watch-start{position:absolute;inset:0;width:100%;border:0;padding:0;background:rgba(0,0,0,.18);cursor:pointer;display:grid;place-items:center}
+.watch-start svg{width:76px;height:76px;padding:22px 20px 22px 24px;border-radius:50%;background:rgba(0,0,0,.62);fill:#fff}
+.watch-start:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+/* While the video tells the joke, and always with the Video button on, the written joke stays out of the way */
+.watch-only .card-tags,:is(.watching,.watch-only) :is(.card-story,.lcard-story,.scard-story,.punchline,.lcard-punch,.scard-punch,.listen-btn,.booth),.has-video .watch-btn{display:none}
 @keyframes word-in{from{opacity:0;transform:translateY(5px) scale(.8)}60%{transform:scale(1.12)}}
 @media(prefers-reduced-motion:reduce){.said b.in{animation:none}}
 .speaking :is(.card-story,.lcard-story,.scard-story,.punchline,.lcard-punch,.scard-punch):not(.said){display:none}
@@ -740,8 +750,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .side .cat-pill:hover{background:rgba(255,255,255,.07);color:#fff}
   .side .cat-pill.active{background:linear-gradient(135deg,var(--a3),var(--accent));color:#fff}
   .side .adult-pill{color:#ffb3c4}
-  .side #sideHumor:not([hidden]),.side #sideAudio:not([hidden]){border:1px solid rgba(255,255,255,.2);margin-bottom:8px;min-height:44px}
-  .side #sideAudio:not([hidden]){margin-bottom:16px}
+  .side :is(#sideHumor,#sideAudio,#sideVideo):not([hidden]){border:1px solid rgba(255,255,255,.2);margin-bottom:8px;min-height:44px}
+  .side #sideVideo:not([hidden]){margin-bottom:16px}
   .fav{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:14px;
     padding:13px 15px;color:var(--text);font:inherit;cursor:pointer}
   .fav:hover{border-color:rgba(255,255,255,.3)}
@@ -805,7 +815,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   </div>
 
   <!-- Only on computers -->
-  <nav class="side side-l" aria-label="Categories"><button class="cat-pill" id="sideHumor" onclick="openHumor()" aria-haspopup="dialog" hidden></button><button class="cat-pill" id="sideAudio" onclick="toggleAudio()" aria-pressed="false">🎧 With audio</button><h2>Categories</h2><div id="sideCats"></div></nav>
+  <nav class="side side-l" aria-label="Categories"><button class="cat-pill" id="sideHumor" onclick="openHumor()" aria-haspopup="dialog" hidden></button><button class="cat-pill" id="sideAudio" onclick="toggleAudio()" aria-pressed="false">🎧 With audio</button><button class="cat-pill" id="sideVideo" onclick="toggleVideo()" aria-pressed="false">🎬 With video</button><h2>Categories</h2><div id="sideCats"></div></nav>
   <aside class="side side-r" id="sideFavs" hidden><h2>Crowd favorites</h2></aside>
 
   <!-- Shown while the jokes are ones like a joke the visitor picked -->
@@ -831,6 +841,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
         <button class="cat-pill" id="catMore" onclick="openCategories()" aria-haspopup="dialog">More ▾</button>
         <button class="cat-pill" id="humorMore" onclick="openHumor()" aria-haspopup="dialog" hidden>Humor ▾</button>
         <button class="cat-pill" id="audioPill" onclick="toggleAudio()" aria-label="With audio" aria-pressed="false">🎧<span> Audio</span></button>
+        <button class="cat-pill" id="videoPill" onclick="toggleVideo()" aria-label="With video" aria-pressed="false">🎬<span> Video</span></button>
         <button class="cat-pill adult-pill" id="adultPill" onclick="openAdult()" aria-label="NSFW">🔞<span> NSFW</span></button>
       </div>
       <div class="stage" id="stage">
@@ -890,7 +901,10 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
           oninput="onSearchInput()" autocomplete="off" spellcheck="false"/>
         <button class="search-clear" id="searchClear" onclick="clearSearch()">✕</button>
       </div>
-      <button class="cat-pill search-audio" id="searchAudio" onclick="toggleSearchAudio()" aria-pressed="false">🎧 With audio</button>
+      <div class="search-with">
+        <button class="cat-pill search-audio" id="searchAudio" onclick="toggleSearchAudio()" aria-pressed="false">🎧 With audio</button>
+        <button class="cat-pill search-audio" id="searchVideo" onclick="toggleSearchVideo()" aria-pressed="false">🎬 With video</button>
+      </div>
       <div class="search-status" id="searchStatus"></div>
       <div id="searchResults"></div>
     </div>
@@ -1139,6 +1153,7 @@ let laughsData = [];
 let currentCategory = null;
 let currentHumor = null; // { id, name, emoji }
 let currentAudio = false; // only jokes with a recording
+let currentVideo = false; // only jokes with a video; one of the two at a time
 let likeOf = null;       // { id, title } while the next jokes are ones like this
 let topTab = 'all';
 let reportingJokeId = null;
@@ -1173,7 +1188,7 @@ function leaveAdult() { showSection(false); }
 function showSection(adult) {
   adultMode = adult;
   currentCategory = currentHumor = null;
-  currentAudio = searchAudio = false;
+  currentAudio = searchAudio = currentVideo = searchVideo = false;
   setLike(null);
   document.getElementById('adultBar').hidden  = !adult;
   document.getElementById('adultPill').hidden = adult;
@@ -1198,7 +1213,7 @@ async function loadNextJoke() {
   showPlayMsg('<div class="spinner"></div><p>Finding your next joke…</p>');
   try {
     // Show Joke of the Day first, once per day
-    if (!jotdShownToday && !adultMode && !likeOf && !currentHumor && !currentAudio) {
+    if (!jotdShownToday && !adultMode && !likeOf && !currentHumor && !currentAudio && !currentVideo) {
       jotdShownToday = true;
       localStorage.setItem('haha_jotd', new Date().toDateString());
       const daily = await GET('/api/jokes/daily').catch(() => null);
@@ -1211,15 +1226,16 @@ async function loadNextJoke() {
       if (currentCategory) params.set('category', currentCategory);
       if (currentHumor) params.set('humor', currentHumor.id);
       if (currentAudio) params.set('audio', 1);
+      if (currentVideo) params.set('video', 1);
     }
     const joke = await GET(inSection('/api/jokes/next?' + params));
     if (turn !== loadTurn) return;
-    if (joke.done && currentAudio && !likeOf) {
-      const part = currentCategory || currentHumor;
-      showPlayMsg(`<div style="font-size:3rem">🎧</div>
-        <p style="font-size:1.1rem;font-weight:800;color:#fff">No more jokes with audio${part ? ' of this kind' : ''} yet</p>
+    if (joke.done && (currentAudio || currentVideo) && !likeOf) {
+      const part = currentCategory || currentHumor, kind = currentVideo ? 'video' : 'audio';
+      showPlayMsg(`<div style="font-size:3rem">${currentVideo ? '🎬' : '🎧'}</div>
+        <p style="font-size:1.1rem;font-weight:800;color:#fff">No more jokes with ${kind}${part ? ' of this kind' : ''} yet</p>
         <p>Search has the ones you've already rated.</p>
-        <button class="done-btn" onclick="setCategory('', true, ${!!part})">${part ? 'All jokes with audio' : 'Show all jokes'}</button>`);
+        <button class="done-btn" onclick="setCategory('', true, ${!!part})">${part ? 'All jokes with ' + kind : 'Show all jokes'}</button>`);
       return;
     }
     if (joke.done && (likeOf || currentCategory || currentHumor)) {
@@ -1294,7 +1310,7 @@ function buildCard(joke, isDaily = false) {
     <div class="card-title">${esc(joke.title || joke.category)}</div>
     ${listenButton(joke)}
     <div class="card-story">${storyHtml(joke.story)}</div>
-    ${joke.audio && joke.punchline ? coveredPunch(joke) : punchHtml(joke)}
+    ${(joke.audio || joke.video) && joke.punchline ? coveredPunch(joke) : punchHtml(joke)}
     <div class="card-foot">
       ${likeButton(joke)}
       <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">🔗 Share</button>
@@ -1310,6 +1326,10 @@ function renderCard(joke, isDaily = false) {
   const stage = document.getElementById('stage');
   const card  = buildCard(joke, isDaily);
   if (currentAudio && !likeOf && joke.audio) card.classList.add('listen-only');
+  if (currentVideo && !likeOf && joke.video) {
+    card.classList.add('watch-only');
+    showVideo(card.querySelector('.watch-btn'));
+  }
   card.classList.add('enter');
   stage.appendChild(card);
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -1326,7 +1346,7 @@ function renderCard(joke, isDaily = false) {
 // On long jokes the punchline is below the edge of the card; a button says so until it is in sight
 function cuePunchline() {
   const card = document.querySelector('.card:last-of-type');
-  const punch = card && currentJoke && !card.matches('.listen-only') && card.querySelector('.punchline');
+  const punch = card && currentJoke && !card.matches('.listen-only,.watch-only,.has-video') && card.querySelector('.punchline');
   document.getElementById('toPunch').hidden = !punch || card.classList.contains('speaking') || punch.offsetTop + 30 < card.scrollTop + card.clientHeight;
 }
 function goToPunchline() {
@@ -1354,6 +1374,7 @@ function attachSwipe(card) {
   const hR = document.getElementById('shR');
 
   function start(e){
+    if (e.target.closest('video')) return; // moving along in the video is not a swipe
     const t = e.touches ? e.touches[0] : e;
     sx=t.clientX; sy=t.clientY; dx=0; dragging=false;
   }
@@ -1670,7 +1691,7 @@ function rand(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
 document.addEventListener('keydown', e => {
   const popup = document.querySelector('.modal-overlay.open');
   if (popup && e.key === 'Escape') return popup.id === 'ageModal' ? declineAge() : closeOverlay(popup.id);
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ' && e.target.closest('button,a,summary')) return; // space presses the button
   if (activeView !== 'Play' || !currentJoke || document.querySelector('.modal-overlay.open')) return;
   if      (e.key==='1'||e.key==='n'||e.key==='N')  { e.preventDefault(); rate('not'); }
@@ -1685,21 +1706,32 @@ document.addEventListener('keydown', e => {
 let searchTimer = null;
 let searchCache = {};
 let searchAudio = false; // only jokes with a recording; without words it lists them all
+let searchVideo = false; // the same for jokes with a video
+const searchKind = () => searchVideo ? 'video' : searchAudio ? 'audio' : '';
 
 function toggleSearchAudio() {
   searchAudio = !searchAudio;
+  searchVideo = false;
+  onSearchInput();
+}
+
+function toggleSearchVideo() {
+  searchVideo = !searchVideo;
+  searchAudio = false;
   onSearchInput();
 }
 
 function onSearchInput() {
-  const pill = document.getElementById('searchAudio');
-  pill.hidden = adultMode;
-  pill.classList.toggle('active', searchAudio);
-  pill.setAttribute('aria-pressed', searchAudio);
+  for (const [id, on] of [['searchAudio', searchAudio], ['searchVideo', searchVideo]]) {
+    const pill = document.getElementById(id);
+    pill.hidden = adultMode;
+    pill.classList.toggle('active', on);
+    pill.setAttribute('aria-pressed', on);
+  }
   const q = document.getElementById('searchInput').value;
   document.getElementById('searchClear').classList.toggle('show', q.length > 0);
   clearTimeout(searchTimer);
-  if (q.trim().length < 2 && !(searchAudio && !q.trim())) {
+  if (q.trim().length < 2 && !(searchKind() && !q.trim())) {
     document.getElementById('searchStatus').textContent = q.length === 0 ? '' : 'Type at least 2 characters…';
     document.getElementById('searchResults').innerHTML = '';
     return;
@@ -1716,10 +1748,10 @@ function clearSearch() {
 
 async function doSearch(q) {
   try {
-    const adult = adultMode, audio = searchAudio;
-    const jokes = await GET(inSection(`/api/jokes/search?q=${encodeURIComponent(q)}${audio ? '&audio=1' : ''}`));
+    const adult = adultMode, kind = searchKind();
+    const jokes = await GET(inSection(`/api/jokes/search?q=${encodeURIComponent(q)}${kind ? `&${kind}=1` : ''}`));
     // ignore answers for a search that has changed since
-    if (adult !== adultMode || audio !== searchAudio || q !== document.getElementById('searchInput').value.trim()) return;
+    if (adult !== adultMode || kind !== searchKind() || q !== document.getElementById('searchInput').value.trim()) return;
     searchCache = {};
     jokes.forEach(j => { searchCache[j.id] = j; });
     renderSearchResults(jokes, q);
@@ -1744,13 +1776,13 @@ function renderSearchResults(jokes, q) {
     status.textContent = '';
     list.innerHTML = `<div class="search-empty">
       <div class="big">🔎</div>
-      <p>No jokes${searchAudio ? ' with audio' : ''} found${q ? ` for "<strong>${esc(q)}</strong>"` : ''}</p>
+      <p>No jokes${searchKind() && ' with ' + searchKind()} found${q ? ` for "<strong>${esc(q)}</strong>"` : ''}</p>
       <p style="font-size:.85rem">Try different keywords or categories</p>
     </div>`;
     return;
   }
 
-  status.textContent = q ? `${jokes.length} result${jokes.length !== 1 ? 's' : ''} for "${q}"${searchAudio ? ' with audio' : ''}` : `${jokes.length} jokes with audio`;
+  status.textContent = q ? `${jokes.length} result${jokes.length !== 1 ? 's' : ''} for "${q}"${searchKind() && ' with ' + searchKind()}` : `${jokes.length} jokes with ${searchKind()}`;
 
   list.innerHTML = jokes.map(j => {
     const ur = j.user_rating;
@@ -1916,7 +1948,7 @@ function pill(text, active, onclick) {
 // The one without a category is All, which also ends the humor and audio filters
 const categoryPill = cat => cat
   ? pill((CAT_EMOJI[cat] || CAT_EMOJI.default) + ' ' + cat, !likeOf && cat === currentCategory, () => setCategory(cat))
-  : pill('All', !likeOf && !currentCategory && !currentHumor && !currentAudio, () => setCategory('', true));
+  : pill('All', !likeOf && !currentCategory && !currentHumor && !currentAudio && !currentVideo, () => setCategory('', true));
 const humorPill = h => pill(h ? h.emoji + ' ' + h.name : 'Any humor', !likeOf && h?.id === currentHumor?.id, () => setHumor(h));
 
 // The NSFW section is also in the full list, because that is where people look for it
@@ -1952,9 +1984,9 @@ function showHumor() {
     btn.textContent = (picked ? picked.emoji + ' ' + picked.name : id === 'sideHumor' ? '😆 Type of humor' : 'Humor') + ' ▾';
     btn.classList.toggle('active', !!picked);
   }
-  for (const id of ['audioPill', 'sideAudio']) {
-    const btn = document.getElementById(id), on = !likeOf && currentAudio;
-    btn.hidden = adultMode; // no recordings of 18+ jokes
+  for (const id of ['audioPill', 'sideAudio', 'videoPill', 'sideVideo']) {
+    const btn = document.getElementById(id), on = !likeOf && (id.endsWith('Video') || id === 'videoPill' ? currentVideo : currentAudio);
+    btn.hidden = adultMode; // no recordings or videos of 18+ jokes
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-pressed', on);
   }
@@ -1984,7 +2016,7 @@ function openCategories() {
 function setCategory(cat, anyHumor = false, keepAudio = !anyHumor) {
   currentCategory = cat || null;
   if (anyHumor) currentHumor = null;
-  if (!keepAudio) currentAudio = false;
+  if (!keepAudio) currentAudio = currentVideo = false;
   closeOverlay('catModal');
   showView('Play');
   setLike(null);
@@ -2000,6 +2032,15 @@ function openHumor() {
 // Goes together with a category and a type of humor
 function toggleAudio() {
   currentAudio = !!likeOf || !currentAudio; // while it shows jokes like one, the button is off
+  currentVideo = false;
+  showView('Play');
+  setLike(null);
+  loadNextJoke();
+}
+
+function toggleVideo() {
+  currentVideo = !!likeOf || !currentVideo;
+  currentAudio = false;
   showView('Play');
   setLike(null);
   loadNextJoke();
@@ -2236,7 +2277,8 @@ let voice = null, listening = null; // one player for the whole page, and the cl
 const LINGER = 2500; // how long the spoken words stay after the last one, in milliseconds
 let endedAt = 0;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const listenButton = j => j.audio ? `<button class="listen-btn" data-id="${j.id}" data-url="${esc(j.audio.url)}" data-punch="${Number(j.audio.punch)}" data-seconds="${Number(j.audio.seconds)}"
+const listenButton = j => audioButton(j) + videoButton(j);
+const audioButton = j => j.audio ? `<button class="listen-btn" data-id="${j.id}" data-url="${esc(j.audio.url)}" data-punch="${Number(j.audio.punch)}" data-seconds="${Number(j.audio.seconds)}"
   data-setup="${esc(j.audio.setup)}" data-last="${esc(j.audio.last)}" data-times="${(j.audio.times || []).join()}"
   onclick="listen(this)" aria-label="Listen to this joke"><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg><svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg><span>Listen</span><small>${clock(j.audio.seconds)}</small></button>` : '';
 
@@ -2255,6 +2297,7 @@ function listen(btn) {
       showToast("That one won't play right now. Try again.");
     });
   }
+  pauseVideos();
   const { id, url, punch, seconds } = btn.dataset;
   if (listening?.url === url && !voice.paused) return voice.pause();
   if (listening?.url !== url) {
@@ -2277,6 +2320,7 @@ function countListen(finished) {
 }
 
 function stopListening() {
+  pauseVideos();
   if (!listening) return;
   listening = null;
   voice.pause();
@@ -2352,6 +2396,47 @@ function followWord(card, word) {
   if (!card.matches('.card') || card.scrollHeight <= card.clientHeight) return;
   const below = word.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom + 56;
   if (below > 0) card.scrollBy({ top: below + 60, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+// ═══════════════════════════════════════════════════════════
+// WATCH
+// ═══════════════════════════════════════════════════════════
+// Some jokes come with a video (joke.video). It only ever starts when somebody presses play.
+const videoButton = j => j.video ? `<button class="watch-btn" data-id="${j.id}" data-url="${esc(j.video.url)}" data-poster="${esc(j.video.poster)}"
+  onclick="showVideo(this).play()" aria-label="Watch this joke"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg><span>Watch</span><small>${clock(j.video.seconds)}</small></button>` : '';
+
+const pauseVideos = but => document.querySelectorAll('.watch video').forEach(v => v !== but && v.pause());
+
+// Puts the video in place of the button. With the Video button on it waits there, with a play button on it.
+function showVideo(btn) {
+  const card = btn.closest('.card,.lcard,.scard,.top-card') || btn.parentElement;
+  const box = document.createElement('div');
+  box.className = 'watch';
+  box.innerHTML = `<video src="${esc(btn.dataset.url)}" poster="${esc(btn.dataset.poster)}" playsinline preload="none"></video>
+    <button class="watch-start" aria-label="Play the video"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg></button>`;
+  const video = box.firstChild, start = box.lastChild;
+  start.onclick = () => video.play();
+  video.addEventListener('play', () => {
+    if (listening) voice.pause();
+    pauseVideos(video);
+    video.controls = true;
+    start.hidden = true;
+    start.style.display = 'none';
+    card.classList.add('watching');
+    cuePunchline();
+  });
+  video.addEventListener('ended', () => {
+    uncover(card.querySelector('.covered'));
+    card.classList.remove('watching');
+    video.controls = false;
+    start.hidden = false;
+    start.style.display = '';
+    cuePunchline();
+  });
+  video.addEventListener('error', () => showToast("That video won't play right now. Try again."));
+  btn.after(box);
+  card.classList.add('has-video');
+  return { play: () => video.play().catch(() => {}) }; // the error event above tells the visitor
 }
 
 // ═══════════════════════════════════════════════════════════
