@@ -176,7 +176,7 @@ async function showItem(kind, id) {
   item = d;
   if (kind === 'joke') at.innerHTML = jokePage(d); else at.innerHTML = mediaPage(d, kind);
 }
-const refresh = () => { const [kind, id] = location.hash.slice(1).split('/'); if (['joke', 'recording', 'video'].includes(kind)) showItem(kind, id); };
+const refresh = () => { const [kind, id] = location.hash.slice(1).split('/'); if (['joke', 'recording', 'video'].includes(kind)) showItem(kind, id); loadReports(); };
 const votesOf = d => Object.fromEntries(['really', 'funny', 'not', 'skip'].map(k => [k, d.votes.find(v => v.name === k)?.n || 0]));
 const tile = (name, value, sub) => `<div class="d-num" style="cursor:default"><i>${name}</i><b>${value}</b><small>${sub}</small></div>`;
 const title = j => j.safe_title || j.title || j.category;
@@ -227,23 +227,42 @@ function jokePage(d) {
     <div class="d-box" style="margin-top:14px"><h3>Its history</h3>${itemHistory(d)}</div>`;
 }
 
-function askBox(j) {
-  if (j.repair === 'waiting') return box('Claude has a new version', `<div class="cmp joke-text">${compare(`${j.story}\n\n${j.punchline}`, `${j.new_story}\n\n${j.new_punchline}`)[1]}</div>
-    <p class="d-soft" style="margin-top:10px">Green words are new. The old text is kept in the history.</p>
-    <div class="pills" style="margin-top:12px"><button class="pill on" onclick="scanDo(${j.id}, 'approve', 'The new version is on the site.')">Use it</button><button class="pill" onclick="scanDo(${j.id}, 'skip', 'The old text stays.')">Keep the old one</button></div>
-    <details style="margin-top:14px"><summary class="d-soft" style="cursor:pointer">Ask Claude for something else</summary>${askForm(j)}</details>`);
-  return box('Ask Claude to fix it', (j.ai_answer ? `<p style="margin-bottom:10px"><b>Claude's answer:</b> ${esc(j.ai_answer)}</p>` : '') + askForm(j));
+const Q = 'Question: ';
+const REASONS = ['Offensive or hateful', 'Duplicate joke', 'Broken or incomplete', 'Spam or low quality'];
+const askedText = note => note.startsWith(Q) ? `You asked: ${note.slice(Q.length)}` : `You wanted: ${note}`;
+// Asks about one joke, on its own page and on a reported joke. After a press, act() shows that place again.
+function askBox(j, plain) {
+  const id = j.joke_id || j.id, inside = (head, html) => plain ? `<div class="ask"><strong>${head}</strong>${html}</div>` : box(head, html);
+  if (j.repair === 'waiting') return inside('Claude has a new version', `<div class="cmp joke-text">${compare(`${j.story}\n\n${j.punchline}`, `${j.new_story}\n\n${j.new_punchline}`)[1]}</div>
+    <p class="d-soft" style="margin-top:10px">Green words are new. The old text is kept in the joke's history.</p>
+    <div class="pills" style="margin-top:12px"><button class="pill on" onclick="scanDo(${id}, 'approve', 'The new version is on the joke.', this)">Use it</button><button class="pill" onclick="scanDo(${id}, 'skip', 'The old text stays.', this)">Keep the old one</button></div>
+    <details style="margin-top:14px"><summary class="d-soft" style="cursor:pointer">Ask Claude something else</summary>${askForm(j)}</details>`);
+  if (j.ai_answer) return inside('Claude answered', `<p class="d-soft">${esc(askedText(j.ai_ask))}</p><p class="ask-answer">${esc(j.ai_answer)}</p>
+    <details><summary class="d-soft" style="cursor:pointer">Ask something else, or have it repaired</summary>${askForm(j)}</details>`);
+  if (j.ai_ask) return inside('Waiting for Claude', `<p>${esc(askedText(j.ai_ask))}</p><p class="d-soft">Sent ${when(j.ai_asked)}. The answer comes with the daily reading, usually the next morning.</p>
+    <div class="pills"><button class="pill" onclick="sendAsk(${id}, 'back', this)">Take it back</button></div>
+    <details style="margin-top:10px"><summary class="d-soft" style="cursor:pointer">Change it</summary>${askForm(j)}</details>`);
+  return inside('Ask Claude', askForm(j));
 }
-const askForm = j => `${j.ai_ask && !j.ai_answer ? `<p class="d-soft" style="margin:8px 0">Waiting for the next daily reading since ${when(j.ai_asked)}. You can still change it.</p>` : ''}
-  <div class="pills" style="margin-top:8px">${FIXES.map(f => `<button class="pill" onclick="addFix(this)">${f}</button>`).join('')}</div>
-  <label class="d-soft" for="askNote" style="display:block;margin-top:12px">Or in your own words</label>
-  <textarea class="d-note" id="askNote" maxlength="1000">${esc(j.ai_answer ? '' : j.ai_ask || '')}</textarea>
-  <div class="pills"><button class="pill on" onclick="sendAsk(${j.id})">Send to Claude</button>${j.ai_ask && !j.ai_answer ? `<button class="pill" onclick="sendAsk(${j.id}, true)">Take it back</button>` : ''}</div>
-  <p class="d-soft" style="margin-top:10px">Free. Claude answers in the daily reading, and you approve the new text before it shows. Write only about the joke, because this list isn't private.</p>`;
-function addFix(btn) { const t = $('askNote'); t.value = (t.value.trim() ? t.value.trim().replace(/[.]?$/, '. ') : '') + btn.textContent + '.'; t.focus(); }
+const askForm = j => `<div class="ask-form">
+  <textarea class="d-note" maxlength="980" aria-label="Your question, or what to change" placeholder="Ask a question, like: why is this funny? Or say what to change.">${esc(j.ai_answer || !j.ai_ask ? '' : j.ai_ask.replace(Q, ''))}</textarea>
+  <div class="pills"><button class="pill on" onclick="sendAsk(${j.joke_id || j.id}, 'question', this)">Ask this question</button><button class="pill on" onclick="sendAsk(${j.joke_id || j.id}, 'repair', this)"${REASONS.includes(j.reason) ? ` data-reason="${esc(j.reason)}"` : ''}>Have it repaired</button></div>
+  <details style="margin-top:10px"><summary class="d-soft" style="cursor:pointer">Ideas for a repair</summary><div class="pills" style="margin-top:8px">${FIXES.map(f => `<button class="pill" onclick="addFix(this)">${f}</button>`).join('')}</div></details>
+  <p class="d-soft" style="margin-top:10px">Free. Claude answers with the daily reading. A repair shows on the site only after you approve it. Write only about the joke, because this list isn't private.</p></div>`;
+function addFix(btn) { const t = btn.closest('.ask-form').querySelector('textarea'); t.value = (t.value.trim() ? t.value.trim().replace(/[.]?$/, '. ') : '') + btn.textContent + '.'; t.focus(); }
 
-async function act(work, done) {
+async function act(work, done, btn) {
+  const report = btn?.closest('.report-card')?.id;
+  if (btn) btn.disabled = true;
   const r = await work.catch(e => ({ error: e.message }));
+  if (report) {
+    if (!r.error) { await loadReports(); loadDashboard(); }
+    else btn.disabled = false;
+    const say = document.querySelector(`#${report} .rc-say`);
+    if (say) say.textContent = r.error ? `That did not work. ${r.error}` : done;
+    return;
+  }
+  if (btn) btn.disabled = false;
   if (r.error) { const m = $('itemMsg'); if (m) { m.style.color = '#ff9b9b'; m.textContent = r.error; } return; }
   await showItem(...location.hash.slice(1).split('/'));
   if ($('itemMsg')) $('itemMsg').textContent = done;
@@ -251,8 +270,14 @@ async function act(work, done) {
 }
 const tidy = id => act(api('POST', `/api/admin/jokes/${id}/tidy`), 'The spacing is fixed.');
 const onSite = (id, on) => act(api('POST', `/api/admin/jokes/${id}/archive`, { archive: !on }), on ? 'It is back on the site.' : 'It is off the site. You can put it back here.');
-const scanDo = (id, what, done) => act(api('POST', `/api/admin/scans/${id}/${what}`), done);
-const sendAsk = (id, undo) => { const note = undo ? '' : $('askNote').value.trim(); if (note || undo) act(api('POST', `/api/admin/scans/${id}/ask`, { note }), undo ? 'Your note is taken back.' : 'Sent. Claude answers in the next daily reading.'); };
+const scanDo = (id, what, done, btn) => act(api('POST', `/api/admin/scans/${id}/${what}`), done, btn);
+function sendAsk(id, what, btn) {
+  const t = btn.closest('.ask-form')?.querySelector('textarea'), words = t?.value.trim();
+  if (what === 'question' && !words) { t.placeholder = 'Write your question here first.'; return t.focus(); }
+  const note = what === 'back' ? '' : what === 'question' ? Q + words
+    : words || `Repair this joke.${btn.dataset.reason ? ` A visitor reported it as: ${btn.dataset.reason}.` : ''}`;
+  act(api('POST', `/api/admin/scans/${id}/ask`, { note }), what === 'back' ? 'Taken back.' : 'Sent. Claude answers with the next daily reading.', btn);
+}
 function putBack(changeId) {
   const c = item.changes.find(x => +x.id === changeId), text = Object.fromEntries(Object.entries(c.was).filter(([k]) => ['title', 'story', 'punchline'].includes(k)));
   if (confirm('Put the text from before this change back on the joke? You can undo that here too.')) act(api('PATCH', `/api/admin/jokes/${item.joke.id}`, text), 'The earlier text is back.');
@@ -431,6 +456,8 @@ function itemHistory(d) {
     ...d.media.flatMap(m => [{ at: m.added_at, html: `${m.kind === 'video' ? 'Video' : 'Recording'} by ${esc(m.performer || 'somebody')} added` }, ...(m.removed_at ? [{ at: m.removed_at, html: `${m.kind === 'video' ? 'Video' : 'Recording'} taken off` }] : [])]),
     ...d.changes.map(c => { const texts = Object.keys(c.was).filter(k => ['title', 'story', 'punchline'].includes(k));
       return { at: c.at, html: `${esc(changeText(c.became).replace(/^\w/, x => x.toUpperCase()))}${texts.length ? `<details><summary class="d-soft" style="cursor:pointer">See the text from before</summary><small>${texts.map(k => esc(c.was[k])).join('\n\n')}</small><button class="pill" style="margin-top:8px" onclick="putBack(${c.id})">Put this back</button></details>` : ''}` }; }),
+    ...d.asks.flatMap(a => [{ at: a.asked, html: `${esc(askedText(a.note))}${a.taken_back ? ' (taken back)' : ''}` },
+      ...(a.answered ? [{ at: a.answered, html: `${a.repaired ? 'Claude wrote a new version' : 'Claude answered'}${a.answer ? `: ${esc(a.answer)}` : ''}` }] : [])]),
     ...d.reports.map(r => ({ at: r.at, html: `Reported by a visitor: ${esc(r.reason || 'no reason given')}` }))
   ].sort((a, b) => new Date(b.at) - new Date(a.at));
   return lines.map(l => `<div class="d-line"><time>${l.day ? shortDay(l.at.slice(0, 10)) : when(l.at)}</time><div>${l.html}</div></div>`).join('') + '<p class="d-soft" style="margin-top:10px">Changes to the text have been noted since Dec 31, 2026.</p>';
@@ -483,3 +510,4 @@ function route(stay) {
 addEventListener('hashchange', route);
 route();
 loadDashboard();
+loadReports(); // here, because it needs askBox
