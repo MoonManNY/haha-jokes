@@ -150,6 +150,7 @@ function page({ site, path, title, description, image, body }) {
 ${body}
 <a class="cta" href="/">Get a random joke</a>
 </main>
+<script src="/counter.js"></script>
 </body>
 </html>`;
 }
