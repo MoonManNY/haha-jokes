@@ -499,12 +499,14 @@ async function insertJoke(joke) {
 }
 
 // ── Get next joke (with simple recommendation) ────────────────
-async function getNextJoke(sessionId, category, adult = false, categories = null, humor = null) {
+// only: external_ids to choose from, or null for every joke
+async function getNextJoke(sessionId, category, adult = false, categories = null, humor = null, only = null) {
   const pick = async (names, notes) => {
     const params = [sessionId];
     let more = '';
     if (names) { params.push(names); more += ` AND category = ANY($${params.length})`; }
     if (notes) { params.push(notes); more += ` AND ${hasHumor(params.length)}`; }
+    if (only)  { params.push(only);  more += ` AND external_id = ANY($${params.length})`; }
     const { rows } = await pool.query(`
       SELECT * FROM jokes
       WHERE id NOT IN (SELECT joke_id FROM user_ratings WHERE session_id = $1)
@@ -695,7 +697,8 @@ async function getTotalCount() {
 }
 
 // ── Full-text search ──────────────────────────────────────────
-async function searchJokes(query, sessionId, adult = false) {
+// only: external_ids to search in, or null for every joke. With it, an empty query finds all of them.
+async function searchJokes(query, sessionId, adult = false, only = null) {
   const q = `%${query}%`;
   const { rows } = await pool.query(`
     SELECT j.*,
@@ -709,9 +712,10 @@ async function searchJokes(query, sessionId, adult = false) {
        OR j.story      ILIKE $2
        OR j.punchline  ILIKE $2
        OR j.category   ILIKE $2)
-    ORDER BY j.is_hot DESC, (j.funny_count + j.really_count) DESC
-    LIMIT 40
-  `, [sessionId, q]);
+      AND ($3::text[] IS NULL OR j.external_id = ANY($3))
+    ORDER BY ${only ? 'j.quality DESC NULLS LAST, j.id' : 'j.is_hot DESC, (j.funny_count + j.really_count) DESC'}
+    LIMIT ${only ? 1000 : 40}
+  `, [sessionId, q, only]);
   return rows;
 }
 
@@ -1040,14 +1044,23 @@ async function confirmByToken(token) {
 }
 
 // Rates a joke from the buttons in the welcome email, in the subscriber's own history.
-// Returns null if the link no longer works, otherwise whether the digest is confirmed yet.
+// Saving a rating also confirms the weekly email. Returns null if the link no longer works.
 async function rateByToken(token, jokeId, rating) {
   const { rows: [sub] } = await pool.query(
-    'SELECT session_id, confirmed_at FROM email_subscribers WHERE confirm_token = $1 AND active = 1', [token]
+    'SELECT session_id, unsub_token FROM email_subscribers WHERE confirm_token = $1 AND active = 1', [token]
   );
   if (!sub?.session_id || !await getPublicJokeById(jokeId)) return null;
   await rateJoke(sub.session_id, jokeId, rating);
-  return { confirmed: !!sub.confirmed_at };
+  if (!await confirmByToken(token)) return null; // unsubscribed in the meantime
+  return { unsubToken: sub.unsub_token };
+}
+
+// Whether this link belongs to someone who already gets the weekly email
+async function isTokenConfirmed(token) {
+  const { rowCount } = await pool.query(
+    'SELECT 1 FROM email_subscribers WHERE confirm_token = $1 AND active = 1 AND confirmed_at IS NOT NULL', [token]
+  );
+  return rowCount > 0;
 }
 
 // Everyone who asked for the digest, including people who haven't confirmed yet
@@ -2466,7 +2479,7 @@ module.exports = {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
-  requestDigest, allowConfirmResend, confirmByToken, rateByToken,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
   getSubscribers, unsubscribeByToken,
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getDigestJokes,
   getAutoDigest, setAutoDigest, getAutoDigestSlot,

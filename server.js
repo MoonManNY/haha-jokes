@@ -13,7 +13,7 @@ const {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
-  requestDigest, allowConfirmResend, confirmByToken, rateByToken,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
   getSubscribers, unsubscribeByToken, getAutoDigest, setAutoDigest,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   countListen, getListens,
@@ -35,7 +35,7 @@ const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList } = require('./topics');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown } = require('./whole');
-const { audioFor, clips } = require('./joke-audio');
+const { audioFor, audioIds, clips } = require('./joke-audio');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule } = require('./digest');
 const { checkNickname } = require('./leaderboard');
@@ -207,6 +207,8 @@ app.post('/api/look', visitLimiter, async (req, res) => {
 
 // nsfw=1 asks for the 18+ section: only 18+ jokes. Without it there are none.
 const isAdult = req => req.query.nsfw === '1';
+// audio=1 asks for jokes with a recording only
+const onlyAudio = req => req.query.audio === '1' ? audioIds : null;
 
 // Next joke to show
 app.get('/api/jokes/next', async (req, res) => {
@@ -217,7 +219,7 @@ app.get('/api/jokes/next', async (req, res) => {
     // like=5 asks for the next joke of the same kind as joke 5
     const joke = req.query.like
       ? await getJokeLike(parseInt(req.query.like) || 0, req.sid, isAdult(req))
-      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null);
+      : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null, onlyAudio(req));
     if (!joke) return res.json({ done: true });
     res.json(publicJoke(joke));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -296,8 +298,9 @@ app.get('/api/count', async (_req, res) => {
 app.get('/api/jokes/search', async (req, res) => {
   try {
     const q = (req.query.q || '').trim();
-    if (q.length < 2) return res.json([]);
-    res.json((await searchJokes(q, req.sid, isAdult(req))).map(publicJoke));
+    const only = onlyAudio(req);
+    if (q.length < 2 && !(only && !q)) return res.json([]);
+    res.json((await searchJokes(q, req.sid, isAdult(req), only)).map(publicJoke));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -548,15 +551,18 @@ app.post('/confirm/:token', async (req, res) => {
   } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
-// Rating buttons in the welcome email. The choice is highlighted and one tap saves it.
+// Rating buttons in our emails. The choice is highlighted and one tap saves it. Saving also
+// confirms the weekly email (John's decision, 2026-12-30), so the page says so first.
 const EMAIL_RATINGS = { really: '🤣 Really Funny', funny: '😄 Funny', not: '😑 Not Funny' };
 
-app.get('/rate/:token/:id(\\d+)/:rating(really|funny|not)', (req, res) => {
+app.get('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) => {
   const { token, id, rating } = req.params;
   const others = Object.keys(EMAIL_RATINGS).filter(r => r !== rating);
   const form = (r, label, cls) => `<form method="post" action="/rate/${encodeURIComponent(token)}/${id}/${r}"><button class="${cls}">${label}</button></form>`;
+  const signedUp = await isTokenConfirmed(token).catch(() => false);
+  const note = signedUp ? '' : '<p>This also signs you up for the 5 funniest jokes every week. Unsubscribe any time.</p>';
   res.send(emailLinkPage('Rate this joke',
-    `<h1>${EMAIL_RATINGS[rating]}?</h1>${form(rating, 'Save my rating', '')}<p>Changed your mind?</p>` +
+    `<h1>${EMAIL_RATINGS[rating]}?</h1>${form(rating, 'Save my rating', '')}${note}<p>Changed your mind?</p>` +
     others.map(r => form(r, EMAIL_RATINGS[r], 'alt')).join('')));
 });
 
@@ -565,8 +571,9 @@ app.post('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) =>
     const { token, id, rating } = req.params;
     const result = await rateByToken(token, Number(id), rating);
     if (!result) return res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>You can still rate jokes on the site.</p><br/><a href="/">Go to HaHa.com</a>'));
-    const more = result.confirmed ? '' : `<p>Want the top 5 jokes every week?</p><form method="post" action="/confirm/${encodeURIComponent(token)}"><button>Yes, send me jokes</button></form>`;
-    res.send(emailLinkPage('Rating saved', `<h1>Rating saved!</h1><p>${EMAIL_RATINGS[rating]}. It's in your HaHa.com ratings.</p>${more}<br/><a href="/">Go to HaHa.com</a>`));
+    res.send(emailLinkPage('Rating saved', `<h1>Thanks for the rating!</h1><p>${EMAIL_RATINGS[rating]}. It's in your HaHa.com ratings.</p>
+<p>You're signed up for the weekly email with the 5 funniest jokes.</p><br/><a href="/">Go to HaHa.com</a><br/><br/>
+<p>Don't want the weekly email?</p><form method="post" action="/unsubscribe/${encodeURIComponent(result.unsubToken)}"><button class="alt">Unsubscribe</button></form>`));
   } catch (e) { res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
