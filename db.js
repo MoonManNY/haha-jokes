@@ -951,7 +951,7 @@ async function getFinder() {
   if (finder && Date.now() - finderAt < FINDER_MINUTES * 60000) return finder;
   loadingFinder ??= pool.query(`
     SELECT j.id, j.external_id, j.category, ${SCAN_NOTES} AS scan
-    FROM jokes j JOIN joke_scans s ON s.joke_id = j.id WHERE ${LIVE}
+    FROM jokes j JOIN joke_scans s ON s.joke_id = j.id WHERE ${LIVE} AND ${READ}
   `).then(({ rows }) => { finder = new JokeFinder(rows); finderAt = Date.now(); return finder; })
     .finally(() => { loadingFinder = null; });
   return loadingFinder;
@@ -962,7 +962,7 @@ const SCAN_NOTES = ['topics', 'categories', 'humor', 'format', 'tone', 'age', 's
 // The joke most like this one that the visitor hasn't rated or skipped, or null when they have seen all of them
 async function getJokeLike(jokeId, sessionId, adult = false) {
   const { rows: [joke] } = await pool.query(`
-    SELECT j.*, CASE WHEN s.joke_id IS NOT NULL THEN ${SCAN_NOTES} END AS scan
+    SELECT j.*, CASE WHEN ${READ} THEN ${SCAN_NOTES} END AS scan
     FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id WHERE j.id = $1 AND ${LIVE}
   `, [jokeId]);
   if (!joke) return null;
@@ -1602,7 +1602,7 @@ async function getCheckedJokes() {
   return rows.map(({ scan: { categories, format, tone, age, words, sensitive, needs, ratings }, ...joke }) =>
     ({ ...joke, scan: { categories, format, tone, age, words, sensitive, needs, edge: ratings.edge } }));
 }
-const FINISHED = "s.repair IS DISTINCT FROM 'waiting' AND s.visible IS DISTINCT FROM 'ask'";
+const FINISHED = "s.data ? 'ratings' AND s.repair IS DISTINCT FROM 'waiting' AND s.visible IS DISTINCT FROM 'ask'";
 
 async function isChecked(jokeId) {
   const { rowCount } = await pool.query(`SELECT 1 FROM joke_scans s WHERE s.joke_id = $1 AND ${FINISHED}`, [jokeId]);
@@ -1869,9 +1869,15 @@ async function undoHandEdit(jokeId) {
 //   pending: John can't decide yet. The joke waits on its own list, and "Approve all" leaves it alone.
 //   ai_ask:  what John wants AI to change (see applyFixes). Until it is settled the joke is on that list only.
 //   by_request: the new text is John's own or was made for him, so it shows also when the joke is off the site.
+// A joke that Claude hasn't read yet gets a row without notes (data has no ratings, see READ) when John
+// asks for something on it. Its scan fills that in later, and what John decided stays.
 // Storing a scan settles whether the joke is 18+ (never against the admin page's choice), hides the
 // jokes with advice 'hide', and lets held back and waiting jokes with advice 'keep' onto the site. A waiting
 // joke with advice 'review' stays off the site until John decides.
+const READ = "s.data ? 'ratings'";
+const keepRow = (jokeId, db = pool) => db.query(
+  "INSERT INTO joke_scans (joke_id, data) SELECT id, '{}' FROM jokes WHERE id = $1 ON CONFLICT DO NOTHING", [jokeId]);
+
 async function applyScans() {
   // The picked jokes already have their final text, so there is nothing to repair in them
   const scans = [...jokeScans, ...readyJokes.map(({ story, punchline, title, source, category, ...scan }) => scan)];
@@ -1882,14 +1888,19 @@ async function applyScans() {
         SELECT * FROM unnest($1::text[], $2::text[], $3::jsonb[], $4::text[], $5::text[], $6::text[], $7::date[])
           AS t(external_id, source, data, advice, story, punchline, scanned_at)
       )
-      INSERT INTO joke_scans (joke_id, data, new_story, new_punchline, repair, visible, scanned_at)
+      INSERT INTO joke_scans AS s (joke_id, data, new_story, new_punchline, repair, visible, scanned_at)
       SELECT DISTINCT ON (j.id) j.id, s.data, s.story, s.punchline,
              CASE WHEN s.story IS NOT NULL THEN 'waiting' END,
              CASE WHEN j.is_archived = 1 AND j.is_waiting = 0 THEN NULL WHEN s.advice = 'hide' THEN 'hidden' WHEN s.advice = 'review' THEN 'ask' END,
              s.scanned_at
       FROM s JOIN jokes j ON j.external_id = s.external_id AND j.source = s.source
       ORDER BY j.id
-      ON CONFLICT DO NOTHING RETURNING joke_id
+      ON CONFLICT (joke_id) DO UPDATE SET data = EXCLUDED.data || s.data, scanned_at = EXCLUDED.scanned_at,
+        new_story = CASE WHEN s.repair IS NULL THEN EXCLUDED.new_story ELSE s.new_story END,
+        new_punchline = CASE WHEN s.repair IS NULL THEN EXCLUDED.new_punchline ELSE s.new_punchline END,
+        repair = COALESCE(s.repair, EXCLUDED.repair), visible = COALESCE(s.visible, EXCLUDED.visible)
+      WHERE NOT ${READ}
+      RETURNING joke_id
     `, [col(s => s.id), col(s => SCAN_SOURCES[s.id.split('_')[0]]), col(({ story, punchline, ...data }) => JSON.stringify(data)),
       col(s => s.advice), col(s => s.story ?? null), col(s => s.punchline ?? null), col(s => s.scanned)]);
     if (!rows.length) return 0;
@@ -2024,7 +2035,7 @@ const UNTOUCHED = 'NOT s.pending AND s.ai_ask IS NULL';
 const SCAN_VIEWS = {
   repairs: `${REPAIR} AND ${UNTOUCHED}`,
   ask: `${ASK} AND ${UNTOUCHED}`,
-  pending: `s.pending AND s.ai_ask IS NULL AND ((${REPAIR}) OR (${ASK}))`,
+  pending: `s.pending AND s.ai_ask IS NULL AND ((${REPAIR}) OR (${ASK}) OR (j.is_archived = 0 AND j.is_low = 0))`,
   ai: 's.ai_ask IS NOT NULL',
   approved: "s.repair = 'applied'",
   hidden: "s.visible = 'hidden' AND j.is_archived = 1",
@@ -2034,7 +2045,7 @@ const SCAN_VIEWS = {
 async function getScans(view, offset = 0, limit = 10) {
   const where = SCAN_VIEWS[view] || SCAN_VIEWS.repairs;
   const { rows: [counts] } = await pool.query(`
-    SELECT COUNT(*)::int AS scanned, ${Object.entries(SCAN_VIEWS).map(([k, w]) => `COUNT(*) FILTER (WHERE ${w})::int AS ${k}`).join(', ')}
+    SELECT COUNT(*) FILTER (WHERE ${READ})::int AS scanned, ${Object.entries(SCAN_VIEWS).map(([k, w]) => `COUNT(*) FILTER (WHERE ${w})::int AS ${k}`).join(', ')}
     FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
   `);
   const { rows } = await pool.query(`
@@ -2159,6 +2170,7 @@ async function undoRepairs(jokeId = null) {
 
 // John can't decide on a joke yet (or takes it off the pending list again)
 async function setPending(jokeId, pending) {
+  if (pending) await keepRow(jokeId);
   const { rowCount } = await pool.query('UPDATE joke_scans SET pending = $2 WHERE joke_id = $1', [jokeId, pending]);
   return { changed: rowCount };
 }
@@ -2167,6 +2179,7 @@ async function setPending(jokeId, pending) {
 // words the joke already has means that the waiting repair isn't wanted.
 async function editScan(jokeId, story, punchline) {
   return inTransaction(async client => {
+    await keepRow(jokeId, client);
     const { rows: [j] } = await client.query(`
       SELECT j.story, j.punchline, s.repair, s.new_story, s.new_punchline, s.old_story, s.old_punchline
       FROM joke_scans s JOIN jokes j ON j.id = s.joke_id WHERE j.id = $1 FOR UPDATE`, [jokeId]);
@@ -2195,6 +2208,7 @@ async function editScan(jokeId, story, punchline) {
 // repairs to approve, or only an answer. An answer belongs to one note, by the time it was written, and
 // a joke whose words changed since Claude read it (was) is left for the next time.
 async function askAi(jokeId, note) {
+  if (note) await keepRow(jokeId);
   const { rowCount } = await pool.query(`
     UPDATE joke_scans SET ai_ask = $2, ai_asked = CASE WHEN $2::text IS NULL THEN NULL ELSE date_trunc('milliseconds', NOW()) END, ai_answer = NULL
     WHERE joke_id = $1`, [jokeId, note || null]);
@@ -2233,16 +2247,26 @@ async function applyFixes(fixes = jokeFixes) {
   return rowCount;
 }
 
-// John's answer for a joke the scan hid or wasn't sure about
+// John's answer for a joke the scan hid or wasn't sure about, or that waits under Pending
 async function decideScan(jokeId, show) {
   const { rowCount } = await pool.query(
     `UPDATE joke_scans SET visible = $2, pending = FALSE WHERE joke_id = $1
-     AND (visible IS NOT NULL OR joke_id IN (SELECT id FROM jokes WHERE is_low = 1))`, [jokeId, show ? 'shown' : 'removed']);
+     AND (visible IS NOT NULL OR pending OR joke_id IN (SELECT id FROM jokes WHERE is_low = 1))`, [jokeId, show ? 'shown' : 'removed']);
   if (rowCount) {
     await archiveJoke(jokeId, !show);
     await applyQuality();
   }
   return { changed: rowCount };
+}
+
+// What the admin's box on the site shows about a joke
+async function getOwnerJoke(jokeId) {
+  const { rows: [joke] } = await pool.query(`
+    SELECT j.id, COALESCE(j.safe_title, j.title) AS title, j.story, j.punchline, COALESCE(j.no_punch, FALSE) AS no_punch, j.is_nsfw,
+           j.source, j.external_id, j.quality, COALESCE(s.pending, FALSE) AS pending, s.ai_ask, s.ai_answer,
+           COALESCE(s.repair = 'waiting', FALSE) AS repair_waits
+    FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id WHERE j.id = $1`, [jokeId]);
+  return joke || null;
 }
 
 // ── Quality bar ───────────────────────────────────────────────
@@ -2493,7 +2517,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, applyNotes, applyWhole, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getAiNotes, applyFixes, undoHandEdit,
+  getHandEdits, applyNotes, applyWhole, getScans, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, applyFixes, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches,
   pool
