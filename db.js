@@ -720,16 +720,19 @@ async function getWelcomeJoke(sessionId, excludeIds = []) {
 
 // The jokes the site may choose for an email (mild.js), best first. `scan` has what the reading run noted.
 async function getMildJokes(maxLength = 1000) {
+  // Our own classics were never scanned: for them the size of the laugh stands in for the rating
+  const quality = 'COALESCE(j.quality, CASE n.laugh WHEN 3 THEN 9 WHEN 2 THEN 8 END)';
   const { rows } = await pool.query(`
-    SELECT j.*, j.funny_count + j.really_count AS liked, s.data AS scan
-    FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
-    WHERE ${LIVE} AND ${inSection(false)} AND j.quality >= $1 AND LENGTH(j.story) + LENGTH(j.punchline) <= $2
-      AND s.data->>'tone' = 'clean' AND s.data->>'age' = 'all'
+    SELECT j.*, ${quality} AS quality, j.funny_count + j.really_count AS liked, s.data AS scan, n.email_ok
+    FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id LEFT JOIN joke_notes n ON n.joke_id = j.id
+    WHERE ${LIVE} AND ${inSection(false)} AND ${quality} >= $1 AND LENGTH(j.story) + LENGTH(j.punchline) <= $2
+      AND n.email_ok IS DISTINCT FROM FALSE
       -- The text may still be broken, and the rating is for the repaired one
-      AND s.repair IS DISTINCT FROM 'waiting' AND NOT s.pending
+      AND s.repair IS DISTINCT FROM 'waiting' AND s.pending IS NOT TRUE
       AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.joke_id = j.id AND r.resolved = 0)
   `, [MIN_QUALITY, maxLength]);
-  return rows.filter(j => isMild(j, j.scan)).map(j => ({ ...j, score: emailScore(j) })).filter(j => j.score !== null)
+  // An empty scan row only keeps a note for a joke that nobody has read
+  return rows.filter(j => isMild(j, j.scan?.ratings ? j.scan : null, j.email_ok)).map(j => ({ ...j, score: emailScore(j) })).filter(j => j.score !== null)
     .sort((a, b) => b.score - a.score || a.id - b.id);
 }
 

@@ -19,6 +19,13 @@ test('only mild jokes that Claude has read get into an email', () => {
   assert.ok(!isMild(joke(1, { punchline: 'Run like hell!' }), scan()));
 });
 
+test('the mark for emails goes first, and never lets sex or politics in', () => {
+  assert.ok(!isMild(joke(1), scan(), false));
+  assert.ok(isMild(joke(1), null, true), 'our own classics have no scan');
+  assert.ok(isMild(joke(1), scan({ sensitive: ['religion'], humor: ['insult'], ratings: { edge: 3 } }), true));
+  for (const bad of [{ sensitive: ['sex'] }, { sensitive: ['politics'] }, { age: 'teen' }, { ratings: { edge: 5 } }]) assert.ok(!isMild(joke(1), scan(bad), true), JSON.stringify(bad));
+});
+
 test('the visitors decide once three of them rated a joke', () => {
   assert.strictEqual(emailScore({ quality: 9, liked: 0, not_count: 2 }), 9);
   assert.strictEqual(emailScore({ quality: 9, liked: 1, not_count: 3 }), null);

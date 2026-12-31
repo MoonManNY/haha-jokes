@@ -10,12 +10,17 @@ const MAX_EDGE = 2;     // of 10
 const MIN_QUALITY = 8;  // of 10
 
 // scan: what the reading run noted about a joke (joke-scans.json)
-function isMild(joke, scan) {
-  return !!scan && scan.advice === 'keep' && !scan.adult && scan.tone === 'clean' && scan.age === 'all' &&
-    scan.ratings?.edge <= MAX_EDGE &&
-    !(scan.sensitive || []).some(s => NOT_ABOUT.has(s)) &&
-    !(scan.humor || []).some(h => NOT_THIS_HUMOR.has(h)) &&
-    !NOT_THESE_WORDS.test(`${joke.title} ${joke.category} ${joke.story} ${joke.punchline}`);
+// marked: the later run's answer to whether it suits an email (joke_notes.email_ok), or null when it has none.
+// A yes lets in gentle teasing and a priest at the gates of heaven, but these still keep a joke out.
+const NEVER_ABOUT = new Set(['sex', 'sexuality', 'race', 'politics', 'disability', 'drugs', 'swearing', 'cheating']);
+function isMild(joke, scan, marked = null) {
+  if (marked === false || NOT_THESE_WORDS.test(`${joke.title} ${joke.category} ${joke.story} ${joke.punchline}`)) return false;
+  if (!scan) return marked === true;
+  if (scan.advice !== 'keep' || scan.adult || scan.age !== 'all') return false;
+  const sensitive = scan.sensitive || [];
+  if (marked) return scan.tone !== 'offensive' && scan.ratings?.edge <= MAX_EDGE + 1 && !sensitive.some(s => NEVER_ABOUT.has(s));
+  return scan.tone === 'clean' && scan.ratings?.edge <= MAX_EDGE && !sensitive.some(s => NOT_ABOUT.has(s)) &&
+    !(scan.humor || []).some(h => NOT_THIS_HUMOR.has(h));
 }
 
 // What visitors say counts for more than Claude's rating, once a few of them have answered.
