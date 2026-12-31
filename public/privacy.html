@@ -74,13 +74,15 @@ button:focus-visible,a:focus-visible{outline:3px solid #ffb347;outline-offset:2p
 <p>We'll put the new date at the top. If it's a big change, we'll say so on the site.</p>
 <p><a href="/">Back to the jokes</a></p>
 </main>
+<script src="/keep.js"></script>
 <script>
 const KEY = 'haha_no_count', stop = document.getElementById('stop'), erase = document.getElementById('erase'), say = document.getElementById('say');
 const off = () => !!localStorage.getItem(KEY);
 const show = () => { stop.textContent = off() ? 'Count me in again' : 'Stop counting me'; };
 show();
 stop.onclick = () => {
-  if (off()) localStorage.removeItem(KEY); else { localStorage.setItem(KEY, '1'); localStorage.removeItem('haha_unsent'); }
+  if (off()) { localStorage.removeItem(KEY); document.cookie = KEY + '=; path=/; max-age=0'; } else { localStorage.setItem(KEY, '1'); localStorage.removeItem('haha_unsent'); }
+  if (off()) document.cookie = KEY + '=1; path=/; max-age=31536000; samesite=lax' + (location.protocol === 'https:' ? '; secure' : '');
   show();
   say.textContent = off() ? "Done. From now on you're a mysterious stranger. We'll assume you're laughing." : 'Welcome back to the audience!';
 };

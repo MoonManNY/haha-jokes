@@ -1,17 +1,18 @@
 {
+  "id": "/",
   "name": "HaHa.com — World's Funniest Jokes",
   "short_name": "HaHa.com",
   "description": "Discover, rate and share the world's funniest jokes. New jokes every day.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#08080f",
-  "theme_color": "#ff3c6e",
+  "theme_color": "#08080f",
   "orientation": "portrait-primary",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "categories": ["entertainment", "lifestyle"],
-  "shortcuts": [
-    { "name": "Joke of the Day", "url": "/", "description": "See today's featured joke" }
-  ]
+  "categories": ["entertainment", "lifestyle"]
 }
