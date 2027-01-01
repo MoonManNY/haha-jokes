@@ -1,0 +1,35 @@
+/* The DGI button (Don't Get It) and its note, which says why a joke is funny (dgi.js). The same in every look. */
+.card-foot{position:relative}
+.dgi-btn{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 13px 0 7px;border-radius:50px;border:1px solid rgba(255,213,74,.55);
+  background:rgba(255,213,74,.12);color:#ffe08a;font:inherit;font-size:14px;font-weight:800;letter-spacing:.6px;cursor:pointer}
+.dgi-btn:hover{border-color:#ffd54a;color:#fff}
+.dgi-btn svg{width:36px;height:34px;flex:none;overflow:visible}
+.dgi-btn:hover svg{animation:dgi-shrug .5s ease-in-out 2}
+.dgi-note{flex:none;box-sizing:border-box;border-radius:16px;background:#fff3c4;color:#2b1c00;padding:14px 16px;display:flex;flex-direction:column;gap:10px;
+  font-size:16px;line-height:1.5;text-align:left;cursor:auto;user-select:text;-webkit-user-select:text;animation:dgi-open .28s ease-out}
+.dgi-note b{display:block;font-size:17px;font-weight:800;line-height:1.3}
+.dgi-note small{display:block;font-size:14px;line-height:1.35;color:#6b4e10}
+.dgi-hi{display:flex;align-items:center;gap:12px}
+.dgi-hi svg{width:44px;height:42px;flex:none;animation:dgi-giggle .22s ease-in-out 6}
+.dgi-do{display:flex;flex-wrap:wrap;gap:8px}
+.dgi-do button{min-height:44px;padding:0 15px;border-radius:50px;border:1px solid #8a6a1f;background:none;color:#4a3200;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.dgi-do button:first-child{background:#2b1c00;border-color:#2b1c00;color:#ffe08a}
+.dgi-note.say{font-size:15px;font-weight:700;padding:10px 16px}
+/* A video keeps its place: the note lies over the lower part of it */
+.has-video .card-foot .dgi-note{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:3;max-height:min(44dvh,560px);overflow-y:auto;box-shadow:0 8px 30px #000}
+/* Room for the button on phones: there Share is only its picture, with its name for screen readers */
+@media(max-width:480px){
+  .card-foot:has(.dgi-btn){gap:6px}
+  .card-foot:has(.dgi-btn) .share-btn:has(span){min-width:44px;padding:0}
+  .card-foot:has(.dgi-btn) .share-btn span{display:none}
+}
+@keyframes dgi-shrug{50%{transform:translateY(-4px) rotate(-5deg)}}
+@keyframes dgi-giggle{50%{transform:translateY(-3px) rotate(6deg)}}
+@keyframes dgi-open{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){.dgi-btn:hover svg,.dgi-note,.dgi-hi svg{animation:none}}
+.card-foot,.under{scroll-margin-bottom:14px}
+.act .dgi-note{margin-top:12px}
+.act .dgi-btn{gap:4px;padding:0 10px 0 5px}
+/* The chat is light */
+.under .dgi-btn,.under .dgi-btn:hover{background:#fff3c4;border-color:#c79a2c;color:#4a3200}
+.under .dgi-btn svg path[stroke="#fff"]{stroke:#4a3200}.under .dgi-btn svg circle[fill="#fff"]{fill:#4a3200}

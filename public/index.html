@@ -21,6 +21,7 @@
 <script src="/oops.js"></script>
 <script src="/club-seal.js"></script>
 <link rel="stylesheet" href="/invite.css"/>
+<link rel="stylesheet" href="/dgi.css"/>
 <style>
 /* ── Variables ───────────────────────────────────────────── */
 :root{
@@ -1504,7 +1505,8 @@ function buildCard(joke, isDaily = false) {
     ${(joke.audio || joke.video) && joke.punchline ? coveredPunch(joke) : punchHtml(joke)}
     <div class="card-foot">
       ${likeButton(joke)}
-      <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">🔗 Share</button>
+      <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)" aria-label="Share">🔗<span> Share</span></button>
+      ${dgiButton(joke)}
       <button class="report-btn" onclick="openReport(${joke.id},event)" aria-label="Report">🚩<span> Report</span></button>
     </div>`;
   return el;
@@ -3423,6 +3425,7 @@ async function pickLook(id) {
 </script>
 <!--look-->
 <script src="/invite.js"></script>
+<script src="/dgi.js"></script>
 <script src="/counter.js"></script>
 <script>
 // ═══════════════════════════════════════════════════════════

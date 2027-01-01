@@ -397,7 +397,7 @@ async function initDb() {
       before JSONB NOT NULL, after JSONB, PRIMARY KEY (bulk_id, joke_id)
     )`);
   // Why each joke is funny, for people who don't get it (joke-notes.json). In a table of its own, so that
-  // it can't reach visitors along with the joke's other columns before we decide to show it.
+  // it doesn't reach visitors along with the joke's other columns, only when they ask (the DGI button).
   await pool.query(`
     CREATE TABLE IF NOT EXISTS joke_notes (
       joke_id   INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
@@ -2089,7 +2089,15 @@ async function applyScans() {
   });
 }
 
-// Stores joke-notes.json: why each joke is funny (joke_notes, not shown to visitors yet) and a title that
+// The jokes that have an explanation, and the explanation of one of them
+async function getExplainedIds() {
+  return (await pool.query("SELECT joke_id FROM joke_notes WHERE explainer <> ''")).rows.map(r => r.joke_id);
+}
+async function getExplainer(id) {
+  return (await pool.query('SELECT explainer FROM joke_notes WHERE joke_id = $1', [id])).rows[0]?.explainer || null;
+}
+
+// Stores joke-notes.json: why each joke is funny (joke_notes, for the DGI button) and a title that
 // doesn't give the punchline away, where the joke's own did. Unlike a scan, a note that changes in the
 // file is stored again, so notes can be added to jokes that were read long ago.
 // `from` is the title Claude read: if somebody gives the joke another title, that one is shown.
@@ -2743,7 +2751,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, applyNotes, applyWhole, getScans, getScanCounts, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, applyFixes, undoHandEdit,
+  getHandEdits, applyNotes, getExplainedIds, getExplainer, applyWhole, getScans, getScanCounts, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, applyFixes, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches,
   pool
