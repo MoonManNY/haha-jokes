@@ -536,7 +536,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .listen-btn .pause,.listen-btn.on .play{display:none}
 .listen-btn.on .pause{display:block}
 :is(.listen-btn,.watch-btn) small{font-size:14px;font-weight:600;opacity:.85}
-/* A joke with a recording keeps its last line to itself until somebody hears it or asks for it */
+/* A joke keeps its last line to itself until somebody hears it or asks for it */
 .covered{cursor:pointer;color:transparent;text-shadow:0 0 14px var(--a2);user-select:none;-webkit-user-select:none;min-height:56px}
 .covered::before{content:'Tap to show the punchline';position:absolute;inset:0;z-index:1;display:grid;place-items:center;
   font-size:15px;font-style:normal;color:#fff;text-shadow:0 0 6px #000,0 0 14px #000}
@@ -1486,7 +1486,7 @@ function storyHtml(story) {
 // Empty for lists and other jokes without a real punchline: those are all story
 const punchHtml = j => j.punchline ? `<div class="punchline">${esc(j.punchline)}</div>` : '';
 
-// Reading it before pressing Listen would spoil the recording
+// On the play page every punchline waits until somebody asks for it, or hears it
 const coveredPunch = j => `<div class="punchline covered" role="button" tabindex="0" aria-label="Show the punchline" onclick="uncover(this)"
   onkeydown="if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();uncover(this)}">${esc(j.punchline)}</div>`;
 function uncover(punch) {
@@ -1511,7 +1511,7 @@ function buildCard(joke, isDaily = false) {
     <div class="card-title">${esc(joke.title || joke.category)}</div>
     ${listenButton(joke)}
     <div class="card-story">${storyHtml(joke.story)}</div>
-    ${(joke.audio || joke.video) && joke.punchline ? coveredPunch(joke) : punchHtml(joke)}
+    ${joke.punchline ? coveredPunch(joke) : ''}
     <div class="card-foot">
       ${likeButton(joke)}
       <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)" aria-label="Share">🔗<span> Share</span></button>
@@ -1897,6 +1897,8 @@ document.addEventListener('keydown', e => {
   if (/^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ' && e.target.closest('button,a,summary')) return; // space presses the button
   if (activeView !== 'Play' || !currentJoke || document.querySelector('.modal-overlay.open')) return;
+  const covered = e.key === ' ' && document.querySelector('.card:last-of-type:not(.listen-only,.watch-only) .covered');
+  if (covered) { e.preventDefault(); return goToPunchline(); } // the first space shows the punchline, the next one skips
   if      (e.key==='1'||e.key==='n'||e.key==='N')  { e.preventDefault(); rate('not'); }
   else if (e.key==='2'||e.key==='f'||e.key==='F')                       { e.preventDefault(); rate('funny'); }
   else if (e.key==='3'||e.key==='r'||e.key==='R')                       { e.preventDefault(); rate('really'); }
