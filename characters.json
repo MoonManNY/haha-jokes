@@ -34,7 +34,7 @@
   {"name": "Bianca", "kind": "Woman, invented", "pic": "/cast/bianca.jpg"},
   {"name": "Astrid", "kind": "Woman, invented", "pic": "/cast/astrid.jpg"},
   {"name": "Adaeze", "kind": "Woman, invented", "pic": "/cast/adaeze.jpg"},
-  {"name": "Lucia", "kind": "Woman, invented", "pic": "/cast/lucia.jpg"},
+  {"name": "Lucia", "kind": "Woman, invented", "voice": "Quinn", "pic": "/cast/lucia.jpg"},
   {"name": "Jia", "kind": "Woman, invented", "pic": "/cast/jia.jpg"},
   {"name": "Saskia", "kind": "Woman, invented", "pic": "/cast/saskia.jpg"},
   {"name": "Mira", "kind": "Woman, invented", "pic": "/cast/mira.jpg"},
