@@ -6,7 +6,7 @@ const { v4: uuid } = require('uuid');
 const rateLimit = require('express-rate-limit');
 const { aiReviewDuplicates } = require('./deduplicator');
 const {
-  initDb, insertJoke, getNextJoke, rateJoke,
+  pool, initDb, insertJoke, getNextJoke, rateJoke,
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getExplainedIds, getExplainer, getDailyJoke,
@@ -54,6 +54,7 @@ const browser = require('./joke-browser');
 const adminRatings = require('./admin-ratings');
 const performers = require('./performers');
 const backup = require('./backup');
+const { makeLock, addressOf, same, sign, initSecret, waitText } = require('./admin-lock');
 const { report, watchAnswers, browserError } = require('./error-reports');
 const { readAnswers } = require('./answers');
 
@@ -110,6 +111,13 @@ function loginUrl(req) {
 const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Puns', 'Dark', 'Reddit'];
 
 // ── Admin auth (HTTP Basic) ────────────────────────────────────
+// Five wrong passwords close the admin page for a while (admin-lock.js)
+const lock = makeLock();
+function shutOut(req, res, text, seconds) {
+  res.set({ 'Retry-After': String(seconds), 'Cache-Control': 'no-store' }).status(429);
+  if (req.accepts(['json', 'html']) !== 'html') return res.json({ error: text, locked: true });
+  res.send(emailLinkPage('The admin page is locked', `<h1>🔒 Nice try</h1><p>${text}</p><br/><a href="/">Read some jokes while you wait</a>`));
+}
 function adminAuth(req, res, next) {
   const pw = process.env.ADMIN_PASSWORD;
   if (!pw) return next(); // no password set → open in dev
@@ -118,19 +126,27 @@ function adminAuth(req, res, next) {
     res.set('WWW-Authenticate', 'Basic realm="HaHa Admin"');
     return res.status(401).send('Admin access required');
   }
+  const address = addressOf(req.ip);
+  const locked = wait => shutOut(req, res, `Too many wrong passwords. Try again in ${waitText(wait)}.`, Math.ceil(wait / 1000));
+  // Also for the right password: otherwise a guess would show that it was right
+  if (lock.wait(address)) return locked(lock.wait(address));
+  if (lock.busy() && !isAdmin(req)) return shutOut(req, res, 'Somebody is guessing passwords, so for now the admin page only opens in a browser that has been here before.', 3600);
   const decoded = Buffer.from(auth.slice(6), 'base64').toString();
   const pass = decoded.split(':').slice(1).join(':'); // support colons in password
-  if (pass !== pw) {
+  if (!same(pass, pw)) {
+    lock.wrong(address, pass);
+    if (lock.wait(address)) return locked(lock.wait(address));
     res.set('WWW-Authenticate', 'Basic realm="HaHa Admin"');
     return res.status(401).send('Invalid password');
   }
+  lock.right(address);
   next();
 }
 
 // Opening the admin page also leaves a signed cookie, so the site itself knows the admin and can show
 // a Remove button on jokes. A new admin password makes old cookies useless.
 const ADMIN_COOKIE_DAYS = 90;
-const signAdmin = until => crypto.createHmac('sha256', process.env.ADMIN_PASSWORD || '').update(`haha-admin:${until}`).digest('hex');
+const signAdmin = until => sign(`haha-admin:${until}`);
 
 function rememberAdmin(req, res, next) {
   const until = Date.now() + ADMIN_COOKIE_DAYS * 864e5;
@@ -1906,6 +1922,8 @@ process.on('uncaughtException', async err => {
 });
 
 initDb()
+  // Without the database the secret is a new one at each start, and the admin only has to open the admin page again
+  .then(() => initSecret(pool).catch(err => console.warn('[Admin] Could not keep the secret:', err.message)))
   .then(looks.initLooks)
   .then(() => getExplainedIds().then(ids => { explained = new Set(ids); }).catch(err => console.warn('[DGI] Could not start:', err.message)))
   // The site must work without the club

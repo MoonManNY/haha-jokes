@@ -3,12 +3,12 @@
 //
 // "members_until": "2027-01-08T17:00:00Z" keeps a new video in the members' room until then. Until that
 // moment the site says nothing about it elsewhere, and its files need a key that only members get.
-const crypto = require('crypto');
+const { sign } = require('./admin-lock');
 const videos = require('./joke-video.json');
 
 const until = v => v.members_until ? Date.parse(v.members_until) : 0;
 const isEarly = (v, now = Date.now()) => until(v) > now;
-const keyFor = v => crypto.createHmac('sha256', process.env.ADMIN_PASSWORD || '').update('early:' + v.file).digest('hex').slice(0, 24);
+const keyFor = v => sign('early:' + v.file).slice(0, 24);
 
 function describe(v, now) {
   const key = isEarly(v, now) ? '?m=' + keyFor(v) : '';
