@@ -56,6 +56,15 @@ function todaysJoke(jokes, now = new Date()) {
   return best[(day * 7) % best.length]; // 7 steps at a time, so two days in a row are not neighbors on the page
 }
 
+// A note for the lunch box. Folded in half, Dad is on the front and the punchline on the back, which is why
+// that half is upside down. The page shows one, and dad-files/dad.js makes the printed sheet out of copies of it.
+const LOGO = '<b class="logo"><span>😂</span> HaHa.com</b>';
+const noteDad = DAD.replaceAll('flannel', 'flannel-note').replace('viewBox="0 0 320 420"', 'viewBox="62 42 196 236"');
+const lunchNote = (story, punch) => `<div class="slip">
+<div class="half front"><i class="plaid"></i><div class="peek">${noteDad}</div><p class="ask">${story}</p>${LOGO}</div>
+<div class="half back"><i class="plaid"></i><p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${LOGO}</div>
+</div>`;
+
 // Goes in a lunch box without a second look
 const forKids = j => j.scan.age === 'all' && j.scan.tone === 'clean' && j.scan.edge <= 1 && !j.scan.sensitive.length && !j.scan.needs;
 
@@ -160,10 +169,10 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 <section class="lunch" aria-labelledby="lunchTitle">
 <div>
 <h2 id="lunchTitle"><span class="label red">Lunch box notes</span></h2>
-<p class="lead">Eight jokes on one sheet, with the punchline upside down at the bottom. Cut, fold, pack, and deny everything.</p>
-<button id="print" class="big">Print 8 notes</button>
+<p class="lead">Six jokes on one sheet: one for every school day, and a spare. Cut them out, fold them in half, and the punchline ends up on the back. Pack, and deny everything.</p>
+<button id="print" class="big">Print 6 notes</button>
 </div>
-<div class="paper" aria-hidden="true"><p>Your child reads this part out loud.</p><p class="flip">And the whole table groans here.</p></div>
+<div class="sample" aria-hidden="true">${lunchNote('Your child reads this part out loud...', '...and the whole table groans here.')}</div>
 </section>
 <section class="manual" aria-labelledby="manualTitle">
 <h2 id="manualTitle"><span class="label red">How to tell a dad joke</span></h2>

@@ -354,11 +354,17 @@
     v.onended = () => tell('video_end', info());
   }
   $('print').onclick = () => {
-    const ids = order.filter(id => notes.get(id).hasAttribute('data-kid')).map(id => [Math.random(), id]).sort((a, b) => a[0] - b[0]).slice(0, 8);
-    $('sheet').replaceChildren(...ids.map(([, id]) => {
-      const t = textOf(id), box = make('div');
-      box.append(make('p', '', t.story), make('p', 'flip', t.punch), make('small', '', 'HaHa.com/dad'));
-      return box;
+    const jokes = order.filter(id => notes.get(id).hasAttribute('data-kid')).map(textOf).filter(t => t.punch && t.story.length <= 120 && t.punch.length <= 70);
+    const picked = jokes.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+    $('sheet').replaceChildren(...picked.map(([, t], i) => {
+      const slip = document.querySelector('.sample .slip').cloneNode(true), ask = slip.querySelector('.ask'), answer = slip.querySelector('.answer');
+      // His shirt needs its own pattern on each note: the one on the page is hidden while printing
+      slip.querySelector('svg').innerHTML = slip.querySelector('svg').innerHTML.replaceAll('flannel-note', 'flannel-' + i);
+      ask.textContent = t.story;
+      answer.textContent = t.punch;
+      ask.classList.toggle('small', t.story.length > 75);
+      answer.classList.toggle('small', t.punch.length > 38);
+      return slip;
     }));
     document.body.classList.add('notes-only');
     tell('lunch_notes');
