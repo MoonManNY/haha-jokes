@@ -220,6 +220,14 @@ async function offList(id, kind, btn) {
   loadDashboard();
 }
 
+// What the second, stricter reading found
+function secondLook(x) {
+  const meter = (n, v) => `<div class="meter"><span>${n}</span><i style="--w:${10 * v}%"></i><b>${Number(v)}</b></div>`, row = (n, v) => v ? plainRow(n, v) : '';
+  return box('Second look', meter('Strict score', x.score) + meter('The ending works', x.lands) + meter('People know the situation', x.relate)
+    + row('How well known', { 1: 'fresh', 2: 'familiar', 3: 'nearly everybody knows it' }[x.known]) + row('Play on words', x.pun ? `“${x.word}”, ${x.pun}` : 'none')
+    + row('Weak points', x.flags?.join(', ') || 'none found') + row('Seen on Reddit', x.posts && `${many(x.posts, 'time')}, at most ${many(x.best, 'vote')}`));
+}
+
 function jokePage(d) {
   const j = d.joke, s = d.scan || j.scan || {}, v = votesOf(d), rated = v.really + v.funny + v.not, seen = d.seen, [state, tone] = stateOf(j);
   const listens = d.listens.reduce((a, l) => a + l.presses, 0), heard = d.listens.reduce((a, l) => a + l.finished, 0), video = d.plays.find(p => p.kind === 'video');
@@ -253,6 +261,7 @@ function jokePage(d) {
     ${makeBox(d)}
     <div class="d-two">
       ${s.ratings ? box(`Claude's ratings`, Object.entries(RATING).map(([k, n]) => `<div class="meter"><span>${n}</span><i style="--w:${10 * s.ratings[k]}%"></i><b>${Number(s.ratings[k])}</b></div>`).join('')) : ''}
+      ${j.details ? secondLook(j.details) : ''}
       ${j.age_scores ? box('How funny for each age', ['8 to 12', '13 to 17', '18 to 34', '35 to 54', '55 and over'].map((n, i) => j.age_scores[i] == null ? plainRow(n, 'not suitable') : `<div class="meter"><span>${n}</span><i style="--w:${10 * j.age_scores[i]}%"></i><b>${Number(j.age_scores[i])}</b></div>`).join('')
         + fact('Size of the laugh', { 1: 'a smile', 2: 'a laugh', 3: 'a big laugh' }[j.laugh]) + fact('You need to know', j.refs || 'nothing special') + fact('Fine for the emails', j.email_ok == null ? null : j.email_ok ? 'yes' : 'no')) : ''}
       ${box('What visitors said', [['Really funny', v.really], ['Funny', v.funny], ['Not funny', v.not], ['Skipped', v.skip]].map(([n, x]) => plainRow(n, num(x))).join(''))}
