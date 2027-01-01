@@ -8,6 +8,7 @@ const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown } = require('./whole');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
+const putBackJokes     = require('./put-back');
 const jokeScans = require('./joke-scans.json');
 const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhazdadjoke.com, with their scans
 const pickedJokes = require('./picked-jokes.json'); // widely told jokes for subjects that had too few, the same way
@@ -451,6 +452,10 @@ async function initDb() {
     const n = await applyFixes();
     if (n) console.log(`[DB] Stored ${n} answers to notes for AI`);
   } catch (e) { console.warn('[DB] Could not store the answers to notes for AI:', e.message); }
+  try {
+    const n = await applyPutBack();
+    if (n) console.log(`[DB] Put ${n} jokes back on the site`);
+  } catch (e) { console.warn('[DB] Could not put jokes back:', e.message); }
   try { await applyQuality(); }
   catch (e) { console.warn('[DB] Could not apply the quality bar:', e.message); }
 
@@ -1952,6 +1957,20 @@ async function getChuckNorrisStatus() {
 
 // ── Jokes hidden or translated by hand ────────────────────────
 // Each joke in hand-edits.js is changed once. Its row stays after an undo, so a restart doesn't change it again.
+// Shows the jokes in put-back.js again, also when a better telling was taken off (see lowQuality)
+async function applyPutBack(list = putBackJokes) {
+  const { rowCount } = await pool.query(`
+    WITH back AS (
+      UPDATE jokes j SET is_archived = 0, removed_at = NULL
+      FROM unnest($1::text[], $2::text[], $3::timestamptz[]) AS p(external_id, source, at)
+      WHERE j.external_id = p.external_id AND j.source = p.source AND j.is_archived = 1 AND j.removed_at < p.at
+      RETURNING j.id
+    )
+    UPDATE joke_scans s SET visible = 'shown', pending = FALSE FROM back WHERE s.joke_id = back.id
+  `, [list.map(p => p.id), list.map(p => p.source), list.map(p => p.at)]);
+  return rowCount;
+}
+
 async function applyHandEdits() {
   const col = f => handEdits.map(f);
   return inTransaction(async client => {
