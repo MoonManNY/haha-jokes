@@ -31,7 +31,7 @@
   {"name": "Camille", "kind": "Woman, invented", "pic": "/cast/camille.jpg"},
   {"name": "Imani", "kind": "Woman, invented", "pic": "/cast/imani.jpg"},
   {"name": "Yasmin", "kind": "Woman, invented", "pic": "/cast/yasmin.jpg"},
-  {"name": "Bianca", "kind": "Woman, invented", "pic": "/cast/bianca.jpg"},
+  {"name": "Bianca", "kind": "Woman, invented", "voice": "Delia", "pic": "/cast/bianca.jpg"},
   {"name": "Astrid", "kind": "Woman, invented", "pic": "/cast/astrid.jpg"},
   {"name": "Adaeze", "kind": "Woman, invented", "pic": "/cast/adaeze.jpg"},
   {"name": "Lucia", "kind": "Woman, invented", "voice": "Quinn", "pic": "/cast/lucia.jpg"},
