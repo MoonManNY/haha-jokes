@@ -44,3 +44,12 @@ test('each front door has its own addresses and name, and the files are there', 
     for (const [, f] of html.matchAll(/(?:src|href)="(\/[\w-]+\/[\w.-]+\.\w+)"/g)) assert.ok(fs.existsSync(path.join(__dirname, '../public', f)), f);
   }
 });
+
+test('Dad opens his mouth with the sound, not at a fixed speed', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '../public/dad-files', f), 'utf8');
+  for (const css of ['dad.css', 'nonstop.css']) assert.ok(!/@keyframes talk/.test(read(css)), css);
+  for (const js of ['dad.js', 'car.js', 'nonstop.js']) assert.match(read(js), /dadMouth\(dad, /, js);
+  assert.match(carPage({ dad: some, site: '' }), /mouth\.js[\s\S]*car\.js/);
+  // Web Audio on the playing sound would silence a locked iPhone
+  assert.ok(!/createMediaElementSource\(/.test(read('mouth.js')));
+});

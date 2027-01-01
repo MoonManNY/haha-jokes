@@ -36,7 +36,7 @@
   // ── Telling ─────────────────────────────────────────────────
   const voice = new Audio();
   voice.preload = 'auto';
-  let now = null, clip, minutes = 20, spent = 0, since = 0, told = 0, timer = 0;
+  let now = null, clip, recording, minutes = 20, spent = 0, since = 0, told = 0, timer = 0;
   let state = 'ask'; // tell, groan (the pause after a joke), lost (no internet), held, end
   const driven = () => spent + (since ? performance.now() - since : 0);
 
@@ -54,8 +54,10 @@
     if (clip) URL.revokeObjectURL(clip);
     clip = r.blob ? URL.createObjectURL(r.blob) : null;
     voice.src = clip || now.url;
+    recording = r.blob || now.url;
     dad.dataset.who = now.mom ? 'mom' : 'dad';
     dad.dataset.mood = 'talk';
+    dadMouth(dad, recording, voice);
     say(now.mom ? 'Mom has one, too' : 'Dad is talking', timeLeft());
     const joke = now;
     voice.play().then(() => { if (joke === now) { tell('audio_play', { joke: joke.id, at: 0 }); fill(); } })
@@ -111,6 +113,7 @@
     dad.dataset.mood = 'talk';
     say(now.mom ? 'Mom has one, too' : 'Dad is talking', timeLeft());
     voice.currentTime = 0; // nobody remembers how it started
+    dadMouth(dad, recording, voice);
     voice.play().catch(e => { if (e.name !== 'AbortError') lost(); });
   }
   function skip() {

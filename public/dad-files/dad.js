@@ -245,6 +245,7 @@
       mine.frame = requestAnimationFrame(step);
     };
     voice.src = s.url;
+    dadMouth(dad, s.url, voice);
     const id = joke.id;
     voice.onended = () => {
       if (playing !== mine) return;

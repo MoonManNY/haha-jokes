@@ -55,7 +55,7 @@ ${body}
 </main>
 <div id="toast" role="status"></div>
 <script type="application/json" id="jokes">${jsonForScript({ jokes, heard: heard.filter(id => known.has(id)) })}</script>
-<script src="/dad-files/${page}.js"></script>
+${page === 'car' ? '<script src="/dad-files/mouth.js"></script>\n' : ''}<script src="/dad-files/${page}.js"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`;
@@ -67,7 +67,7 @@ const face = mood => `<div class="dad" id="dad" data-mood="${mood}" aria-hidden=
 const carPage = ({ dad, site, heard = [], brand = HAHA }) => room({ page: 'car', site, brand, heard, jokes: carJokes(dad),
   title: 'Dad jokes for the car', about: 'Press once and put the phone away. Dad tells clean jokes out loud for the whole drive, and waits for the groans.',
   body: `<h1 id="say" tabindex="-1">Dad jokes for the car</h1>
-<p class="sub" id="sub">Press once, then put the phone away. Dad does the talking and waits for your groans.</p>
+<p class="sub" id="sub">Dad tells one joke after another, out loud. Press once, put the phone away, and groan when you have to.</p>
 ${face('tell')}
 <div class="foot">
 <div data-on="ask">

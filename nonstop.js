@@ -76,6 +76,7 @@ function nonstopPage({ dad, site, heard = [], brand = HAHA }) {
 <div id="toast" role="status"></div>
 <noscript><p class="no-script">Dad can't talk without JavaScript. <a href="${brand.dad}">You can read his jokes here.</a></p></noscript>
 <script type="application/json" id="jokes">${jsonForScript({ jokes, heard: heard.filter(id => known.has(id)) })}</script>
+<script src="/dad-files/mouth.js"></script>
 <script src="/dad-files/nonstop.js"></script>
 <script src="/counter.js"></script>
 </body>

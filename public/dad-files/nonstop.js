@@ -125,6 +125,7 @@
     if (clip) URL.revokeObjectURL(clip);
     clip = next?.joke === j && next.blob ? URL.createObjectURL(next.blob) : null;
     voice.src = clip || j.url;
+    dadMouth(dad, clip ? next.blob : j.url, () => out ? voice.currentTime : clock);
     const started = voice.play();
     started?.then(() => {
       if (mine !== turn) return voice.pause();

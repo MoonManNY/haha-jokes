@@ -37,6 +37,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] PWA (service worker registered, installable)
 - [x] Joke topics for Google, `/jokes` and `/jokes/dad-jokes` and so on (`topics.js`): only checked jokes with
       finished text, no NSFW. A topic opens by itself at 20 jokes
+- [x] Dad's mouth follows each recording (`public/dad-files/mouth.js`): the browser measures the loudness, so new recordings need nothing extra.
 - [x] A car ride, `/dad/car`, and First to laugh loses, `/dad/game` (`dad-rooms.js`, `public/dad-files/{car,game}.js`, `rooms.css`): only recorded jokes fit for children. The front page leads there under "What do you need a joke for?"
 - [x] The dad jokes site, `/dad` (`dad.js`, `dad-drawings.js`, `public/dad-files/`): Dad tells a joke, people hold a button to groan
       (short = Funny, long = Really Funny), recordings, videos, every dad joke in a tool chest, lunch box notes to print.
