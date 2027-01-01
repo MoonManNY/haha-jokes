@@ -31,7 +31,7 @@ const {
 const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
-const { openTopics, topicPage, topicList, pathOf } = require('./topics');
+const { openTopicsInBackground, topicPage, topicList, pathOf } = require('./topics');
 const { dadPage, dadMore, forKids, toldByMom } = require('./dad');
 const { isDad } = require('./dad-list');
 const daily = require('./dad-daily');
@@ -1964,13 +1964,21 @@ app.post('/api/admin/duplicates/matches/:action(accept|undo)', async (req, res) 
 });
 
 // ── Joke topics (topics.js) ────────────────────────────────────
-// Read at most once a minute: a removed joke is gone from the pages after that
-let checked = null;
+// Read at most once a minute, in the background: nobody waits for it, and a removed joke is gone from the pages
+// after that. Only when nobody came by for ten minutes does the next visitor wait, so that they don't get an old list.
+// Finding the repeats is the slow part, so that is done only when a joke has changed.
+let checked = null, checking = null;
+function readChecked() {
+  return checking ||= (async () => {
+    const jokes = await getCheckedJokes(), version = crypto.createHash('sha1').update(JSON.stringify(jokes)).digest('hex');
+    checked = checked?.version === version ? { ...checked, at: Date.now() } : { at: Date.now(), version, jokes, topics: await openTopicsInBackground(jokes) };
+    return checked;
+  })().finally(() => { checking = null; });
+}
 async function checkedJokes() {
-  if (!checked || Date.now() - checked.at > 60 * 1000) {
-    const jokes = await getCheckedJokes();
-    checked = { at: Date.now(), jokes, topics: openTopics(jokes) };
-  }
+  const age = checked ? Date.now() - checked.at : Infinity;
+  if (age > 10 * 60 * 1000) return readChecked();
+  if (age > 60 * 1000) readChecked().catch(err => console.warn('[Topics] Could not read the jokes:', err.message));
   return checked;
 }
 
@@ -2106,6 +2114,8 @@ initDb()
   .then(() => browser.initJokeBrowser().catch(err => console.warn('[Jokes] Could not start:', err.message)))
   .then(() => adminRatings.initAdminRatings().catch(err => console.warn('[Admin ratings] Could not start:', err.message)))
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
+  // The old version answers until this one listens, so the first visitor after an update doesn't wait for the topics
+  .then(() => readChecked().catch(err => console.warn('[Topics] Could not read the jokes:', err.message)))
   .then(() => {
     startScraper();
     setInterval(() => applyQuality().catch(err => console.warn('[DB] Quality bar:', err.message)), 60 * 60 * 1000); // new votes

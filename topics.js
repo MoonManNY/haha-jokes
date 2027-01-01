@@ -85,25 +85,40 @@ const ownWords = j => {
 
 const sameAnswer = (a, b) => { const k = new KnownJokes(); k.add(1, a.punchline); return !!k.closest(b.punchline, 0.4); };
 
-// Jokes for these pages: strangers come in here, so nothing about sex, and no joke told twice
-function presentable(jokes) {
-  const seen = new KnownJokes(), byId = new Map();
-  return jokes.filter(j => {
-    if (j.scan.edge > MAX_EDGE || j.scan.sensitive.includes('sex')) return false;
+// Jokes for these pages: strangers come in here, so nothing about sex, and no joke told twice.
+// It stops after every joke, so that whoever runs it can let the site answer visitors in between.
+function* presentable(jokes) {
+  const seen = new KnownJokes(), byId = new Map(), usable = [];
+  for (const j of jokes) {
+    yield;
+    if (j.scan.edge > MAX_EDGE || j.scan.sensitive.includes('sex')) continue;
     const text = ownWords(j), twin = seen.closest(text, ALIKE);
     // "What do you call a fish with ...?": short dad jokes share a question, so there the answer decides
-    if (twin && !(isDad(j) && isDad(byId.get(twin.id)) && !sameAnswer(j, byId.get(twin.id)))) return false;
+    if (twin && !(isDad(j) && isDad(byId.get(twin.id)) && !sameAnswer(j, byId.get(twin.id)))) continue;
     seen.add(j.id, text);
     byId.set(j.id, j);
-    return true;
-  });
+    usable.push(j);
+  }
+  return usable;
 }
 
 // The subjects with enough jokes, each with its jokes. jokes come best first and keep that order.
+const bySubject = usable => TOPICS.map(t => ({ ...t, jokes: usable.filter(t.fits).slice(0, t.max || MAX_JOKES) }))
+  .filter(t => t.jokes.length >= MIN_JOKES);
+
 function openTopics(jokes) {
-  const usable = presentable(jokes);
-  return TOPICS.map(t => ({ ...t, jokes: usable.filter(t.fits).slice(0, t.max || MAX_JOKES) }))
-    .filter(t => t.jokes.length >= MIN_JOKES);
+  const work = presentable(jokes);
+  for (;;) { const { done, value } = work.next(); if (done) return bySubject(value); }
+}
+
+// The same, in small bites. With thousands of jokes it takes seconds, and visitors are answered meanwhile.
+async function openTopicsInBackground(jokes) {
+  const work = presentable(jokes);
+  for (let last = Date.now();;) {
+    const { done, value } = work.next();
+    if (done) return bySubject(value);
+    if (Date.now() - last > 15) { await new Promise(setImmediate); last = Date.now(); }
+  }
 }
 
 // ── The pages ─────────────────────────────────────────────────
@@ -202,4 +217,4 @@ ${topicLinks(topics, true)}`
   });
 }
 
-module.exports = { TOPICS, pathOf, MIN_JOKES, openTopics, topicPage, topicList };
+module.exports = { TOPICS, pathOf, MIN_JOKES, openTopics, openTopicsInBackground, topicPage, topicList };
