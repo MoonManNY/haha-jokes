@@ -381,6 +381,14 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
   <div id="nickList"><div class="spinner"></div></div>
 
+  <!-- Heavy readers -->
+  <div class="section-h" id="heavy" data-menu="Heavy readers" style="margin-top:32px">
+    <h2>Heavy Readers</h2>
+    <span class="count-badge" id="heavyCount">…</span>
+  </div>
+  <p class="sub" id="heavyAbout"></p>
+  <div id="heavyList" style="overflow-x:auto"></div>
+
   <!-- Backups -->
   <div class="section-h" id="backups" data-menu="Backups" style="margin-top:32px">
     <h2>Backups</h2>
@@ -822,6 +830,17 @@ async function copyBackupScript() {
 }
 
 // ── Nicknames ─────────────────────────────────────────────────
+// Internet addresses that read very many jokes in a day
+async function loadHeavy() {
+  const d = await api('GET', '/api/admin/heavy');
+  const list = document.getElementById('heavyList');
+  if (d.error) { list.textContent = d.error; return; }
+  document.getElementById('heavyCount').textContent = d.readers.length;
+  document.getElementById('heavyAbout').textContent = `Internet addresses that read ${d.from} or more different jokes in one day. At ${d.limit} the site stops until midnight, New York time. A school or office can share one address. Each line is deleted after ${d.days} days.`;
+  list.innerHTML = !d.readers.length ? '<p class="sub">Nobody so far.</p>' : `<table class="plain"><thead><tr><th>Day</th><th>Address</th><th>Jokes</th><th>Browsers</th><th>Turned away</th><th style="text-align:left">Best guess</th></tr></thead><tbody>${d.readers.map(r =>
+    `<tr><td>${esc(r.day)}</td><td>${esc(r.address)}${r.name ? `<br><small>${esc(r.name)}</small>` : ''}</td><td>${r.jokes}</td><td>${r.visitors}</td><td>${r.refused}</td><td style="text-align:left">${esc(r.guess)}</td></tr>`).join('')}</tbody></table>`;
+}
+
 let nicknames = [];
 async function loadNicknames() {
   nicknames = await api('GET', '/api/admin/nicknames');
@@ -1258,6 +1277,7 @@ loadClub();
 loadLeaderboard();
 loadListens();
 loadBackup();
+loadHeavy();
 loadNicknames();
 loadDuplicates();
 loadLineBreaks();

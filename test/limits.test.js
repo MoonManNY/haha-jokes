@@ -1,17 +1,48 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { makeReading, makeVotes, isSearchEngine } = require('../limits');
+const fs = require('fs');
+const path = require('path');
+const { makeReading, makeVotes, isSearchEngine, HEAVY } = require('../limits');
+const { guess, DAYS } = require('../heavy-readers');
+const { LEFT_OUT } = require('../backup');
 
 const now = 1e12, MINUTE = 60 * 1000;
 
-test('counts different jokes for each address, for a day', () => {
-  const reading = makeReading(3);
-  assert.ok(!reading.full('a', now));
-  reading.note('a', [1, 2, 2, 1, undefined]);
-  assert.ok(!reading.full('a', now));
-  reading.note('a', [3]);
-  assert.ok(reading.full('a', now) && !reading.full('b', now));
-  assert.ok(!reading.full('a', now + 25 * 60 * MINUTE));
+test('counts different jokes for each address, until midnight in New York', () => {
+  const reading = makeReading(3), noon = Date.parse('2027-01-01T12:00:00-05:00');
+  assert.ok(!reading.full('a', noon));
+  reading.note('a', [1, 2, 2, 1, undefined], { now: noon });
+  assert.ok(!reading.full('a', noon));
+  reading.note('a', [3], { now: noon });
+  assert.ok(reading.full('a', noon) && !reading.full('b', noon));
+  assert.ok(!reading.full('a', noon, 2) && reading.full('a', noon, 4), 'a joke read before stays open');
+  assert.ok(reading.full('a', Date.parse('2027-01-01T23:59:00-05:00')));
+  assert.ok(!reading.full('a', Date.parse('2027-01-02T00:01:00-05:00')));
+});
+
+test('remembers who read a lot today, and nobody else', () => {
+  const reading = makeReading(), ids = (n, from = 0) => Array.from({ length: n }, (_, i) => from + i);
+  reading.note('small', ids(HEAVY - 1), { visitor: 'x', now });
+  for (const visitor of ['one', 'two']) reading.note('school', ids(HEAVY), { visitor, ip: '1.2.3.4', now });
+  reading.refuse('school', now);
+  const [only, ...others] = reading.heavy(now);
+  assert.deepStrictEqual([others.length, only.address, only.ip, only.jokes, only.visitors, only.refused], [0, 'school', '1.2.3.4', HEAVY, 2, 1]);
+  assert.strictEqual(reading.heavy(now + 48 * 60 * MINUTE).length, 0);
+});
+
+test('guesses what an address is', () => {
+  for (const [name, visitors, says] of [['proxy.cs.stanford.edu', 9, /school/], ['gw.leeds.ac.uk', 9, /school/], ['www.lincoln.k12.or.us', 0, /school/],
+    ['ec2-1-2-3-4.compute-1.amazonaws.com', 1, /rented/], ['crawl-1.googlebot.com', 0, /search engine/], [null, 0, /program/], [null, 9, /Several/], ['c-1.comcast.net', 1, /few browsers/]])
+    assert.match(guess(name, visitors), says, String(name));
+});
+
+test('both privacy pages say what is written down, and have the fine print', () => {
+  for (const page of ['privacy.html', 'dad-files/privacy.html']) {
+    const text = fs.readFileSync(path.join(__dirname, '../public', page), 'utf8');
+    assert.match(text, new RegExp(`${HEAVY} or more jokes in a day.*after ${DAYS} days`), page);
+    assert.match(text, /id="fine-print"[\s\S]*written permission[\s\S]*train or build AI/, page);
+  }
+  assert.ok(LEFT_OUT.includes('heavy_readers'), 'not in the backups');
 });
 
 test('an eager person and a family always count', () => {

@@ -154,6 +154,7 @@ function page({ site, path, title, description, image, body }) {
 <a class="home" href="/">😂 HaHa.com</a>
 ${body}
 <a class="cta" href="/">Get a random joke</a>
+<p style="text-align:center;font-size:.9rem"><a href="/privacy#fine-print">The fine print</a></p>
 </main>
 <script src="/counter.js"></script>
 </body>
