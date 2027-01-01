@@ -34,6 +34,7 @@ const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList, pathOf } = require('./topics');
 const { dadPage } = require('./dad');
+const { nonstopPage } = require('./nonstop');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
@@ -1802,6 +1803,18 @@ app.get('/dad', async (req, res) => {
       dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null }));
   } catch (e) { res.locals.error = e; res.redirect('/'); }
 });
+// Dad jokes without end (nonstop.js). The browser remembers what it heard; the counter's list is for Safari,
+// which forgets everything after a week without a visit.
+app.get('/dad/nonstop', async (req, res) => {
+  try {
+    const topic = (await checkedJokes()).topics.find(t => t.path === '/dad');
+    if (!topic) return res.redirect('/jokes');
+    const sid = (/(?:^|;\s*)haha_sid=([\w-]{8,64})(?:;|$)/.exec(req.headers.cookie || '') || [])[1];
+    const heard = sid ? await counter.dadJokesHeard(sid).catch(() => []) : [];
+    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(nonstopPage({ dad: topic.jokes, site: siteUrl(req), heard }));
+  } catch (e) { res.locals.error = e; res.redirect('/'); }
+});
+app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));
 app.get(['/jokes/dad-jokes', '/dads', '/dad-jokes', '/dadjokes'], (_req, res) => res.redirect(301, '/dad'));
 
 app.get('/jokes/:slug', async (req, res) => {

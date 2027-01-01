@@ -15,6 +15,7 @@ const jsonForScript = o => JSON.stringify(o).replace(/</g, '\\u003c');
 // Mom tells these
 const WOMEN = new Set(['Quinn', 'Delia', 'Remy', 'Kayla', 'Nora']);
 const voiceOf = new Map(clips.map(c => [`/audio/${c.file}`, c.voice]));
+const toldByMom = audio => WOMEN.has(voiceOf.get(audio.url));
 
 const FAVORITES = 20;
 const MIN_DRAWER = 8; // a subject with fewer jokes goes in the last drawer
@@ -74,7 +75,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
   const drawers = fillDrawers(jokes);
   const videos = videosFor(all.filter(j => j.scan.edge <= 2));
   const sounds = Object.fromEntries(dad.map(j => [j.id, audioFor(j)]).filter(([, a]) => a)
-    .map(([id, a]) => [id, WOMEN.has(voiceOf.get(a.url)) ? { ...a, woman: true } : a]));
+    .map(([id, a]) => [id, toldByMom(a) ? { ...a, woman: true } : a]));
   const title = `${n} Best Dad Jokes, Told by Dad | HaHa.com`;
   const about = `The ${n} best dad jokes on the internet, and a dad to tell them. Press for the punchline, hold to groan, hear them read aloud, or print a few for a lunch box.`;
   return `<!DOCTYPE html>
@@ -133,6 +134,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <p id="level" role="status"></p>
 </div>
 </section>
+<p class="nonstop"><a href="/dad/nonstop">Let him tell all of them, one after another</a> He won't stop by himself.</p>
 ${videos.length ? `
 <section class="videos" aria-labelledby="videosTitle">
 <h2 id="videosTitle"><span class="label red">Dad joke videos</span></h2>
@@ -187,4 +189,4 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 </html>`;
 }
 
-module.exports = { dadPage, fillDrawers, todaysJoke, videosFor, forKids };
+module.exports = { dadPage, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };

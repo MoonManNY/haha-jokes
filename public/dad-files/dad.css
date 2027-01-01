@@ -91,6 +91,8 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 #level b{color:var(--tape)}
 
 .wall{display:none}
+.nonstop{margin-top:28px}.nonstop a{display:inline-block;margin:0 12px 10px 0;padding:14px 20px;border-radius:12px;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00;font-weight:700;font-size:1.2rem;line-height:1.15;text-decoration:none}
+.nonstop+section{margin-top:54px}
 
 /* ── The rest of the garage ── */
 section+section{margin-top:64px}
