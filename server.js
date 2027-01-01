@@ -32,9 +32,10 @@ const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopicsInBackground, topicPage, topicList, pathOf } = require('./topics');
-const { dadPage, dadMore, forKids, toldByMom } = require('./dad');
+const { dadPage, dadMore, forKids, toldByMom, subjectOf, SUBJECTS } = require('./dad');
 const { isDad } = require('./dad-list');
 const daily = require('./dad-daily');
+const learn = require('./dad-learn');
 const { HAHA, LAUGHDAD, brandOf, laughDadOnly } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
@@ -293,6 +294,9 @@ const mainPage = (req, res) => {
       .replace('</head>', () => `${own ? `<link rel="stylesheet" href="/looks/${look}.css"/>` : ''}</head>`)
       .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`));
 };
+// What works on the dad pages (dad-learn.js)
+app.get('/admin/laughdad/learn', adminAuth, rememberAdmin, (_req, res) => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
+  .sendFile(path.join(__dirname, 'admin', 'dad-learn.html'), { cacheControl: false }));
 // LaughDad.com's own dashboard. Its numbers: /api/admin/laughdad
 app.get('/admin/laughdad', adminAuth, rememberAdmin, (_req, res) => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
   .sendFile(path.join(__dirname, 'admin', 'laughdad.html'), { cacheControl: false }));
@@ -530,6 +534,9 @@ app.get('/api/jokes/ai-notes', runOrAdmin, async (_req, res) => {
 });
 
 // The run's answers to those notes (answers.js). They wait on the admin page for John.
+app.get('/api/run/dad-learn', runOnly, async (_req, res) => {
+  try { res.json(await whatWorks()); } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.post('/api/run/answers', runOnly, async (req, res) => {
   if (!Array.isArray(req.body.answers)) return res.status(400).json({ error: 'No answers' });
   try { res.json({ stored: await storeAnswers(req.body.answers) }); }
@@ -583,10 +590,22 @@ app.get('/api/dad/me', async (req, res) => {
   try {
     keepSid(req, res, req.headers['x-session-id']);
     const day = daily.isDay(req.query.day) ? req.query.day : new Date().toISOString().slice(0, 10);
-    const [member, days, on] = await Promise.all([getDadMember(req.sid), daily.getDays(req.sid, day), daily.getDaily(req.sid)]);
-    res.set('Cache-Control', 'no-store').json({ member: member && { ...member, daily: on }, days });
+    const [member, days, on, full, subjects] = await Promise.all([getDadMember(req.sid), daily.getDays(req.sid, day), daily.getDaily(req.sid), daily.isFull(), dadSubjects()]);
+    // What they like, and something they may not know about. Without it the page works the same.
+    const mine = await learn.getProfile(req.sid, subjects, on || full ? ['daily'] : []).catch(err => { console.warn('[Dad learns]', err.message); return { taste: {}, tip: null, used: [] }; });
+    res.set('Cache-Control', 'no-store').json({ member: member && { ...member, daily: on }, days, taste: mine.taste, tip: mine.tip, about: member ? notesAbout(mine) : undefined });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+// The same in words, for their club card
+function notesAbout({ taste, used }) {
+  const names = of => Object.keys(taste).filter(of).sort((a, b) => taste[b] - taste[a]).map(s => SUBJECTS[s].toLowerCase());
+  const more = names(s => taste[s] > 1).slice(0, 2), less = names(s => taste[s] < 1).slice(-1);
+  const untried = learn.FEATURES.find(f => f.tip && f.id !== 'daily' && !used.includes(f.id));
+  return [more.length ? `Falls for jokes about ${more.join(', and ')}. Tell more.` : 'Hard to read. Rate a few more, and Dad will have you figured out.',
+    less.length && `Keeps a straight face for ${less[0]}. Noted. Hurtful, but noted.`,
+    untried && `Hasn't tried: ${untried.name}.`].filter(Boolean);
+}
 
 app.post('/api/dad/heard', seenLimiter, async (req, res) => {
   try {
@@ -778,6 +797,21 @@ dashboardApi('dashboard', async () => {
 dashboardApi('item/:id(\\d+)', req => dashboard.getItem(Number(req.params.id)));
 dashboardApi('media', () => dashboard.getMedia());
 dashboardApi('laughdad', req => laughdad.getNumbers(req.query.days));
+// What works on the dad pages, and the switch that stops Dad from learning
+async function whatWorks() {
+  const subjects = await dadSubjects(), usual = (await checkedJokes()).topics.find(t => t.path === '/dad')?.usual || [];
+  const [report, moved] = await Promise.all([learn.getReport(subjects, SUBJECTS), learn.getMoved(usual)]);
+  return { ...report, moved };
+}
+dashboardApi('dad-learn', whatWorks);
+app.post('/api/admin/dad-learn', async (req, res) => {
+  try {
+    if (typeof req.body.on !== 'boolean') return res.status(400).json({ error: 'On or off?' });
+    await learn.setOn(req.body.on);
+    checked = null; // the order of the jokes changes at once
+    res.json({ ok: true, on: req.body.on });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 dashboardApi('history', req => dashboard.getHistory(String(req.query.show || 'all'), req.query.before && String(req.query.before)));
 app.post('/api/admin/jokes/:id(\\d+)/tidy', async (req, res) => {
   try { res.json(await dashboard.tidyJoke(Number(req.params.id), updateJoke)); }
@@ -1968,10 +2002,19 @@ app.post('/api/admin/duplicates/matches/:action(accept|undo)', async (req, res) 
 // after that. Only when nobody came by for ten minutes does the next visitor wait, so that they don't get an old list.
 // Finding the repeats is the slow part, so that is done only when a joke has changed.
 let checked = null, checking = null;
+// Dad's list follows the votes (dad-learn.js): a quick sort of the finished list. If it fails, the order stays as it was.
+async function followVotes(topics) {
+  const dad = topics.find(t => t.path === '/dad');
+  if (!dad) return;
+  dad.usual ||= dad.jokes;
+  const jokes = await learn.inOrder(dad.usual).catch(err => { console.warn('[Dad learns]', err.message); return dad.jokes; });
+  if (jokes.some((j, i) => j !== dad.jokes[i])) dad.jokes = jokes;
+}
 function readChecked() {
   return checking ||= (async () => {
     const jokes = await getCheckedJokes(), version = crypto.createHash('sha1').update(JSON.stringify(jokes)).digest('hex');
     checked = checked?.version === version ? { ...checked, at: Date.now() } : { at: Date.now(), version, jokes, topics: await openTopicsInBackground(jokes) };
+    await followVotes(checked.topics);
     return checked;
   })().finally(() => { checking = null; });
 }
@@ -1986,6 +2029,12 @@ app.get('/jokes', async (req, res) => {
   try { res.send(topicList((await checkedJokes()).topics, siteUrl(req))); }
   catch (e) { res.redirect('/'); }
 });
+
+// Which drawer each dad joke belongs to
+async function dadSubjects() {
+  const now = await checkedJokes();
+  return now.subjects ||= new Map((now.topics.find(t => t.path === '/dad')?.usual || []).flatMap(j => subjectOf(j) ? [[j.id, subjectOf(j)]] : []));
+}
 
 // On LaughDad.com the dad page is the front page, so there is nowhere else to go
 const noDad = (req, res, elsewhere) => brandOf(req) === HAHA ? res.redirect(elsewhere)
@@ -2043,7 +2092,8 @@ for (const [address, page] of [['/dad/nonstop', nonstopPage], ['/dad/car', carPa
     const sid = (/(?:^|;\s*)haha_sid=([\w-]{8,64})(?:;|$)/.exec(req.headers.cookie || '') || [])[1];
     const [counted, club] = sid ? await Promise.all([counter.dadJokesHeard(sid).catch(() => []), getDadMember(sid).catch(() => null)]) : [[], null];
     const heard = [...new Set([...counted, ...(club ? club.heard : [])])];
-    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, member: !!club, brand: brandOf(req) }));
+    const taste = sid ? await learn.getTaste(sid, await dadSubjects()).catch(() => ({})) : {};
+    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, member: !!club, taste, brand: brandOf(req) }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));

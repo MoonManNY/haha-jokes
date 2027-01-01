@@ -3,14 +3,14 @@
 (() => {
   const $ = id => document.getElementById(id);
   const room = $('room'), TO_WIN = 5;
-  const { jokes, heard: known, member } = JSON.parse($('jokes').textContent);
+  const { jokes, heard: known, member, taste } = JSON.parse($('jokes').textContent);
   const byId = new Map(jokes.map(j => [j.id, j]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'game', ...more }] }));
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // ── Which joke ──────────────────────────────────────────────
-  let heard = new Set([...dadHeard.start(known, member)].filter(id => byId.has(id)));
+  let heard = new Set([...dadHeard.start(known, member, taste)].filter(id => byId.has(id)));
   function choose() {
     let left = jokes.filter(j => !heard.has(j.id) && j !== joke);
     if (!left.length) { heard = new Set(); left = jokes.filter(j => j !== joke); }

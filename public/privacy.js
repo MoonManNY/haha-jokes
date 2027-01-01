@@ -1,4 +1,4 @@
-// The two buttons on both privacy pages: public/privacy.html (HaHa.com) and public/dad-files/privacy.html (LaughDad.com)
+// The two buttons on both privacy pages: public/privacy.html and public/dad-files/privacy.html
 const KEY = 'haha_no_count', stop = document.getElementById('stop'), erase = document.getElementById('erase'), say = document.getElementById('say');
 const off = () => !!localStorage.getItem(KEY);
 const show = () => { stop.textContent = off() ? 'Count me in again' : 'Stop counting me'; };

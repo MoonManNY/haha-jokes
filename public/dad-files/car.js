@@ -3,7 +3,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const room = $('room'), dad = $('dad');
-  const { jokes, heard: known, member } = JSON.parse($('jokes').textContent);
+  const { jokes, heard: known, member, taste } = JSON.parse($('jokes').textContent);
   const byId = new Map(jokes.map(j => [j.id, j]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'car', ...more }] }));
@@ -14,7 +14,7 @@
 
   // ── Which joke ──────────────────────────────────────────────
   // heard.js keeps the jokes somebody heard, together with the other dad pages
-  let heard = new Set([...dadHeard.start(known, member)].filter(id => byId.has(id)));
+  let heard = new Set([...dadHeard.start(known, member, taste)].filter(id => byId.has(id)));
   const ready = []; // { joke, blob }, blob once it is loaded
   function choose() {
     const free = () => jokes.filter(j => !heard.has(j.id) && j !== now && !ready.some(r => r.joke === j));

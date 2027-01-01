@@ -1,4 +1,4 @@
-// Notes what somebody sees, plays, presses and stops doing on HaHa.com, and sends it to our own server
+// Notes what somebody sees, plays, presses and stops doing on the site, and sends it to our own server
 // (counter.js there). It never sends what is typed in a box, except search words. /privacy tells
 // visitors about it and can switch it off. Nothing here may ever break the page.
 (() => {

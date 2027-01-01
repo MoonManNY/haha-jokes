@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>What works | LaughDad.com</title>
+<meta name="robots" content="noindex"/>
+<link rel="icon" href="/dad-files/icon.svg" type="image/svg+xml"/>
+<!-- What works on the dad pages, at /admin/laughdad/learn. The numbers come from dad-learn.js. The looks are those of laughdad.html. -->
+<style>
+@font-face{font-family:'Alfa Slab One';src:url(/dad-files/alfa.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Zilla Slab';src:url(/dad-files/zilla.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Zilla Slab';src:url(/dad-files/zilla-bold.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{--wall:#1f4c52;--bar:#2f7a84;--red:#b8262b;--tape:#f6c915;--ink:#1f2a2c;--soft:#566466;--line:#dcd8ca;--paper:#fffdf6;--page:#f1eee2}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--page);color:var(--ink);font:500 1.0625rem/1.45 'Zilla Slab',Rockwell,Georgia,serif}
+a{color:#1b5a63}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px;border-radius:4px}
+.in{max-width:1120px;margin:0 auto;padding-inline:clamp(14px,4vw,32px)}
+header{background:var(--wall);color:#fff;padding:18px 0 20px}
+header .in{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between}
+h1{font:400 clamp(1.5rem,6vw,2.1rem)/1.1 'Alfa Slab One',serif}
+header nav{display:flex;flex-wrap:wrap;gap:4px 20px}
+header a{color:#fff;display:inline-flex;align-items:center;min-height:44px}
+.bar{position:sticky;top:0;z-index:5;background:var(--page);border-bottom:1px solid var(--line)}
+.bar .in{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;padding-block:8px}
+.picks{display:flex;gap:4px}
+.picks button{min-height:44px;padding:0 14px;border:0;border-radius:8px;background:none;color:var(--ink);font-weight:700}
+.picks button[aria-pressed=true]{background:var(--wall);color:#fff}
+#state{color:var(--soft)}
+main{padding-block:22px 60px}
+h2{font-size:1.4rem;line-height:1.2;margin:42px 0 4px}
+h3{font-size:1.0625rem;margin-bottom:8px}
+.lead{color:var(--soft);max-width:65ch;margin-bottom:14px}
+.todo{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:space-between;background:var(--tape);color:var(--ink);border-radius:10px;padding:12px 18px;margin-bottom:18px;font-weight:700}
+.todo a{color:var(--ink);display:inline-flex;align-items:center;min-height:44px}
+.main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.main>div{padding:18px 20px;border:solid var(--line);border-width:0 1px 1px 0;margin:0 -1px -1px 0;min-width:0}
+.main dt{font-weight:700}
+.main dd{font:400 clamp(1.7rem,7vw,2.6rem)/1.15 'Alfa Slab One',serif;overflow-wrap:anywhere}
+.main p{color:var(--soft);font-size:.97rem;line-height:1.3}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 20px;min-width:0}
+.box>.lead{font-size:.97rem;margin:-4px 0 10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row span{overflow-wrap:anywhere}
+.row b,.num{text-align:right;font-variant-numeric:tabular-nums}
+.row small{grid-column:1/-1;color:var(--soft);font-size:.95rem}
+.row i{grid-column:1/-1;height:8px;border-radius:0 4px 4px 0;background:var(--bar);width:max(2px,var(--w))}
+.none{color:var(--soft)}
+.days{display:flex;align-items:flex-end;gap:2px;height:130px;border-bottom:1px solid var(--soft);margin-top:26px}
+.days div{flex:1;max-width:44px;height:100%;display:flex;align-items:flex-end;position:relative}
+.days div::before{content:'';width:100%;height:var(--h);background:var(--bar);border-radius:4px 4px 0 0}
+.days div:is(:hover,:focus)::before{background:var(--red)}
+.days div:is(:hover,:focus)::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 3px);left:0;white-space:nowrap;background:var(--ink);color:#fff;border-radius:6px;padding:3px 9px;font-size:.95rem;z-index:2}
+.days div:nth-last-child(-n+8):nth-child(n+5)::after{left:auto;right:0}
+.ends{display:flex;justify-content:space-between;color:var(--soft);font-size:.95rem;margin-top:4px}
+.ends.part{max-width:calc(var(--n)*46px)}
+.parts{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:11px 20px;border-top:1px solid var(--line);vertical-align:top}
+thead th{border-top:0;color:var(--soft)}
+.num{white-space:nowrap}
+footer{color:var(--soft);border-top:1px solid var(--line);margin-top:44px;padding-top:18px}
+footer p{max-width:70ch;margin-bottom:10px}
+#body.old{opacity:.5}
+@media(max-width:700px){
+  .main{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main>div{padding:14px}
+  .box{padding:16px}
+  .picks{width:100%}.picks button{flex:1;padding:0 4px}
+  th,td{padding:10px 14px}
+  .parts table,.parts tbody,.parts tr,.parts td,.parts th{display:block}
+  .parts thead{display:none}
+  .parts tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding:10px 14px}
+  .parts tr:first-child{border-top:0}
+  .parts :is(td,th){border:0;padding:0}
+  .parts td:last-child{grid-column:1/-1;color:var(--soft)}
+}
+.verdict{font-weight:700}.more{color:#1d6b3a}.fewer{color:var(--red)}.early{color:var(--soft);font-weight:500}
+.switch{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:8px}
+.switch p{max-width:62ch}.switch button{min-height:44px;padding:0 18px;border:0;border-radius:8px;background:var(--wall);color:#fff;font-weight:700}
+@media(max-width:700px){.parts tr{grid-template-columns:1fr}.parts :is(td,th).num{text-align:left;white-space:normal}.parts td::before{content:attr(data-name) " ";color:var(--soft)}}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>What works</h1>
+<nav aria-label="Other pages"><a href="/admin/laughdad">LaughDad.com dashboard</a><a href="https://www.laughdad.com/" target="_blank" rel="noopener">Open the site</a></nav></div></header>
+<div class="bar"><div class="in"><span id="state" role="status">Loading the numbers...</span></div></div>
+<main class="in" id="body"></main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const num = n => Number(n || 0).toLocaleString('en-US');
+const many = (n, one, more = one + 's') => `${num(n)} ${Number(n) === 1 ? one : more}`;
+const pct = (part, all) => all ? Math.round(100 * part / all) + '%' : '–';
+const day = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+const box = (title, inner, lead) => `<section class="box"><h3>${title}</h3>${lead ? `<p class="lead">${lead}</p>` : ''}${inner}</section>`;
+const none = text => `<p class="none">${text}</p>`;
+const row = (name, value, small, w) => `<div class="row"><span>${name}</span><b>${value}</b>${small ? `<small>${small}</small>` : ''}${w === undefined ? '' : `<i style="--w:${w}%"></i>`}</div>`;
+const table = (heads, lines) => `<div class="parts"><table><thead><tr>${heads.map((h, i) => `<th scope="col"${i ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${lines.map(l =>
+  `<tr><th scope="row">${l[0]}</th>${l.slice(1).map((c, i) => `<td class="num" data-name="${esc(heads[i + 1])}:">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+function show(d) {
+  const early = (n, m) => `<span class="verdict early">Too early: ${num(Math.min(n, m))} of ${d.enough} people</span>`;
+  const verdict = (v, n, m, more = 'They come back more', fewer = 'They come back less') => v === 'early' ? early(n, m) : v === 'same' ? '<span class="verdict">No clear difference</span>' : `<span class="verdict ${v}">${v === 'more' ? more : fewer}</span>`;
+  const feats = [...d.features].sort((a, b) => b.people - a.people), shownTips = [...d.tips].sort((a, b) => (b.took + 1) / (b.shown + 5) - (a.took + 1) / (a.shown + 5)), g = d.groups;
+  const moved = list => list.length ? list.map(m => row(`<a href="/admin.html#joke/${m.joke}">${esc(m.name)}</a>`, `${m.by > 0 ? 'up' : 'down'} ${num(Math.abs(m.by))}`, `${many(m.n, 'vote')}, ${Math.round(100 * m.liked)} of 100 points`)).join('') : none(`None yet. A joke needs votes of ${d.min_voters} people before it moves.`);
+  const side = s => `${many(s.visitors, 'visitor')}, ${s.visits ? (s.jokes / s.visits).toFixed(1) : '–'} jokes a visit, ${s.rated ? pct(s.liked, s.rated) + ' found funny' : 'no ratings'}`;
+  $('body').innerHTML = `
+<div class="switch"><p><b>Dad is ${d.on ? 'learning' : 'not learning'}.</b> ${d.on ? 'Votes move his jokes up and down, each visitor hears more of what they like, and now and then he suggests something new.' : 'His jokes are in the usual order, everybody gets the same mix, and there are no suggestions.'}</p><button id="switch">${d.on ? 'Stop learning' : 'Let him learn'}</button></div>
+
+<h2>Which parts make people come back?</h2>
+<p class="lead">"Came back" means on another day, within ${d.back_days} days after they first used it. The last column compares with visitors who heard a joke but never used that part. People who like the site use more of it anyway, so this is a hint, not proof.</p>
+${table(['Part of the site', 'People', 'Came back', 'Jokes each', 'Compared with others'], feats.map(f => [esc(f.name), num(f.people), f.ripe ? `${pct(f.back, f.ripe)} of ${num(f.ripe)}` : '–', f.jokes == null ? '–' : f.jokes.toFixed(1), verdict(f.verdict, f.ripe, f.others_ripe)]))}
+
+<h2>Do Dad's suggestions help?</h2>
+<p class="lead">After their third rating, visitors see one thing they haven't tried. What people take up is suggested more often, all by itself. One in five visitors gets no suggestion, so this is a fair comparison.</p>
+<div class="two">${box('With and without suggestions', [['With', g.tips], ['Without', g.none]].map(([name, x]) => row(name, x.ripe ? pct(x.back, x.ripe) + ' came back' : '–', `${many(x.people, 'person', 'people')}${x.jokes == null ? '' : `, ${x.jokes.toFixed(1)} jokes each`}`)).join('') + `<p style="margin-top:10px">${verdict(g.verdict, g.tips.ripe, g.none.ripe, 'The suggestions bring people back', 'The suggestions put people off')}</p>`)}
+${box('Which suggestions people take', shownTips.map(t => row(esc(t.name), t.shown ? pct(t.took, t.shown) : '–', `“${esc(t.text)}” ${t.shown ? `Shown to ${many(t.shown, 'person', 'people')}, ${num(t.pressed)} pressed, ${num(t.took)} did it` : 'Not shown yet'}`, t.shown ? Math.max(1, 100 * t.took / t.shown) : 0)).join(''))}</div>
+
+<h2>What people find funny</h2>
+<div class="two">${box('Subjects', d.subjects.length ? d.subjects.map(s => row(esc(s.name), pct(s.liked, s.n), many(s.n, 'vote'), 100 * s.liked / s.n)).join('') : none('No votes yet.'), 'The part of the votes that said Funny or Really funny.')}
+<div>${box('Jokes that moved up', moved(d.moved.up))}<div style="height:16px"></div>${box('Jokes that moved down', moved(d.moved.down), 'They stay on the site. Only you can take a joke off.')}</div></div>
+
+<h2>Before and after each change</h2>
+<p class="lead">The two weeks before something new went live, and the two weeks after.</p>
+${d.launches.slice().reverse().map(l => `<section class="box" style="margin-bottom:16px"><h3>${day(l.day)}: ${esc(l.what)}</h3>${row('Before', '', l.before.visits ? side(l.before) : 'Nothing to compare with')}${row('After', '', l.after.visits ? side(l.after) : 'No visitors yet')}</section>`).join('')}
+
+<footer><p>The last 90 days, at laughdad.com and at haha.com/dad together. Robots, and people who press "Stop counting me", are left out. It compares groups of people, and never shows who somebody is.</p>
+<p>${many(d.people.visitors, 'visitor')} so far${d.people.ripe ? `, and ${pct(d.people.back, d.people.ripe)} came back within ${d.back_days} days` : ''}.</p></footer>`;
+  $('switch').onclick = async () => {
+    $('switch').disabled = true;
+    const r = await fetch('/api/admin/dad-learn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: !d.on }) }).then(r => r.json()).catch(() => ({ error: 'No connection.' }));
+    if (r.error) { $('state').textContent = 'That didn\'t work. ' + r.error; $('switch').disabled = false; } else load();
+  };
+}
+async function load() {
+  const d = await fetch('/api/admin/dad-learn').then(r => r.json()).catch(() => ({ error: 'No connection.' }));
+  if (d.error) { $('state').textContent = `The numbers could not be loaded. ${d.error}`; return; }
+  show(d);
+  $('state').textContent = `New York time, as of ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}`;
+}
+load();
+</script>
+</body>
+</html>

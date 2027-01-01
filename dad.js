@@ -44,12 +44,15 @@ const REST = { id: 'misc', name: 'Misc. screws', title: 'More dad jokes' };
 // The jokes that greet everybody: nothing about death and the like there. Those wait in their drawers.
 const mild = j => j.scan.edge <= 2;
 
+// The subject of a joke, also if it lies with Dad's favorites: what somebody likes goes by subject (dad-learn.js)
+const subjectOf = j => DRAWERS.find(d => d.of.some(c => j.scan.categories?.includes(c)))?.id;
+const SUBJECTS = Object.fromEntries(DRAWERS.map(d => [d.id, d.name]));
+
 // jokes come best first and keep that order in every drawer
 function fillDrawers(jokes) {
   const favorites = { id: 'favorites', name: "Dad's favorites", title: `The ${FAVORITES} best dad jokes`, jokes: jokes.filter(mild).slice(0, FAVORITES) };
   const rest = jokes.filter(j => !favorites.jokes.includes(j));
-  const first = j => DRAWERS.find(d => d.of.some(c => j.scan.categories.includes(c)));
-  const drawers = DRAWERS.map(d => ({ ...d, jokes: rest.filter(j => first(j) === d) })).filter(d => d.jokes.length >= MIN_DRAWER);
+  const drawers = DRAWERS.map(d => ({ ...d, jokes: rest.filter(j => subjectOf(j) === d.id) })).filter(d => d.jokes.length >= MIN_DRAWER);
   const placed = new Set(drawers.flatMap(d => d.jokes));
   const left = rest.filter(j => !placed.has(j));
   return [favorites, ...drawers, ...(left.length ? [{ ...REST, jokes: left }] : [])].filter(d => d.jokes.length);
@@ -87,7 +90,7 @@ function videoOn(brand, video) {
 const videosFor = jokes => jokes.filter(j => j.category === 'Dad Jokes' || isDadVideo(j))
   .map(j => ({ joke: j, video: videoFor(j) })).filter(v => v.video);
 
-const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke="${j.id}" data-rank="${rank.get(j)}"${forKids(j) ? ' data-kid' : ''}${explained(j.id) ? ' data-why' : ''}>
+const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke="${j.id}" data-rank="${rank.get(j)}"${subjectOf(j) ? ` data-about="${subjectOf(j)}"` : ''}${forKids(j) ? ' data-kid' : ''}${explained(j.id) ? ' data-why' : ''}>
 <p class="story">${esc(j.story)}</p>${j.punchline ? `
 <details class="reveal"><summary>Punchline</summary><p class="punch">${esc(j.punchline)}</p></details>` : ''}
 </li>`;
@@ -169,6 +172,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, byEma
 <div class="controls">
 <div class="row setup-row"><button id="reply" class="big"><span id="answer">Go on...</span> Show the punchline</button><button id="listen" class="plain" hidden>Say it out loud</button></div>
 <div class="gauge" role="group" aria-label="How funny was it?">${GROANS.map((name, i) => `<button data-level="${i + 1}"><i></i><span>${name}</span></button>`).join('')}</div>
+<div class="tip" id="tip" role="status" hidden><p></p><div><button class="go"></button><button class="no">No thanks</button></div></div>
 <div class="row punch-row"><button class="stone plain">Not funny</button><button class="groan big"><small>Longer means funnier</small><span class="word">Hold if it's funny</span></button></div>
 <div class="row done-row"><button id="again" class="big">Tell me another</button></div>
 <div class="row small-row"><button id="send">Send it to your dad</button><button id="why">I don't get it</button></div>
@@ -301,6 +305,7 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <p class="small" id="cardSince"></p>
 <dl><div><dd id="cardHeard"></dd><dt>heard</dt></div><div><dd id="cardGroans"></dd><dt>groans</dt></div><div><dd id="cardPeak"></dd><dt>peak dad</dt></div></dl>
 </div>
+<div class="about-you"><h3>Dad's notes about you</h3><ul id="aboutYou"></ul><p class="small">He guesses from your ratings and from what you press, to tell you more of what you like. <a href="/privacy">What we keep</a></p></div>
 <form id="nameForm" novalidate>
 <label>What should Dad call you?<input id="nickname" maxlength="20" autocomplete="off"/></label>
 <button class="plain">Save</button>
@@ -320,4 +325,4 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 </html>`;
 }
 
-module.exports = { IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };
+module.exports = { subjectOf, SUBJECTS, IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };

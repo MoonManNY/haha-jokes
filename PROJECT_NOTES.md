@@ -209,3 +209,10 @@ psql your_local_db < backup.sql
 - One joke a day for everybody (table dad_daily_jokes), also the first one on /dad. Emailed from 7 AM New York time to who asked (dad_daily). The email (dailyEmail in dad-email.js) never holds the punchline. `DAD_DAILY_LIMIT` is the most people a day (40, because Resend's free plan sends 100 emails a day in total); 0 switches it off.
 - Days in a row: table dad_days, by the visitor's own calendar. Links in the email carry a token, so a mail app's own browser counts for the right person. It doesn't log anybody in.
 - "Top X%" is only shown with at least 20 people to compare with, and only for the better half.
+
+### What works on the dad pages (dad-learn.js)
+- Votes of 5 or more people move a joke up or down Dad's list (followVotes in server.js). It never hides one. On /dad the jokes with a recording still come first.
+- Each visitor hears more of the subjects they rate well (and less of the others, never none). Worked out at each visit from their ratings and events; nothing extra is stored.
+- After the third rating of a visit Dad suggests something they haven't tried. What people take up is suggested more often. One visitor in five gets no suggestion, to compare with.
+- Report and one switch for all of it: /admin/laughdad/learn. The daily run can read it at /api/run/dad-learn.
+- **A new feature on the dad pages** goes in FEATURES in dad-learn.js (and in DO in public/dad-files/dad.js if Dad may suggest it), and its launch in LAUNCHES.
