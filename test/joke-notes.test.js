@@ -17,6 +17,11 @@ test('each note has an explainer, and a new title says which title it replaces',
   }
 });
 
+test('every kept Chuck Norris joke has a note', () => {
+  const ids = new Set(notes.map(n => n.id));
+  for (const j of require('../chuck-norris')) assert.ok(ids.has(`chucknorris_${j.hash}`), j.story);
+});
+
 test('visitors get the safe title under its usual name', () => {
   assert.deepStrictEqual(withSafeTitle({ id: 1, title: 'The Answer', safe_title: 'At the Bar', story: 'A man walks in.', punchline: 'Ouch.' }),
     { id: 1, title: 'At the Bar', story: 'A man walks in.', punchline: 'Ouch.' });

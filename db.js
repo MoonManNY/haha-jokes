@@ -2094,6 +2094,8 @@ async function applyScans() {
 // file is stored again, so notes can be added to jokes that were read long ago.
 // `from` is the title Claude read: if somebody gives the joke another title, that one is shown.
 // It also stores the scores by age, the size of the laugh, the references and the email mark (see joke_notes).
+// The kept Chuck Norris jokes (chuck-norris.js) have no id from a reading: theirs is chucknorris_ plus the hash.
+const NOTE_SOURCES = { ...SCAN_SOURCES, chucknorris: 'api.chucknorris.io' };
 const lettersOf = c => `regexp_replace(lower(${c}), '[^a-z0-9]', '', 'g')`;
 async function applyNotes(notes = jokeNotes) {
   const col = f => notes.map(f);
@@ -2104,7 +2106,8 @@ async function applyNotes(notes = jokeNotes) {
           AS t(external_id, source, explainer, title, from_title, ages, laugh, refs, email)
       ), found AS (
         SELECT DISTINCT ON (j.id) j.id, n.explainer, n.title, n.from_title, n.ages::smallint[] AS ages, n.laugh, n.refs, n.email
-        FROM n JOIN jokes j ON j.source = n.source AND j.external_id = n.external_id
+        FROM n JOIN jokes j ON j.source = n.source
+          AND n.external_id = CASE WHEN j.source = 'api.chucknorris.io' THEN 'chucknorris_' || j.content_hash ELSE j.external_id END
         ORDER BY j.id
       ), titled AS (
         UPDATE jokes j SET safe_title = f.title FROM found f
@@ -2116,7 +2119,7 @@ async function applyNotes(notes = jokeNotes) {
         refs = EXCLUDED.refs, email_ok = EXCLUDED.email_ok, noted_at = NOW()
       WHERE (joke_notes.explainer, joke_notes.age_scores, joke_notes.laugh, joke_notes.refs, joke_notes.email_ok)
         IS DISTINCT FROM (EXCLUDED.explainer, EXCLUDED.age_scores, EXCLUDED.laugh, EXCLUDED.refs, EXCLUDED.email_ok)
-    `, [col(n => n.id), col(n => SCAN_SOURCES[n.id.split('_')[0]]),
+    `, [col(n => n.id), col(n => NOTE_SOURCES[n.id.split('_')[0]]),
       col(n => n.explain), col(n => n.title ?? null), col(n => n.from ?? null),
       col(n => n.ages ? `{${n.ages.map(a => a ?? 'NULL')}}` : null), col(n => n.laugh ?? null), col(n => n.refs ?? null), col(n => n.email ?? null)]);
     return rowCount;
