@@ -40,5 +40,6 @@
   {"name": "Mira", "kind": "Woman, invented", "pic": "/cast/mira.jpg"},
   {"name": "Margaux", "kind": "Woman, invented", "pic": "/cast/margaux.jpg"},
   {"name": "Selam", "kind": "Woman, invented", "pic": "/cast/selam.jpg"},
-  {"name": "Katya", "kind": "Woman, invented", "pic": "/cast/katya.jpg"}
+  {"name": "Katya", "kind": "Woman, invented", "pic": "/cast/katya.jpg"},
+  {"name": "The Sergeant", "kind": "Man, invented", "voice": "Knox", "pic": "/cast/the-sergeant.jpg"}
 ]
