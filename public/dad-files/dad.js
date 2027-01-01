@@ -119,12 +119,13 @@
     if (again) left = order.filter(id => id !== joke.id);
     load(pick(left.slice(0, 25)), again && 'You have heard them all. Again!');
   }
-  $('again').onclick = () => { nextJoke(); $('reply').focus({ preventScroll: true }); };
+  // On a phone the tap that ends a groan also lands on this button, which has just come in under the finger
+  $('again').onclick = () => { if (performance.now() - groaned < 400) return; nextJoke(); $('reply').focus({ preventScroll: true }); };
 
   // ── Groans ──────────────────────────────────────────────────
   const LONG = 900; // milliseconds
   const LABEL = 'Hold to groan';
-  let groan = null;
+  let groan = null, groaned = -1000;
   function startGroan(btn, pointer) {
     if (groan) return;
     groan = { btn, pointer, at: performance.now() };
@@ -142,6 +143,7 @@
     const { btn, at, frame } = groan, ms = performance.now() - at;
     cancelAnimationFrame(frame);
     groan = null;
+    groaned = performance.now();
     btn.style.removeProperty('--g');
     btn.querySelector('.word').textContent = LABEL;
     if (count) rate(btn, ms >= LONG ? 'really' : 'funny');
@@ -152,7 +154,7 @@
     btn.setPointerCapture(e.pointerId);
     startGroan(btn, e.pointerId);
   });
-  document.addEventListener('pointerup', e => { if (groan?.pointer === e.pointerId) { groan.btn.dataset.done = 1; endGroan(true); } });
+  document.addEventListener('pointerup', e => { if (groan?.pointer === e.pointerId) endGroan(true); });
   document.addEventListener('pointercancel', e => { if (groan?.pointer === e.pointerId) endGroan(false); });
   document.addEventListener('contextmenu', e => { if (e.target.closest?.('.groan')) e.preventDefault(); });
   document.addEventListener('keydown', e => {
@@ -321,8 +323,7 @@
     const stone = e.target.closest?.('.stone'), btn = e.target.closest?.('.groan');
     if (stone) rate(stone, 'not');
     // A screen reader presses without a finger or a key. Everybody else was heard already.
-    else if (btn && !btn.dataset.done && e.detail === 0) rate(btn, 'funny');
-    if (btn) delete btn.dataset.done;
+    else if (btn && performance.now() - groaned > 400 && e.detail === 0) rate(btn, 'funny');
   });
   // A link to /dad#animals opens that drawer
   const openDrawer = () => { const d = $(location.hash.slice(1)); if (d?.matches('.drawer')) { d.open = true; d.scrollIntoView(); } };

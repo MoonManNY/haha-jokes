@@ -69,3 +69,8 @@ test('the files the page asks for are there', () => {
   for (const [, f] of html.matchAll(/(?:src|href)="(\/[\w-]+\/[\w.-]+\.\w+)"/g)) assert.ok(fs.existsSync(path.join(__dirname, '../public', f)), f);
   assert.ok(fs.existsSync(path.join(__dirname, '../public/dad-files/share.png')));
 });
+
+test('the tap that ends a groan does not also ask for the next joke', () => {
+  const js = fs.readFileSync(path.join(__dirname, '../public/dad-files/dad.js'), 'utf8');
+  assert.match(js, /\$\('again'\)\.onclick = \(\) => \{ if \(performance\.now\(\) - groaned < 400\) return;/);
+});
