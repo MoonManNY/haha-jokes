@@ -13,6 +13,11 @@ const { plain } = require('./share-image');
 const { DAD, MOM, SOCKET, TOOLS } = require('./dad-drawings');
 const { HAHA, LAUGHDAD } = require('./brands');
 
+// What Google shows as the name of the site, with its logo
+const SITE_DATA = JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+  { '@type': 'WebSite', '@id': `${LAUGHDAD.site}/#site`, name: LAUGHDAD.name, alternateName: ['LaughDad', 'Laugh Dad'], url: `${LAUGHDAD.site}/`, inLanguage: 'en', publisher: { '@id': `${LAUGHDAD.site}/#us` } },
+  { '@type': 'Organization', '@id': `${LAUGHDAD.site}/#us`, name: LAUGHDAD.name, url: `${LAUGHDAD.site}/`, logo: `${LAUGHDAD.site}${LAUGHDAD.touchIcon}` }] });
+
 // The levels of the gauge that climbs while you hold the groan button. What they count as: dad.js in dad-files
 const GROANS = ['Funny', 'Pretty funny', 'Really funny', 'Super funny', 'Peak dad'];
 
@@ -109,9 +114,10 @@ function dadMore({ dad, explained = () => false }) {
 }
 
 // dad: the jokes, best first. all: every checked joke, for the videos. wanted: the joke somebody was sent.
+// kinds: the links to the pages about one subject (dad-subjects.js).
 // more: the address of the jokes that are not in the page. today: the joke of the day (dad-daily.js), which the daily
 // email links to (byEmail)
-function dadPage({ dad, all, site, explained = () => false, wanted = null, byEmail = false, today = null, more = null, now = new Date(), brand = HAHA }) {
+function dadPage({ dad, all, site, explained = () => false, wanted = null, byEmail = false, today = null, more = null, now = new Date(), brand = HAHA, kinds = '' }) {
   const jokes = dad.map(asShown);
   const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
@@ -146,7 +152,8 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, byEma
 <link rel="preload" href="/dad-files/alfa.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="/dad-files/dad.css"/>
 <script src="/keep.js"></script>
-<script src="/oops.js"></script>
+<script src="/oops.js"></script>${brand === LAUGHDAD ? `
+<script type="application/ld+json">${SITE_DATA}</script>` : ''}
 </head>
 <body data-name="${brand.name}" data-dad="${brand.dad}"${more ? ` data-more="${esc(more)}"` : ''}>
 <header class="top">
@@ -219,7 +226,11 @@ ${drawers.map((d, i) => `<details class="drawer" id="${d.id}"${i ? '' : ' open'}
 ${d.jokes.filter(inPage).map(note(explained, rank)).join('\n')}
 </ol>
 </details>`).join('\n')}
-</div>
+</div>${kinds && `
+<p class="kinds-lead">Need a whole page of one kind?</p>
+<nav class="kinds" aria-label="Dad jokes by subject">
+${kinds}
+</nav>`}
 </section>
 <section class="lunch" aria-labelledby="lunchTitle">
 <div>

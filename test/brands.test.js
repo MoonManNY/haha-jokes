@@ -34,11 +34,13 @@ test('LaughDad.com opens the dad pages and nothing else', () => {
   assert.strictEqual(at('/?joke=5'), '/dad?joke=5');
   assert.strictEqual(at('/nonstop'), '/dad/nonstop');
   assert.strictEqual(at('/privacy'), '/dad-files/privacy.html');
-  for (const url of ['/dad-files/dad.css', '/login/abc?to=dad', '/unsubscribe/friend/abc', '/api/dad/me', '/api/jokes/5/rate', '/video/laughdad/x.mp4', '/privacy.js', '/robots.txt']) assert.strictEqual(at(url), url);
+  for (const url of ['/googlef2f77c27d53d8e64.html', '/dad-files/dad.css', '/login/abc?to=dad', '/unsubscribe/friend/abc', '/api/dad/me', '/api/jokes/5/rate', '/video/laughdad/x.mp4', '/privacy.js', '/robots.txt']) assert.strictEqual(at(url), url);
   assert.strictEqual(at('/dad?joke=5'), '-> /?joke=5');
   assert.strictEqual(at('/dad/nonstop'), '-> /nonstop');
   for (const room of ['/car', '/game']) { assert.strictEqual(at(room + '?a=1'), `/dad${room}?a=1`); assert.strictEqual(at('/dad' + room), `-> ${room}`); }
-  for (const url of ['/daily', '/share/5', '/jokes', '/members', '/top']) assert.strictEqual(at(url), '-> /', url);
+  for (const url of ['/daily', '/share/5', '/members', '/top', '/nope']) assert.strictEqual(at(url), 404, url); // Google counts a redirect to the front page as an error
+  for (const url of ['/jokes', '/dad-jokes']) assert.strictEqual(at(url), '-> /', url);
+  for (const page of ['/animal-dad-jokes', '/dad-jokes-for-kids']) { assert.strictEqual(at(page + '?a=1'), `/dad${page}?a=1`); assert.strictEqual(at('/dad' + page), `-> ${page}`); }
   for (const url of ['/admin.html', '/index.html', '/icon.svg', '/manifest.json', '/api/admin/jokes', '/api/jokes/next']) assert.strictEqual(at(url), 404, url);
   assert.strictEqual(at('/api/admin/jokes', { method: 'POST' }), 404);
   assert.strictEqual(at('/?joke=5', { host: 'laughdad.com' }), '-> https://www.laughdad.com/?joke=5');

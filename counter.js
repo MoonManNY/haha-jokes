@@ -127,7 +127,7 @@ async function saveEvents(events) {
 // So that Dad doesn't tell somebody the same joke twice (see nonstop.js)
 async function dadJokesHeard(session) {
   const { rows } = await pool.query(
-    "SELECT DISTINCT joke_id FROM events WHERE session_id = $1 AND kind = 'punchline' AND place IN ('dad', 'nonstop', 'car', 'game') AND joke_id IS NOT NULL", [session]);
+    "SELECT DISTINCT joke_id FROM events WHERE session_id = $1 AND kind = 'punchline' AND place IN ('dad', 'nonstop', 'car', 'game', 'subject') AND joke_id IS NOT NULL", [session]);
   return rows.map(r => r.joke_id);
 }
 
