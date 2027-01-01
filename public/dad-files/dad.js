@@ -87,7 +87,7 @@
     $('tag').textContent = tag || '';
     $('tag').hidden = !tag;
     $('whyBox').hidden = true;
-    $('reply').textContent = answerTo(joke.story);
+    $('answer').textContent = answerTo(joke.story);
     const sound = sounds[id], mom = sound && MOMS.has(id);
     dad.dataset.who = 'dad';
     $('listen').hidden = !sound;

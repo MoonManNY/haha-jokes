@@ -122,7 +122,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 </div>
 <div class="dad" id="dad" data-mood="tell" aria-hidden="true">${DAD}${MOM}<p class="mutter" id="mutter"></p></div>
 <div class="controls">
-<div class="row setup-row"><button id="reply" class="big">Go on...</button><button id="listen" class="plain" hidden>Say it out loud</button></div>
+<div class="row setup-row"><button id="reply" class="big"><span id="answer">Go on...</span> Show the punchline</button><button id="listen" class="plain" hidden>Say it out loud</button></div>
 <div class="row punch-row"><button class="stone plain">Not funny</button><button class="groan big"><span class="fill"></span><span class="word">Hold to groan</span></button></div>
 <div class="row done-row"><button id="again" class="big">Tell me another</button></div>
 <div class="row small-row"><button id="send">Send it to your dad</button><button id="why">I don't get it</button></div>

@@ -24,6 +24,7 @@ test('no punchline shows before somebody asks for it', () => {
   const visible = html.replace(/<details class="reveal">[\s\S]*?<\/details>/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
   assert.match(html, /Answer 7\./);
   assert.ok(!visible.includes('Answer '));
+  assert.match(html, /<button id="reply"[^>]*>.*Show the punchline<\/button>/); // and the way to ask for it is plain to see
 });
 
 test('a joke somebody was sent comes first, and its text is safe', () => {

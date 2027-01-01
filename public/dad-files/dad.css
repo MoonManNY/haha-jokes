@@ -69,6 +69,8 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .row{display:flex;gap:10px}
 .big,.plain{min-height:58px;border-radius:12px;padding:8px 18px;font-weight:700;font-size:1.2rem;line-height:1.15}
 .big{flex:1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00}
+#answer{display:block;font-size:.95rem;font-weight:400;margin-bottom:2px}
+.setup-row button{padding:8px 10px;font-size:1.12rem}
 .big:active{transform:translateY(4px);box-shadow:0 1px 0 #b38e00}
 .plain{flex:0 1 auto;background:#fff;color:var(--ink);box-shadow:0 5px 0 #aab6b5}
 .plain:active{transform:translateY(4px);box-shadow:0 1px 0 #aab6b5}
