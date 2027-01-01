@@ -558,6 +558,15 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 @keyframes word-in{from{opacity:0;transform:translateY(5px) scale(.8)}60%{transform:scale(1.12)}}
 @media(prefers-reduced-motion:reduce){.said b.in{animation:none}}
 .speaking :is(.card-story,.lcard-story,.scard-story,.punchline,.lcard-punch,.scard-punch):not(.said){display:none}
+/* One picture for the story, and one for the ending. On a long joke it stays in sight while the words scroll by. */
+.pic{flex:none;position:sticky;top:0;z-index:2;display:grid;justify-items:center;padding-bottom:10px;pointer-events:none;
+  --size:min(112px,13dvh);background:linear-gradient(var(--card) 82%,transparent)}
+.card .pic{top:calc(-1*var(--pad));margin:calc(-.6*var(--pad)) calc(-1*var(--pad)) -8px;padding-top:calc(.6*var(--pad))}
+.pic img{grid-area:1/1;width:var(--size);height:var(--size);filter:drop-shadow(0 6px 14px rgba(0,0,0,.45));animation:pic-in .35s cubic-bezier(.34,1.56,.64,1)}
+.pic img+img,.pic.end img:first-child{display:none}
+.pic.end img+img{display:block}
+@keyframes pic-in{from{opacity:0;transform:scale(.5) rotate(-10deg)}}
+@media(prefers-reduced-motion:reduce){.pic img{animation:none}}
 .said p{margin:0}
 .said p+p{margin-top:4px}
 .lcard-story.said{max-height:none}
@@ -2559,7 +2568,7 @@ let endedAt = 0;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const listenButton = j => audioButton(j) + videoButton(j);
 const audioButton = j => j.audio ? `<button class="listen-btn" data-id="${j.id}" data-url="${esc(j.audio.url)}" data-punch="${Number(j.audio.punch)}" data-seconds="${Number(j.audio.seconds)}"
-  data-setup="${esc(j.audio.setup)}" data-last="${esc(j.audio.last)}" data-times="${(j.audio.times || []).join()}"
+  data-setup="${esc(j.audio.setup)}" data-last="${esc(j.audio.last)}" data-times="${(j.audio.times || []).join()}" data-pics="${esc((j.audio.pics || []).join())}"
   onclick="listen(this)" aria-label="Listen to this joke"><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z"/></svg><svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h3.5v12H3zM9.5 2H13v12H9.5z"/></svg><span>Listen</span><small>${clock(j.audio.seconds)}</small></button>` : '';
 
 function listen(btn) {
@@ -2643,6 +2652,8 @@ function showSpoken(btn, card, on) {
     const written = card.querySelector('.' + punchClass);
     const setup = line(story.classList[0], btn.dataset.setup), last = line(punchClass, btn.dataset.last);
     story.before(setup);
+    const pics = btn.dataset.pics && btn.dataset.pics.split(',');
+    if (pics) setup.before(pictureBox(pics));
     written ? written.before(last) : story.after(last);
     const full = story.closest('details');
     if (full) full.open = true;
@@ -2650,6 +2661,16 @@ function showSpoken(btn, card, on) {
     sayWords(card, btn.dataset.times.split(',').map(Number));
   } else card.querySelectorAll('.said').forEach(el => el.remove());
   cuePunchline();
+}
+
+// A picture above the words. The second one belongs to the ending, so it waits for the very last word.
+// Both load at once: a picture that arrives late would miss its cue.
+function pictureBox(pics) {
+  const el = document.createElement('div');
+  el.className = 'pic said';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = pics.map(p => `<img src="/pics/${esc(p)}.webp" alt="" width="200" height="200" onerror="this.parentNode.remove()"/>`).join('');
+  return el;
 }
 
 function sayWords(card, times) {
@@ -2663,6 +2684,7 @@ function sayWords(card, times) {
     if (said > from) {
       words[from - 1]?.classList.remove('now');
       words[said - 1].classList.add('now');
+      if (said === words.length) card.querySelector('.pic')?.classList.add('end');
       followWord(card, words[said - 1]);
     }
     if (voice.ended) words[said - 1]?.classList.remove('now');

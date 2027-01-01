@@ -41,3 +41,18 @@ test('voices are compared by how often their jokes are heard to the end, once th
   assert.strictEqual(t.reduce((n, v) => n + v.jokes, 0), clips.length);
   assert.strictEqual(t.at(-1).share, null);
 });
+
+test('the pictures for a recording exist, none is left over, and a recording without them still works', () => {
+  const pics = require('../joke-pics.json');
+  const ids = new Set(clips.map(c => c.id));
+  const used = new Set();
+  for (const [id, two] of Object.entries(pics)) {
+    assert.ok(ids.has(id), `${id} has no recording`);
+    assert.strictEqual(two.length, 2, id);
+    two.forEach(p => used.add(`${p}.webp`));
+    assert.deepStrictEqual(audioFor({ external_id: id }).pics, two);
+  }
+  assert.deepStrictEqual(fs.readdirSync(path.join(__dirname, '../public/pics')).sort(), [...used].sort());
+  const without = clips.find(c => !pics[c.id]);
+  if (without) assert.ok(!('pics' in audioFor({ external_id: without.id })));
+});
