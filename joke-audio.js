@@ -2,9 +2,12 @@
 // its source. "punch" is the second where the last line starts: the looks wait for it.
 // "setup" and "last" are the words the voice says, which the page shows while the clip plays,
 // and "times" says when each of those words starts, in hundredths of a second.
+// joke-pics.json has two pictures from public/pics for a joke: one for the story, and one that comes with the very last
+// word. A recording without them works too.
 const clips = require('./joke-audio.json');
+const pics = require('./joke-pics.json');
 
-const byId = new Map(clips.map(c => [c.id, { url: `/audio/${c.file}`, seconds: c.seconds, punch: c.punch, setup: c.setup, last: c.last, times: c.times }]));
+const byId = new Map(clips.map(c => [c.id, { url: `/audio/${c.file}`, seconds: c.seconds, punch: c.punch, setup: c.setup, last: c.last, times: c.times, ...(pics[c.id] && { pics: pics[c.id] }) }]));
 const audioFor = joke => byId.get(joke.external_id) || null;
 
 const audioIds = [...byId.keys()];
