@@ -59,6 +59,7 @@
 .m-card.off{opacity:.75;border-style:dashed}
 .m-pic{position:relative;flex:0 0 84px;height:112px;border-radius:9px;overflow:hidden;border:0;padding:0;background:linear-gradient(150deg,#3b2f86,#231c55);color:#cfc4ff;font:inherit;font-size:1.7rem;font-weight:900;display:grid;place-items:center}
 button.m-pic{cursor:pointer}
+.m-pic img.art{inset:5px auto auto 50%;transform:translateX(-50%);width:54px;height:54px;object-fit:contain}
 .m-pic img,.m-pic video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .m-pic .go{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:44px;height:44px;border-radius:50%;background:rgba(10,8,30,.82);color:#fff;display:grid;place-items:center;font-size:1rem}
 .m-pic:hover .go{background:#6a4df5}
@@ -126,3 +127,10 @@ button.m-pic{cursor:pointer}
 .say>b{display:block;font-size:.75rem;opacity:.7;margin-bottom:2px}
 .ask-new{margin:12px 0}
 .ask-form{margin-top:12px}
+.m-pick{display:flex;align-items:center;gap:8px;color:#a9a9c6;font-size:.86rem;font-weight:700;max-width:100%}
+.m-pick select{min-width:0;min-height:44px;background:#111120;color:#f0f0f8;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:0 10px;font:inherit}
+.m-found{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.m-group{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin-bottom:10px;padding:0 14px}
+.m-group summary{cursor:pointer;padding:14px 0;min-height:44px}
+.m-group summary span{color:#a9a9c6;font-size:.86rem;margin-left:10px}
+.m-group[open]{padding-bottom:14px}
