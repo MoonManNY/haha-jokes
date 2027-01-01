@@ -32,7 +32,8 @@ const {
 const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
-const { openTopics, topicPage, topicList } = require('./topics');
+const { openTopics, topicPage, topicList, pathOf } = require('./topics');
+const { dadPage } = require('./dad');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
@@ -1791,6 +1792,18 @@ app.get('/jokes', async (req, res) => {
   catch (e) { res.redirect('/'); }
 });
 
+// The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
+app.get('/dad', async (req, res) => {
+  try {
+    const { jokes, topics } = await checkedJokes();
+    const topic = topics.find(t => t.path === '/dad');
+    if (!topic) return res.redirect('/jokes');
+    res.set('Cache-Control', 'no-cache').send(dadPage({
+      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null }));
+  } catch (e) { res.locals.error = e; res.redirect('/'); }
+});
+app.get(['/jokes/dad-jokes', '/dads', '/dad-jokes', '/dadjokes'], (_req, res) => res.redirect(301, '/dad'));
+
 app.get('/jokes/:slug', async (req, res) => {
   try {
     const { topics } = await checkedJokes();
@@ -1805,7 +1818,7 @@ app.get('/jokes/:slug', async (req, res) => {
 app.get('/sitemap.xml', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
-    const pages = ['/', '/daily', '/jokes', ...topics.map(t => `/jokes/${t.slug}`), ...jokes.map(j => `/share/${j.id}`)];
+    const pages = ['/', '/daily', '/jokes', ...topics.map(pathOf), ...jokes.map(j => `/share/${j.id}`)];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}

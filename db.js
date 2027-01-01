@@ -1715,7 +1715,7 @@ async function getStreak(sessionId, timeZone) {
 // scan has what the joke topics in topics.js look at.
 async function getCheckedJokes() {
   const { rows } = await pool.query(`
-    SELECT j.id, j.category, j.story, j.punchline, j.no_punch, s.data AS scan
+    SELECT j.id, j.external_id, j.category, j.title, j.safe_title, j.story, j.punchline, j.no_punch, s.data AS scan
     FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
     WHERE ${LIVE} AND ${inSection(false)} AND ${FINISHED}
     ORDER BY j.quality DESC, j.id

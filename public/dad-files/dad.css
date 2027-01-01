@@ -1,0 +1,179 @@
+/* Dad's garage: a pegboard wall, a red tool chest, a yellow tape measure, and names from a label maker */
+@font-face{font-family:'Alfa Slab One';src:url(alfa.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Zilla Slab';src:url(zilla.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Zilla Slab';src:url(zilla-bold.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'B612 Mono';src:url(label.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{--wall:#245a61;--hole:#173f45;--deep:#1f4c52;--red:#b8262b;--red2:#8f1a20;--tape:#f6c915;--ink:#1f2a2c;--paper:#fffdf6;--pad:clamp(14px,4vw,32px)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--wall) radial-gradient(circle at 50% 50%,var(--hole) 0 2.6px,transparent 3.2px) 0 0/26px 26px;color:#fff;font:500 1.125rem/1.45 'Zilla Slab',Rockwell,Georgia,serif}
+a{color:inherit}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:4px solid var(--tape);outline-offset:3px;border-radius:6px}
+[hidden]{display:none!important}
+main,.top,footer{max-width:1080px;margin:0 auto;padding-inline:var(--pad)}
+.top{display:flex;justify-content:space-between;align-items:center;min-height:56px;padding-top:env(safe-area-inset-top)}
+.home{font:400 1.35rem/1 'Alfa Slab One',serif;text-decoration:none;padding:12px 0}
+.switch{min-height:44px;padding:0 4px;font-size:1rem}
+.switch b{display:inline-block;min-width:1.9em;color:var(--tape)}
+
+/* Label maker */
+.label{display:inline-block;background:#16191a;color:#fff;font:700 .8rem/1 'B612 Mono',monospace;letter-spacing:.14em;text-transform:uppercase;
+  padding:8px 10px 7px;border-radius:3px;box-shadow:inset 0 1px rgba(255,255,255,.22),0 2px 3px rgba(0,0,0,.35);text-shadow:0 1px rgba(255,255,255,.35)}
+.label.red{background:var(--red)}
+
+/* ── Dad tells one ── */
+#stage{position:relative;display:grid;gap:0 36px;grid-template-columns:minmax(0,1fr)}
+.sign{margin:2px 0 14px}
+h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balance}
+.sign p{margin-top:4px}
+.bubble{position:relative;background:var(--paper);color:var(--ink);border-radius:20px;padding:22px 20px 20px;min-height:212px;display:flex;flex-direction:column;box-shadow:0 5px 0 rgba(0,0,0,.25)}
+.bubble::after{content:'';position:absolute;top:calc(100% - 2px);left:92px;border:solid transparent;border-width:0 0 30px 34px;border-right:0;border-left-color:var(--paper)}
+#tag{align-self:flex-start;margin:-33px 0 14px -6px;transform:rotate(-1.5deg);background:var(--red)}
+.said{margin:auto 0;width:100%}
+.said .story{font-size:clamp(1.3rem,5.4vw,1.9rem);line-height:1.25;white-space:pre-line;overflow-wrap:anywhere}
+.said .punch{font-size:clamp(1.4rem,6vw,2.15rem);line-height:1.2;font-weight:700;color:var(--red);margin-top:12px;white-space:pre-line;overflow-wrap:anywhere}
+.said .punch:not(.wait):not([hidden]){animation:land .35s cubic-bezier(.2,1.5,.4,1)}
+.said .wait{visibility:hidden}
+.long .said .story{font-size:clamp(1.1rem,4.5vw,1.45rem)}.long .said .punch{font-size:clamp(1.15rem,4.9vw,1.6rem)}
+.said b{font-weight:inherit;visibility:hidden}.said b.on{visibility:visible}
+@keyframes land{from{transform:scale(.8) rotate(-2deg);opacity:0}}
+.said .picture{float:right;width:84px;height:84px;margin:-6px -4px 6px 12px}
+.why{border-top:2px dashed #c9c2ae;margin-top:16px;padding-top:12px;font-size:1.05rem}
+
+.dad{position:relative;height:172px;overflow:hidden;margin-top:6px}
+.dad svg{position:absolute;left:0;top:6px;width:172px;overflow:visible;transform-origin:50% 100%;transition:transform .25s}
+.dad .who-mom,.dad[data-who=mom] .who-dad{display:none}.dad[data-who=mom] .who-mom{display:block}
+.mutter{position:absolute;left:184px;right:0;top:50%;transform:translateY(-50%);font-size:1.1rem;line-height:1.3}
+.dad .m,.dad[data-mood=grin] .m-tell{display:none}
+.dad:is([data-mood=tell],[data-mood=wait]) .m-tell,.dad[data-mood=flat] .m-flat,.dad:is([data-mood=grin],[data-mood=proud],[data-mood=talk]) .m-open{display:block}
+.brow,.head,.arm-right,.arm-left,.m-open{transform-box:fill-box;transition:transform .2s}
+.head{transform-origin:50% 100%}.arm-right{transform-origin:20% 6%}.m-open{transform-origin:50% 0}
+.dad[data-mood=wait] .brow-r{transform:translateY(-10px) rotate(6deg)}
+.dad[data-mood=wait] .head{transform:rotate(3deg)}
+.dad[data-mood=grin] .brow{animation:wiggle .5s 2}
+.dad[data-mood=grin] .arm-right{transform:rotate(-38deg)}
+.dad[data-mood=proud] .brow{transform:translateY(-9px)}
+.dad[data-mood=proud] .head{animation:nod .45s 3}
+.dad[data-mood=flat] .brow-l{transform:translateY(5px) rotate(8deg)}.dad[data-mood=flat] .brow-r{transform:translateY(5px) rotate(-8deg)}
+.dad[data-mood=talk] .m-open{animation:talk .28s infinite alternate}
+.dad[data-mood=talk] .head{animation:sway 1.6s infinite alternate ease-in-out}
+.eyes{animation:blink 5s infinite;transform-box:fill-box;transform-origin:50% 50%}
+@keyframes wiggle{50%{transform:translateY(-13px)}}
+@keyframes nod{50%{transform:translateY(-5px) rotate(-2deg)}}
+@keyframes sway{from{transform:rotate(-2deg)}to{transform:rotate(3deg)}}
+@keyframes talk{from{transform:scaleY(.3)}to{transform:scaleY(.95)}}
+@keyframes blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
+
+.controls{position:relative;z-index:2;background:var(--deep);margin:0 calc(-1*var(--pad));padding:14px var(--pad) 8px;box-shadow:0 -3px 0 #c98b4e,0 -12px 0 #a86f38}
+.row{display:flex;gap:10px}
+.big,.plain{min-height:58px;border-radius:12px;padding:8px 18px;font-weight:700;font-size:1.2rem;line-height:1.15}
+.big{flex:1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00}
+.big:active{transform:translateY(4px);box-shadow:0 1px 0 #b38e00}
+.plain{flex:0 1 auto;background:#fff;color:var(--ink);box-shadow:0 5px 0 #aab6b5}
+.plain:active{transform:translateY(4px);box-shadow:0 1px 0 #aab6b5}
+#stage:not([data-phase=setup]) .setup-row,#stage:not([data-phase=punch]) .punch-row,#stage:not([data-phase=done]) .done-row{display:none}
+.small-row{margin-top:8px;justify-content:center;gap:4px 26px;flex-wrap:wrap}
+.small-row button{min-height:44px;text-decoration:underline;text-underline-offset:4px}
+#stage[data-phase=setup] #why{display:none}
+.groan{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+.groan .fill{position:absolute;inset:0;background:#ef7d1a;transform-origin:0 50%;transform:scaleX(var(--g,0))}
+.groan .word{position:relative;white-space:nowrap}
+
+/* The tape measure: how far into fatherhood you are */
+.measure{display:grid;grid-template-columns:auto 1fr;align-items:center;margin-top:18px}
+.case{width:58px;height:58px;border-radius:12px 20px 4px 12px;background:#16191a;display:grid;place-items:center;border:5px solid var(--tape);z-index:1}
+.case b{font:400 1.15rem/1 'Alfa Slab One',serif}
+.track{height:32px;align-self:end;margin:0 0 5px -4px;overflow:hidden}
+.tape{height:100%;width:calc(8% + var(--t,0)*92%);min-width:22px;transition:width .6s cubic-bezier(.3,1.4,.5,1);border-right:7px solid #aab6b5;
+  background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 48px) 0 0/auto 100%,repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 12px) 0 0/auto 34% repeat-x,var(--tape)}
+#level{grid-column:1/-1;margin-top:10px;min-height:3em}
+#level b{color:var(--tape)}
+
+.wall{display:none}
+
+/* ── The rest of the garage ── */
+section+section{margin-top:64px}
+h2{font-size:1rem;line-height:1}
+h2 .label{font-size:clamp(1rem,4.6vw,1.35rem);padding:12px 14px 11px}
+.lead{margin:14px 0 20px;max-width:34em}
+.reel{list-style:none;display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 calc(-1*var(--pad));padding:4px var(--pad) 14px}
+.reel li{flex:0 0 min(62vw,236px);scroll-snap-align:center}
+.reel video{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#000;border:7px solid #16191a;border-radius:22px}
+.reel p{margin-top:8px;font-weight:700}
+
+.chest{background:var(--red2);padding:12px;border-radius:14px 14px 6px 6px;box-shadow:0 6px 0 #5f1014;display:grid;gap:10px}
+.drawer>summary{position:relative;display:flex;align-items:center;gap:12px;min-height:72px;padding:10px 14px 24px;list-style:none;cursor:pointer;
+  background:linear-gradient(#cf3338,var(--red));border-radius:6px;box-shadow:inset 0 2px rgba(255,255,255,.25),0 3px 5px rgba(0,0,0,.35)}
+summary::-webkit-details-marker{display:none}
+.count{font-weight:700;margin-left:auto}
+.handle{position:absolute;left:14px;right:14px;bottom:8px;height:9px;border-radius:5px;background:linear-gradient(#f3f6f6,#93a1a3 60%,#5e6c6e)}
+.drawer[open]>summary{margin-bottom:10px}
+.drawer h3{font:400 1.3rem/1.2 'Alfa Slab One',serif;margin:18px 6px 14px}
+.notes{list-style:none;display:grid;gap:10px;align-items:start}
+.note{background:var(--paper);color:var(--ink);border-radius:8px;padding:16px;scroll-margin:20px;overflow-wrap:anywhere}
+.note .story{white-space:pre-line}
+.note .punch{white-space:pre-line;font-weight:700;color:var(--red);font-size:1.2rem;line-height:1.3;margin-top:10px}
+.reveal>summary{display:flex;align-items:center;justify-content:center;min-height:46px;margin-top:12px;border-radius:8px;border:2px dashed #b9b19a;list-style:none;cursor:pointer;font-weight:700}
+.reveal>summary:hover{background:#f6efd9}
+.reveal[open]>summary{display:none}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.acts button{flex:1 1 auto;min-height:44px;padding:6px 12px;border-radius:8px;background:#e9e3d0;font-weight:700;box-shadow:none}
+.acts .groan{flex:2 1 150px;background:var(--tape)}
+.acts p{flex:1 1 100%;min-height:44px;display:flex;align-items:center}
+.hear{display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+.lunch{display:grid;gap:24px}
+.lunch .big{flex:none;min-width:200px}
+.paper{background:var(--paper);color:var(--ink);padding:22px 20px;display:grid;gap:34px;max-width:340px;transform:rotate(-2deg);box-shadow:0 5px 0 rgba(0,0,0,.25);border:2px dashed #b9b19a;font-size:1.2rem}
+.flip{transform:rotate(180deg);font-weight:700;color:var(--red);font-size:1rem}
+.manual{background:var(--paper);color:var(--ink);padding:28px clamp(18px,4vw,40px);border-radius:8px}
+.manual ol{margin:22px 0 30px 1.3em;display:grid;gap:14px;max-width:38em}
+.manual li::marker{font-weight:700;color:var(--red)}
+.manual h3{font:400 1.4rem/1.2 'Alfa Slab One',serif;margin-bottom:8px}
+.manual>p{max-width:38em}
+footer{padding-block:48px calc(40px + env(safe-area-inset-bottom))}
+footer p+p{margin-top:8px}
+footer p+p a{display:inline-block;padding:10px 18px 10px 0}
+#toast{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);background:#16191a;padding:12px 20px;border-radius:10px;max-width:calc(100vw - 28px);width:max-content;z-index:9}
+#toast:empty{display:none}
+#sheet{display:none}
+
+@media (min-width:700px){.notes{grid-template-columns:1fr 1fr}.lunch{grid-template-columns:1fr auto;align-items:center}.lunch .paper{width:340px}}
+@media (min-width:760px){
+  #stage{grid-template:"sign wall" auto "dad bubble" 1fr "dad controls" auto "measure measure" auto/minmax(240px,330px) minmax(0,1fr)}
+  .sign{grid-area:sign;grid-column:1/-1;margin:14px 0 46px;max-width:620px}
+  .tools{width:220px}.missing{display:grid;justify-items:center;gap:6px;margin-top:10px}.missing svg{width:52px}.missing .label{font-size:.6rem;padding:6px 7px 5px}
+  .bubble{grid-area:bubble;min-height:300px;padding:30px 36px 28px}
+  #tag{margin:-42px 0 16px -12px}
+  .bubble::after{top:110px;left:auto;right:calc(100% - 2px);border-width:0 40px 34px 0;border-color:transparent var(--paper) transparent transparent;border-style:solid}
+  .said .picture{width:120px;height:120px}
+  .dad{grid-area:dad;height:auto;overflow:visible;min-height:440px;margin:0}
+  .dad svg{width:100%;top:auto;bottom:-6px}
+  .mutter{left:0;right:0;top:0;transform:none;text-align:center}
+  .controls{grid-area:controls;background:none;box-shadow:none;margin:0;padding:26px 0 0}
+  .small-row{justify-content:flex-start}
+  .measure{grid-area:measure;grid-template-columns:auto 1fr minmax(260px,320px);margin:0;padding-top:20px;border-top:12px solid #a86f38;box-shadow:0 -3px 0 #c98b4e}
+  #level{grid-column:auto;margin:0 0 0 22px}
+}
+/* A phone held sideways */
+@media (min-width:640px) and (max-height:500px){
+  .top{min-height:40px}.home{padding:6px 0}h1{font-size:1.5rem}.sign p{display:none}.sign{margin:0 0 26px}
+  #stage{grid-template:"sign wall" auto "dad bubble" 1fr "dad controls" auto "measure measure" auto/200px minmax(0,1fr)}
+  .sign{grid-area:sign;grid-column:1/-1}.controls{grid-area:controls;background:none;box-shadow:none;margin:0;padding:14px 0 0}
+  .bubble{grid-area:bubble;min-height:128px;padding:22px 22px 14px}.bubble::after{top:40px;left:auto;right:calc(100% - 2px);border-width:0 30px 26px 0;border-color:transparent var(--paper) transparent transparent}
+  .said .story{font-size:1.2rem}.said .punch{font-size:1.3rem;margin-top:6px}.said .picture{width:72px;height:72px}
+  .dad{grid-area:dad;height:auto;min-height:0;margin:0;overflow:visible}.dad svg{width:100%;top:auto;bottom:0}.mutter{display:none}
+  .measure{grid-area:measure}
+}
+@media (min-width:1000px){.wall{display:flex;grid-area:wall;justify-self:end;align-items:flex-start;gap:26px}}
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@media print{
+  @page{margin:10mm}
+  body{background:none;color:#000}
+  body.notes-only>*:not(#sheet){display:none!important}
+  body.notes-only #sheet{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:64mm}
+  #sheet div{border:1px dashed #888;padding:6mm;display:flex;flex-direction:column;justify-content:space-between;font-size:13pt;line-height:1.3;break-inside:avoid}
+  #sheet .flip{color:#000;font-size:11.5pt}
+  #sheet small{font-size:8pt}
+}

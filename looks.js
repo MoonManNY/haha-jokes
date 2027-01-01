@@ -125,7 +125,7 @@ async function moveVisitor(from, to) {
 
 // Where somebody came from, for the admin page: a name we put in the link (?utm_source=instagram),
 // or else the site they were on
-const OWN_PAGES = { share: 'A joke somebody shared', likes: "A person's page of liked jokes", jokes: 'Our joke topic pages', daily: 'Our joke of the day page' };
+const OWN_PAGES = { share: 'A joke somebody shared', likes: "A person's page of liked jokes", jokes: 'Our joke topic pages', dad: 'Our dad jokes page', daily: 'Our joke of the day page' };
 function cameFrom(source, referrer, host) {
   const name = String(source || '').toLowerCase().replace(/[^a-z0-9 ._-]/g, '').trim().slice(0, 40);
   if (name) return name;
