@@ -58,6 +58,7 @@ function numbers() {
     media: {
       recordings: { name: 'Jokes with a voice', value: num(m.recording?.n), sub: `${length(m.recording?.seconds || 0)} of listening`, href: '#recordings' },
       videos: { name: 'Joke videos', value: num(m.video?.n), sub: `${length(m.video?.seconds || 0)} of watching`, href: '#videos' },
+      to_make: { name: 'To record or film', value: num(d.to_make.length), sub: d.to_make.length ? `${many(d.to_make.filter(k => k === 'recording').length, 'recording')}, ${many(d.to_make.filter(k => k !== 'recording').length, 'video')}` : 'tick a joke to add it', href: '#to-make' },
       voices: { name: 'Voice actors', value: num(d.voices.all), sub: d.voices.off.length ? `${d.voices.off.length} switched off` : 'all on for new recordings', href: '#voices' },
       characters: { name: 'Video characters', value: num(d.characters.all), sub: d.characters.off.length ? `${d.characters.off.length} switched off` : 'all on for new videos', href: '#characters' }
     },
@@ -176,6 +177,49 @@ const votesOf = d => Object.fromEntries(['really', 'funny', 'not', 'skip'].map(k
 const tile = (name, value, sub) => `<div class="d-num" style="cursor:default"><i>${name}</i><b>${value}</b><small>${sub}</small></div>`;
 const title = j => j.safe_title || j.title || j.category;
 
+// The two boxes to tick on a joke's page. They save at once; the recording and video work reads the list.
+const STYLES = { simple: ['Simple, with moving words', 'Free. Made from the recording.'], filmed: ['Filmed with a character', 'About 22 to 35 credits. You approve the storyboard first.'] };
+let making = null;
+function makeBox(d, say = '') {
+  making = d;
+  const has = kind => d.media.find(m => m.kind === kind && !m.removed_at), open = kind => d.wishes.find(w => w.kind === kind && !w.made);
+  const rec = has('recording'), vid = has('video'), askRec = open('recording'), askVid = open('video');
+  const row = (kind, name, about, on) => `<label class="w-mode"><input type="checkbox" id="make-${kind}"${on ? ' checked' : ''} onchange="askFor('${kind}', this.checked)"/><span><strong>${name}</strong><small class="d-soft" style="display:block">${about}${on ? ` Asked for ${when(on.asked)}.` : ''}</small></span></label>`;
+  return `<div class="d-box" id="makeBox" style="margin-top:12px"><h3>Ask for a new one</h3>
+    ${row('recording', 'Make a voice recording', `${rec ? `It already has one, read by ${esc(rec.performer || 'somebody')}. Tick this to get another.` : 'About 1 credit.'}`, askRec)}
+    ${row('video', 'Make a video', vid ? `It already has one, with ${esc(vid.performer || 'somebody')}. Tick this to get another.` : 'You choose which kind.', askVid)}
+    ${askVid ? `<div role="radiogroup" aria-label="Kind of video" style="margin-left:30px">${Object.entries(STYLES).map(([k, [name, about]]) => `<label class="w-mode"><input type="radio" name="makeStyle" id="make-${k}"${askVid.style === k ? ' checked' : ''} onchange="askFor('video', true, '${k}')"/><span>${name}<small class="d-soft" style="display:block">${about}${k === 'simple' && !rec && !askRec ? ' This joke has no recording yet, so that is made first (about 1 credit).' : ''}</small></span></label>`).join('')}</div>` : ''}
+    <p class="d-msg" id="makeMsg" role="status">${esc(say)}</p><p class="d-soft">A tick puts the joke on the list <a href="#to-make" class="m-who">To record or film</a>. Nothing is made or paid for right away.</p></div>`;
+}
+async function askFor(kind, wanted, style = 'simple') {
+  const d = making, pressed = document.activeElement?.id;
+  document.querySelectorAll('#makeBox input').forEach(i => { i.disabled = true; });
+  const r = await api('POST', `/api/admin/jokes/${d.joke.id}/wish`, { kind, wanted, style: kind === 'video' ? style : null }).catch(e => ({ error: e.message }));
+  if (making !== d || !$('makeBox')) return;
+  if (!r.error) d.wishes = r.wishes;
+  $('makeBox').outerHTML = makeBox(d, r.error ? `That was not saved. ${r.error}` : wanted ? 'Saved. It is on the list.' : 'Saved. It is off the list.');
+  if (r.error) $('makeMsg').style.color = '#ff9b9b';
+  $(pressed)?.focus();
+  loadDashboard();
+}
+async function showToMake(say = '') {
+  const at = $('toMakeBody'), all = await api('GET', '/api/admin/wishes').catch(e => ({ error: e.message }));
+  if (all.error) { at.innerHTML = `<div class="empty">Could not load the list. ${esc(all.error)}</div>`; return; }
+  const line = w => `<div class="d-line"><time>${when(w.made || w.asked)}</time><div><a href="#${w.made ? w.kind : 'joke'}/${w.joke}">${esc(w.title || `Joke ${w.joke}`)}</a>${w.on_site ? '' : '<small>This joke is not on the site.</small>'}${w.made ? '' : `<br/><button class="pill" style="margin-top:8px" onclick="offList(${w.joke}, '${w.kind}', this)">Take it off the list</button>`}</div></div>`;
+  const part = (name, about, rows) => `<div class="d-box" style="margin-top:14px"><h3>${name} (${num(rows.length)})</h3><p class="d-soft">${about}</p>${rows.map(line).join('') || empty('Nothing on the list.')}</div>`;
+  const open = all.filter(w => !w.made), made = all.filter(w => w.made).sort((a, b) => new Date(b.made) - new Date(a.made));
+  at.innerHTML = `<p class="d-msg" role="status">${esc(say)}</p>${part('Voice recordings', 'About 1 credit each.', open.filter(w => w.kind === 'recording'))}
+    ${part('Simple videos, with moving words', 'Free, made from the recording. A joke without a recording gets one first.', open.filter(w => w.style === 'simple'))}
+    ${part('Videos filmed with a character', 'About 22 to 35 credits each. You approve the storyboard before filming.', open.filter(w => w.style === 'filmed'))}
+    ${part('Made', 'A joke moves here by itself when its new recording or video is on the site.', made.slice(0, 60))}`;
+}
+async function offList(id, kind, btn) {
+  btn.disabled = true;
+  const r = await api('POST', `/api/admin/jokes/${id}/wish`, { kind, wanted: false }).catch(e => ({ error: e.message }));
+  await showToMake(r.error ? `That was not saved. ${r.error}` : 'It is off the list.');
+  loadDashboard();
+}
+
 function jokePage(d) {
   const j = d.joke, s = d.scan || j.scan || {}, v = votesOf(d), rated = v.really + v.funny + v.not, seen = d.seen, [state, tone] = stateOf(j);
   const listens = d.listens.reduce((a, l) => a + l.presses, 0), heard = d.listens.reduce((a, l) => a + l.finished, 0), video = d.plays.find(p => p.kind === 'video');
@@ -205,6 +249,7 @@ function jokePage(d) {
     <div class="d-head"><h2>Its recording and video</h2></div>
     ${live.length ? `<div class="d-grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))">${live.map(m => `<a class="d-link" style="gap:12px;align-items:center" href="#${m.kind}/${j.id}">${m.kind === 'video' ? `<img src="/video/${esc(m.file.replace(/\.mp4$/, '.jpg'))}" alt="" width="42" height="56" style="object-fit:cover;border-radius:7px"/>` : '<span style="font-size:1.6rem" aria-hidden="true">🎧</span>'}
       <span>${m.kind === 'video' ? 'Acted' : 'Read'} by ${esc(m.performer || 'somebody')}<small>${length(m.seconds)}, ${m.kind === 'video' ? `played ${many(video?.plays || 0, 'time')}` : `played ${many(listens, 'time')}, ${num(heard)} to the end`}</small></span></a>`).join('')}</div>` : empty('None yet.')}
+    ${makeBox(d)}
     <div class="d-two">
       ${s.ratings ? box(`Claude's ratings`, Object.entries(RATING).map(([k, n]) => `<div class="meter"><span>${n}</span><i style="--w:${10 * s.ratings[k]}%"></i><b>${Number(s.ratings[k])}</b></div>`).join('')) : ''}
       ${j.age_scores ? box('How funny for each age', ['8 to 12', '13 to 17', '18 to 34', '35 to 54', '55 and over'].map((n, i) => j.age_scores[i] == null ? plainRow(n, 'not suitable') : `<div class="meter"><span>${n}</span><i style="--w:${10 * j.age_scores[i]}%"></i><b>${Number(j.age_scores[i])}</b></div>`).join('')
@@ -429,7 +474,7 @@ function changeText(became, fields = Object.keys(became)) {
   const words = [...new Set(fields.map(f => FIELD[f]).filter(Boolean))], states = fields.filter(f => STATE[f]).map(f => became[f] === undefined ? null : STATE[f][became[f] ? 1 : 0]).filter(Boolean);
   return [words.length && `${words.join(', ').replace(/, ([^,]*)$/, ' and $1')} changed`, ...states].filter(Boolean).join('; ') || (fields.includes('removed_at') ? became.removed_at ? 'taken off by you' : 'put back by you' : 'changed');
 }
-const ACTIONS = [[/jokes\/:id\/archive/, 'You put a joke on or off the site'], [/jokes\/:id\/adult/, 'You changed whether a joke is 18+'], [/jokes\/:id\/tidy/, 'You pressed Fix the spacing on a joke'], [/scans\/:id\/ask|owner\/jokes\/:id/, 'You wrote or decided something about a joke'],
+const ACTIONS = [[/jokes\/:id\/wish/, 'You changed what to record or film for a joke'], [/jokes\/:id\/archive/, 'You put a joke on or off the site'], [/jokes\/:id\/adult/, 'You changed whether a joke is 18+'], [/jokes\/:id\/tidy/, 'You pressed Fix the spacing on a joke'], [/scans\/:id\/ask|owner\/jokes\/:id/, 'You wrote or decided something about a joke'],
   [/scans\/bulk/, 'You decided about a whole list'], [/scans\/undo-all/, 'You undid all repairs'], [/scans\/:id/, 'You decided about a repair or rating'], [/duplicates/, 'You worked on duplicates'], [/reports/, 'You dealt with a report'], [/quality/, 'You moved the quality line'],
   [/auto-digest|weekly\/mode/, 'You switched the Monday email'], [/digest|weekly\/send/, 'You sent the weekly email'], [/weekly\/test/, 'You sent yourself a test of the weekly email'], [/admin\/weekly/, 'You changed the next weekly email'], [/looks/, 'You switched a look'], [/admin\/club/, "You changed the members' club"], [/categories/, 'You combined or split categories'], [/line-breaks/, 'You ran the clean-up'], [/nicknames/, 'You removed a nickname'], [/performers/, 'You switched a voice or character'],
   [/backup/, 'You made a backup script'], [/scrape/, 'You looked for new jokes'], [/^DELETE/, 'You deleted a joke'], [/hand-edits/, 'You undid a hidden or translated joke']];
@@ -465,6 +510,7 @@ function itemHistory(d) {
       return { at: c.at, html: `${esc(changeText(c.became).replace(/^\w/, x => x.toUpperCase()))}${texts.length ? `<details><summary class="d-soft" style="cursor:pointer">See the text from before</summary><small>${texts.map(k => esc(c.was[k])).join('\n\n')}</small><button class="pill" style="margin-top:8px" onclick="putBack(${c.id})">Put this back</button></details>` : ''}` }; }),
     ...d.asks.flatMap(a => [{ at: a.asked, html: `${esc(askedText(a.note))}${a.taken_back ? ' (taken back)' : ''}` },
       ...(a.answered ? [{ at: a.answered, html: `${a.repaired ? 'Claude wrote a new version' : isReview(a.note) ? 'Claude looked into the report' : 'Claude answered'}${a.answer ? `: ${esc(a.answer)}` : ''}` }] : [])]),
+    ...d.wishes.map(w => ({ at: w.asked, html: `You asked for ${w.kind === 'recording' ? 'a recording' : w.style === 'filmed' ? 'a filmed video' : 'a simple video'}` })),
     ...d.reports.map(r => ({ at: r.at, html: `Reported by a visitor: ${esc(r.reason || 'no reason given')}` }))
   ].sort((a, b) => new Date(b.at) - new Date(a.at));
   return lines.map(l => `<div class="d-line"><time>${l.day ? shortDay(l.at.slice(0, 10)) : when(l.at)}</time><div>${l.html}</div></div>`).join('') + '<p class="d-soft" style="margin-top:10px">Changes to the text have been noted since Dec 31, 2026.</p>';
@@ -474,7 +520,7 @@ function itemHistory(d) {
 // Every element with data-menu starts a page and gets a line in the menu, so a new section only needs an id
 // and data-menu. What follows it belongs to its page, up to the next one.
 const pages = {};
-const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), voices: showVoices, characters: showCharacters, history: () => showHistory() };
+const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), 'to-make': () => showToMake(), voices: showVoices, characters: showCharacters, history: () => showHistory() };
 const UNDER = { joke: 'jokes', recording: 'recordings', video: 'videos', number: 'overview' };
 (() => {
   const menu = $('menu'), btn = $('menuBtn');

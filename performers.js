@@ -37,6 +37,18 @@ async function initPerformers() {
       at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // One line for each time John ticks or unticks "make a recording" or "make a video" on a joke. The last one counts.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS media_wishes (
+      id      BIGSERIAL PRIMARY KEY,
+      joke_id INTEGER NOT NULL,
+      kind    TEXT NOT NULL,
+      style   TEXT,
+      wanted  BOOLEAN NOT NULL,
+      at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS media_wishes_joke ON media_wishes (joke_id, kind, id DESC)');
   const items = [
     ...clips.map(c => ['recording', c.file, c.id, c.voice, c.seconds, `${c.setup} ${c.last}`]),
     ...videos.map(v => ['video', v.file, v.id, v.character || null, v.seconds, v.words || null])
@@ -66,4 +78,24 @@ async function switchPerformer(kind, name, on) {
   return switchedOff();
 }
 
-module.exports = { initPerformers, switchedOff, switchPerformer, voices, characters, videos };
+// What John asked for, newest first. Made = a newer recording or video of that joke came to the site since.
+async function wishes(jokeId = null) {
+  const { rows } = await pool.query(`
+    SELECT w.joke_id AS joke, j.external_id, w.kind, w.style, w.at AS asked, COALESCE(j.safe_title, j.title) AS title,
+      j.is_archived = 0 AND j.is_held = 0 AND j.is_low = 0 AS on_site,
+      (SELECT MIN(added_at) FROM media_items m WHERE m.external_id = j.external_id AND m.kind = w.kind AND m.added_at > w.at) AS made,
+      EXISTS (SELECT 1 FROM media_items m WHERE m.external_id = j.external_id AND m.kind = 'recording' AND m.removed_at IS NULL) AS has_recording
+    FROM (SELECT DISTINCT ON (joke_id, kind) * FROM media_wishes WHERE $1::int IS NULL OR joke_id = $1 ORDER BY joke_id, kind, id DESC) w
+    JOIN jokes j ON j.id = w.joke_id WHERE w.wanted ORDER BY w.at DESC`, [jokeId]);
+  return rows;
+}
+
+const STYLES = { recording: [null], video: ['simple', 'filmed'] };
+async function wish(jokeId, kind, style, wanted) {
+  if (!Object.hasOwn(STYLES, kind) || (wanted && !STYLES[kind].includes(style))) return { error: 'Unknown kind of recording or video' };
+  const { rowCount } = await pool.query(`
+    INSERT INTO media_wishes (joke_id, kind, style, wanted) SELECT id, $2, $3, $4 FROM jokes WHERE id = $1`, [jokeId, kind, wanted ? style : null, wanted]);
+  return rowCount ? { wishes: await wishes(jokeId) } : { error: 'This joke is not there any more' };
+}
+
+module.exports = { wishes, wish, initPerformers, switchedOff, switchPerformer, voices, characters, videos };

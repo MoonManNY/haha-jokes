@@ -583,6 +583,22 @@ app.post('/api/admin/performers', async (req, res) => {
     res.json(r);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+// John ticks on a joke's page that it should get a recording or a video. Ticking makes nothing by itself.
+app.post('/api/admin/jokes/:id(\\d+)/wish', async (req, res) => {
+  try {
+    const r = await performers.wish(Number(req.params.id), String(req.body.kind), req.body.style || null, req.body.wanted === true);
+    if (r.error) return res.status(400).json(r);
+    res.json(r);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+dashboardApi('wishes', () => performers.wishes());
+// What still has to be recorded or filmed, oldest first, for whoever makes them. Only joke numbers, so anybody may read it.
+app.get('/api/media/wanted', async (_req, res) => {
+  try {
+    const open = (await performers.wishes()).filter(w => !w.made).reverse();
+    res.set('Cache-Control', 'no-store').json(open.map(({ joke, external_id, kind, style, asked, on_site, has_recording }) => ({ joke, external_id, kind, style, asked, on_site, has_recording })));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 // The voices and characters that new recordings and videos must leave out. Only names, so anybody may read it.
 app.get('/api/performers/off', async (_req, res) => {
   try { res.set('Cache-Control', 'no-store').json(await performers.switchedOff()); }
