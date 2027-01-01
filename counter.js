@@ -124,6 +124,13 @@ async function saveEvents(events) {
   `, [...['page', 'n', 'at', 'session', 'visit', 'kind', 'joke', 'place', 'item', 'ms'].map(col), events.map(e => e.extra && JSON.stringify(e.extra))]);
 }
 
+// So that Dad doesn't tell somebody the same joke twice (see nonstop.js)
+async function dadJokesHeard(session) {
+  const { rows } = await pool.query(
+    "SELECT DISTINCT joke_id FROM events WHERE session_id = $1 AND kind = 'punchline' AND place IN ('dad', 'nonstop') AND joke_id IS NOT NULL", [session]);
+  return rows.map(r => r.joke_id);
+}
+
 // What the browser says about itself in every request, in a few plain words
 function device(agent = '') {
   const first = (list, other) => (list.find(([test]) => test.test(agent)) || [, other])[1];
@@ -220,4 +227,4 @@ async function keepDailyNumbers(more = {}) {
   }
 }
 
-module.exports = { NUMBERS, initCounter, cleanEvents, saveEvents, device, watchActions, moveEvents, eraseVisitor, keepDailyNumbers };
+module.exports = { NUMBERS, initCounter, cleanEvents, saveEvents, device, watchActions, moveEvents, eraseVisitor, keepDailyNumbers, dadJokesHeard };
