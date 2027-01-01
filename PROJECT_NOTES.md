@@ -78,10 +78,9 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] Startup purge — `purgeHatefulJokes()` cleans existing DB on boot
       (uses PostgreSQL word boundaries `\y` to avoid false matches)
 
-### Deduplication (`deduplicator.js`)
+### Deduplication (`similar.js`)
 - [x] pg_trgm similarity scoring to find near-duplicate jokes
 - [x] `potential_duplicates` table with status tracking
-- [x] AI review via Claude Haiku (requires `ANTHROPIC_API_KEY` env var in Railway)
 - [x] Admin UI to keep/dismiss pairs
 
 ### Database (`db.js`)
@@ -98,7 +97,6 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string (auto-set by Railway Postgres plugin) |
 | `ADMIN_PASSWORD` | Password for `/admin.html` Basic Auth |
-| `ANTHROPIC_API_KEY` | Enables AI duplicate review (Claude Haiku) — optional |
 | `RESEND_API_KEY` | Sends email through Resend (welcome email, weekly digest, login links) — all are off without it |
 | `BETTERSTACK_ERRORS_DSN` | Where error reports go (Better Stack, application HaHa) — no reports without it |
 | `EMAIL_FROM` | Sender, default `HaHa.com <jokes@mail.haha.com>`; its domain must be verified in Resend — optional |
@@ -187,7 +185,6 @@ jokes-app/
    ```
    DATABASE_URL=postgresql://...
    ADMIN_PASSWORD=yourpassword
-   ANTHROPIC_API_KEY=sk-ant-...  (optional)
    ```
 4. `node server.js`
 5. Visit `http://localhost:3000`
