@@ -2830,10 +2830,6 @@ async function undoDuplicate(id) {
   });
 }
 
-async function updateDuplicateVerdict(id, verdict) {
-  await pool.query('UPDATE potential_duplicates SET ai_verdict = $1 WHERE id = $2', [verdict, id]);
-}
-
 module.exports = {
   initDb, insertJoke,
   getNextJoke, rateJoke,
@@ -2858,7 +2854,7 @@ module.exports = {
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
   getHandEdits, applyNotes, applyDetails, getExplainedIds, getExplainer, applyWhole, getScans, getScanCounts, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, applyFixes, undoHandEdit,
-  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
+  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate,
   getMatchStatus, acceptMatches, undoMatches,
   pool
 };

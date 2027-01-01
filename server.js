@@ -2,9 +2,8 @@ const express   = require('express');
 const fs        = require('fs');
 const path      = require('path');
 const crypto    = require('crypto');
-const { v4: uuid } = require('uuid');
+const uuid      = crypto.randomUUID;
 const rateLimit = require('express-rate-limit');
-const { aiReviewDuplicates } = require('./deduplicator');
 const {
   initDb, insertJoke, getNextJoke, rateJoke,
   getRatedJokes, getTopJokes, getWelcomeJoke,
@@ -26,7 +25,7 @@ const {
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
   getScans, getScanCounts, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, getHandEdits, undoHandEdit,
-  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
+  scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate,
   getMatchStatus, acceptMatches, undoMatches
 } = require('./db');
 const { startScraper, scrapeOnce } = require('./scraper');
@@ -56,6 +55,7 @@ const performers = require('./performers');
 const backup = require('./backup');
 const { report, watchAnswers, browserError } = require('./error-reports');
 const { readAnswers } = require('./answers');
+const { safeHeaders, ownPagesOnly, hideErrors, lastStop, keepFiles } = require('./safety');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -63,6 +63,8 @@ const PORT = process.env.PORT || 3000;
 // Railway puts one proxy in front of the app. Trusting it gives rate limits the
 // visitor's own IP and makes share links and preview images use https.
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(safeHeaders);
 
 // ── Output helpers ─────────────────────────────────────────────
 // Escapes joke text for HTML. Entities already in imported jokes (&quot; …) are kept.
@@ -171,7 +173,9 @@ const backupLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 
 const oopsLimiter      = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports' } });
 
+app.use(hideErrors);
 app.use(watchAnswers);
+app.use(['/api/admin', '/api/owner'], ownPagesOnly);
 app.use(counter.watchActions);
 app.use(express.json());
 app.use(laughDadOnly);
@@ -224,7 +228,7 @@ const fileName = p => { try { return path.basename(decodeURIComponent(p)); } cat
 app.use('/video', (req, res, next) => mayWatch(fileName(req.path), req.query.m) || (process.env.ADMIN_PASSWORD && isAdmin(req)) ? next() : res.status(404).end());
 // The fonts may be used from inside our emails too
 app.use('/looks', (req, res, next) => { if (/\.woff2$/.test(req.path)) res.set('Access-Control-Allow-Origin', '*'); next(); });
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), { setHeaders: keepFiles }));
 
 // ── Session middleware ─────────────────────────────────────────
 app.use((req, _res, next) => {
@@ -881,7 +885,7 @@ app.get('/rate/:token/encore', async (req, res) => {
     const joke = await getWelcomeJoke(reader?.session_id || '', seen);
     if (!joke) return res.status(404).json({ error: 'No more jokes' });
     res.set('Cache-Control', 'no-store').json(emailRating.forPage(joke));
-  } catch (e) { res.locals.error = e; res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.post('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) => {
@@ -1804,19 +1808,6 @@ app.post('/api/admin/duplicates/matches/:action(accept|undo)', async (req, res) 
   catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-// Admin: AI review of pending duplicates
-app.post('/api/admin/duplicates/ai-review', adminAuth, async (_req, res) => {
-  try {
-    const pairs = await getPendingDuplicates(20);
-    if (!pairs.length) return res.json({ reviewed: 0 });
-    const verdicts = await aiReviewDuplicates(pairs);
-    for (const v of verdicts) {
-      await updateDuplicateVerdict(v.id, v.verdict);
-    }
-    res.json({ reviewed: verdicts.length, verdicts });
-  } catch(e) { res.status(500).json({ error: e.message }); }
-});
-
 // ── Joke topics (topics.js) ────────────────────────────────────
 // Read at most once a minute: a removed joke is gone from the pages after that
 let checked = null;
@@ -1894,8 +1885,7 @@ app.get('/leaderboard', mainPage);
 // Any other address shows the main page too, but Google hears that it doesn't exist
 app.get('*', (req, res) => mainPage(req, res.status(404)));
 
-// An error no route caught: express answers it, this only keeps it for the report
-app.use((err, _req, res, next) => { res.locals.error = err; next(err); });
+app.use(lastStop);
 
 // ── Boot ───────────────────────────────────────────────────────
 // Stops the site as before (Railway starts it again), but reports why first
@@ -1917,7 +1907,7 @@ initDb()
   .then(() => adminRatings.initAdminRatings().catch(err => console.warn('[Admin ratings] Could not start:', err.message)))
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
-    startScraper(10 * 60 * 1000);   // scrape every 10 minutes
+    startScraper();
     setInterval(() => applyQuality().catch(err => console.warn('[DB] Quality bar:', err.message)), 60 * 60 * 1000); // new votes
     const keepNumbers = () => counter.keepDailyNumbers({ recordings: clips.length, videos: videoIds().length, voices: new Set(clips.map(c => c.voice)).size });
     setTimeout(keepNumbers, 60 * 1000);
