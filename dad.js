@@ -154,6 +154,19 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="row done-row"><button id="again" class="big">Tell me another</button></div>
 <div class="row small-row"><button id="send">Send it to your dad</button><button id="why">I don't get it</button></div>
 </div>
+</section>
+<section class="need" aria-labelledby="needTitle">
+<h2 id="needTitle">What do you need a joke for?</h2>
+<nav class="needs" aria-labelledby="needTitle">
+<a href="${brand.car}"><b>A car ride</b><span>Dad talks, you drive</span><i class="handle"></i></a>
+<a href="${brand.game}"><b>The dinner table</b><span>First to laugh loses</span><i class="handle"></i></a>
+<a href="#lunchTitle"><b>A lunch box</b><span>Six notes to print</span><i class="handle"></i></a>
+<button id="forSomebody"><b>Somebody who needs one</b><span>Send them this joke</span><i class="handle"></i></button>
+<a class="to-nonstop" href="${brand.nonstop}"><b>Dad Won't Stop</b><span>He starts talking, and he keeps going</span><i class="handle"></i></a>
+</nav>
+<p class="none"><a href="#chestTitle">Nothing special. I just like dad jokes.</a></p>
+</section>
+<section class="level" aria-label="Your dad level">
 <div class="measure">
 <div class="case" aria-hidden="true"><b id="heard">0</b></div>
 <div class="track" aria-hidden="true"><div class="tape" id="tape"></div></div>
@@ -162,7 +175,6 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <p id="know">Know one he doesn't? <a href="#yoursTitle">Tell Dad a joke</a></p>
 </div>
 </section>
-<p class="nonstop"><a href="${brand.nonstop}">Let him tell all of them, one after another</a> He won't stop by himself.</p>
 ${videos.length ? `
 <section class="videos" aria-labelledby="videosTitle">
 <h2 id="videosTitle"><span class="label red">Dad joke videos</span></h2>
