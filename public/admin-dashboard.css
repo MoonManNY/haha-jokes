@@ -205,3 +205,9 @@ button.m-pic{cursor:pointer}
   .st-win.big .st-side{grid-area:2/2}
   .st-win.big .st-rate{grid-template-columns:1fr;margin-top:6px}
 }
+
+.hear-here{min-height:48px;padding:0 20px;font-size:1rem;margin-bottom:14px}
+.hear-here .go{display:inline-block;width:1.3em}
+.hear-here small{font-weight:500;margin-left:6px;opacity:.9}
+.here{margin-top:16px}
+.here .big-video{width:min(100%,300px)}
