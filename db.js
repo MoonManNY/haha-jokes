@@ -9,6 +9,7 @@ const { asShown } = require('./whole');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
 const putBackJokes     = require('./put-back');
+const strongJokes      = require('./strong-jokes');
 const jokeScans = require('./joke-scans.json');
 const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhazdadjoke.com, with their scans
 const pickedJokes = require('./picked-jokes.json'); // widely told jokes for subjects that had too few, the same way
@@ -467,6 +468,10 @@ async function initDb() {
     const n = await applyPutBack();
     if (n) console.log(`[DB] Put ${n} jokes back on the site`);
   } catch (e) { console.warn('[DB] Could not put jokes back:', e.message); }
+  try {
+    const n = await moveStrongJokes();
+    if (n) console.log(`[DB] Moved ${n} jokes to the 18+ section`);
+  } catch (e) { console.warn('[DB] Could not move jokes to the 18+ section:', e.message); }
   try { await applyQuality(); }
   catch (e) { console.warn('[DB] Could not apply the quality bar:', e.message); }
 
@@ -2029,6 +2034,16 @@ async function applyPutBack(list = putBackJokes) {
     )
     UPDATE joke_scans s SET visible = 'shown', pending = FALSE FROM back WHERE s.joke_id = back.id
   `, [list.map(p => p.id), list.map(p => p.source), list.map(p => p.at)]);
+  return rowCount;
+}
+
+// Puts the jokes in strong-jokes.js in the 18+ section. What John chose on the admin page stays.
+async function moveStrongJokes(list = strongJokes) {
+  const { rowCount } = await pool.query(`
+    UPDATE jokes j SET is_nsfw = 1, nsfw_by = 'scan'
+    FROM unnest($1::int[], $2::text[]) AS s(id, title)
+    WHERE j.id = s.id AND j.title = s.title AND j.is_nsfw = 0 AND j.nsfw_by IS DISTINCT FROM 'admin'
+  `, [list.map(j => j.id), list.map(j => j.title)]);
   return rowCount;
 }
 
