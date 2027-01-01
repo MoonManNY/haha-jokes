@@ -1793,9 +1793,9 @@ async function getCheckedJokes() {
   const { rows } = await pool.query(`
     SELECT j.id, j.external_id, j.category, j.title, j.safe_title, j.story, j.punchline, j.no_punch, s.data AS scan
     FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
-    WHERE ${LIVE} AND ${inSection(false)} AND ${FINISHED}
+    WHERE ${LIVE} AND ${inSection(false)} AND (${FINISHED} OR (${READY} AND j.external_id = ANY($1))) -- the picked dad jokes: John said keep
     ORDER BY j.quality DESC, j.id
-  `);
+  `, [dadPicks]);
   // A dad joke that a visitor sent in was approved on the admin page, but nobody has made a scan of it. It goes
   // last, and with these notes it stays in Dad's tool chest: not the joke of the day, and not in a lunch box.
   const { rows: sentIn } = await pool.query(`
@@ -1810,6 +1810,7 @@ async function getCheckedJokes() {
   return rows.map(({ scan: { categories, format, tone, age, words, sensitive, needs, ratings }, ...joke }) =>
     ({ ...joke, scan: { categories, format, tone, age, words, sensitive, needs, edge: ratings.edge } }));
 }
+const READY = "s.data ? 'ratings' AND s.repair IS DISTINCT FROM 'waiting' AND s.visible IS DISTINCT FROM 'hidden'";
 const FINISHED = "s.data ? 'ratings' AND s.repair IS DISTINCT FROM 'waiting' AND s.visible IS DISTINCT FROM 'ask'";
 
 async function isChecked(jokeId) {
