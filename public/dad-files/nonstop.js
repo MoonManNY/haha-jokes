@@ -4,7 +4,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const show = $('show'), dad = $('dad'), cover = $('cover'), pic = $('pic');
-  const { jokes, heard: known, member } = JSON.parse($('jokes').textContent);
+  const { jokes, heard: known, member, taste } = JSON.parse($('jokes').textContent);
   const byId = new Map(jokes.map(j => [j.id, j]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'nonstop', ...more }] }));
@@ -22,7 +22,7 @@
   const numbers = s => (s || '').split(',').map(Number);
   const [round, mine] = (store.get('haha_nonstop') || '0:').split(':');
   let rounds = Number(round) || 0;
-  const before = dadHeard.start(known, member);
+  const before = dadHeard.start(known, member, taste);
   const heard = new Set([...numbers(mine), ...(rounds ? [] : [...before])].filter(id => byId.has(id)));
   const keep = () => store.set('haha_nonstop', `${rounds}:${[...heard].join()}`);
   function hear(id) {
@@ -95,7 +95,7 @@
     words = [];
     const line = (cls, text, from) => {
       const p = make('p', cls);
-      text.split(/\s+/).forEach((w, i) => { const b = make('b', '', w); b.at = (j.times[from + i] ?? j.times.at(-1)) / 100; words.push(b); p.append(b, ' '); });
+      text.split(/\s+/).forEach((w, i) => { const b = make('b', '', w); b.at = (j.times[from + i] ?? j.times[j.times.length - 1]) / 100; words.push(b); p.append(b, ' '); });
       return p;
     };
     $('words').replaceChildren(line('setup', j.setup, 0), line('last', j.last, j.setup.split(/\s+/).length));
@@ -156,6 +156,7 @@
     failed = 0;
     hold('Dad lost his voice. Is the internet on?');
   }
+  pic.onerror = () => { pic.hidden = true; }; // a joke without its picture is better than a broken one
   voice.onerror = () => { if (out && state === 'tell') { turn++; broken(); } };
 
   // Words, pictures and groans follow the voice, or a clock when there is none
@@ -172,7 +173,7 @@
   function draw(t) {
     for (const b of words) if (t >= b.at && !b.classList.contains('on')) b.classList.add('on');
     if (t >= joke.punch && show.dataset.phase === 'setup') { show.dataset.phase = 'punch'; hear(joke.id); }
-    if (t >= words.at(-1).at && show.dataset.phase === 'punch') {
+    if (t >= words[words.length - 1].at && show.dataset.phase === 'punch') {
       show.dataset.phase = 'ha';
       if (joke.pics) pic.src = joke.pics[1];
     }

@@ -107,7 +107,7 @@
 
   // What you say back to Dad, so he can go on
   function answerTo(story) {
-    const line = story.trim().split(/(?<=[.!?:]["”']?)\s+/).pop().replace(/^["“']+/, '');
+    const line = story.trim().replace(/([.!?:]["”']?)\s+/g, '$1\0').split('\0').pop().replace(/^["“']+/, '');
     if (!/\?["”']?$/.test(line)) return pick(['Go on...', 'And?', 'Uh-huh...', 'Oh no.', 'Then what?']);
     if (/^(did|have) you/i.test(line)) return 'No, what happened?';
     const many = /^how (many|much|often|long)\b/i.exec(line);
@@ -128,6 +128,7 @@
     $('tag').textContent = tag || '';
     $('tag').hidden = !tag;
     $('whyBox').hidden = true;
+    noTip();
     $('answer').textContent = answerTo(joke.story);
     const sound = sounds[id], mom = sound && MOMS.has(id);
     dad.dataset.who = 'dad';
@@ -167,8 +168,9 @@
     // All the ones he can say out loud come first. New recordings join by themselves.
     const spoken = left.filter(id => sounds[id]);
     if (spoken.length) left = spoken;
-    load(dadHeard.mix(left), again && 'You have heard them all. Again!');
+    load(dadHeard.mix(left, aboutOf), again && 'You have heard them all. Again!');
   }
+  const aboutOf = id => notes.get(id).dataset.about;
   // On a phone the tap that ends a groan also lands on this button, which has just come in under the finger
   $('again').onclick = () => { if (performance.now() - groaned < 400) return; nextJoke(); $('reply').focus({ preventScroll: true }); };
 
@@ -236,10 +238,38 @@
       mood(rating === 'not' ? 'flat' : 'proud', words);
       phase('done');
       $('again').focus({ preventScroll: true });
+      suggest();
     } else el.closest('.acts').replaceChildren(make('p', '', 'Dad: ' + words));
     tell('rate', { joke: id, item: rating, how: 'button', groan: level || undefined });
     ask(`/api/jokes/${id}/rate`, { rating, groan: level || undefined, place: 'dad' })
       .then(r => r.ok ? praise(r.rater) : toast('There\'s no signal in the garage. That one wasn\'t saved.'));
+  }
+
+  // ── Something they haven't tried ────────────────────────────
+  // The server picks it (dad-learn.js). Once a visit, after the third rating, and never between a joke and its punchline.
+  let tip = null, rated = 0;
+  const DO = {
+    car: () => { location.href = document.querySelector('.needs a').href; }, game: () => { location.href = document.querySelectorAll('.needs a')[1].href; },
+    nonstop: () => document.querySelector('.needs .to-nonstop').click(), lunch: () => $('lunchTitle').scrollIntoView(), video: () => $('videosTitle').scrollIntoView(),
+    submit: () => $('yoursTitle').scrollIntoView(), daily: () => openDaily(), send: () => send(joke.id),
+    listen: () => { const left = order.filter(id => sounds[id] && !heard.has(id)); load(left.length ? dadHeard.mix(left, aboutOf) : order.find(id => sounds[id])); play(); }
+  };
+  function noTip() { $('tip').hidden = true; stage.classList.remove('tipping'); }
+  function suggest() {
+    if (++rated < 3 || !tip) return;
+    const { id, text, button } = tip;
+    tip = null;
+    try { if (sessionStorage.getItem('haha_dad_tip')) return; sessionStorage.setItem('haha_dad_tip', '1'); } catch (e) {}
+    if (id === 'none') return tell('tip_hold'); // one of the few who get no suggestions, to compare with
+    if (!DO[id] || (id === 'video' && !$('videosTitle'))) return;
+    $('tip').querySelector('p').textContent = text;
+    $('tip').querySelector('.go').textContent = button;
+    $('tip').querySelector('.go').onclick = () => { if (performance.now() - groaned < 400) return; tell('tip_go', { item: id }); noTip(); DO[id](); };
+    $('tip').querySelector('.no').onclick = () => { if (performance.now() - groaned < 400) return; tell('tip_no', { item: id }); noTip(); mood('flat', 'Fine. I\'ll ask again when you\'re older.'); $('again').focus({ preventScroll: true }); };
+    $('tip').hidden = false;
+    stage.classList.add('tipping');
+    stage.querySelector('.done-row').scrollIntoView({ block: 'nearest' });
+    tell('tip_show', { item: id });
   }
 
   // ── Out loud ────────────────────────────────────────────────
@@ -280,7 +310,7 @@
       if (playing !== mine) return;
       const t = voice.currentTime;
       for (const b of all) b.classList.toggle('on', t >= b.at);
-      if (mine.img && s.pics[1] && t >= all.at(-1).at && !mine.swapped) { mine.swapped = true; mine.img.src = `/pics/${s.pics[1]}.webp`; }
+      if (mine.img && s.pics[1] && t >= all[all.length - 1].at && !mine.swapped) { mine.swapped = true; mine.img.src = `/pics/${s.pics[1]}.webp`; }
       mine.frame = requestAnimationFrame(step);
     };
     voice.src = s.url;
@@ -341,8 +371,8 @@
 
   // ── The pop-up: sending a joke, logging in, and the club card ──
   const box = $('box'), part = name => box.querySelector(`[data-part="${name}"]`);
-  const TITLES = { pick: 'Send it to your dad', mail: 'Email it to your dad', login: 'Join the Dad Joke Club', sent: 'Check your email', card: 'You\'re in the club', daily: 'A dad joke every morning' };
-  let sending = null, member = null, wantsDaily = false;
+  const TITLES = { pick: 'Send it to your dad', mail: 'Email it to your dad', login: 'Join the Dad Joke Club', sent: 'Check your email', card: 'You\'re in the club', daily: 'A dad joke every morning', noprint: 'No printer in sight?' };
+  let sending = null, member = null, wantsDaily = false, told = false, notesOnYou = [];
   function open(name, title) {
     box.querySelectorAll('[data-part]').forEach(el => { el.hidden = el.dataset.part !== name; });
     box.querySelectorAll('.say').forEach(el => { el.textContent = ''; });
@@ -411,6 +441,9 @@
     const r = await ask('/api/dad/me?day=' + dadHeard.localDay());
     if (r.error) return;
     member = r.member;
+    dadHeard.likes(r.taste);
+    if (!told) { told = true; tip = r.tip; }
+    notesOnYou = r.about || [];
     if (!mailed) showDays(r.days);
     $('mailMe').hidden = !!member?.daily;
     if (member) {
@@ -434,6 +467,7 @@
     $('nameForm').hidden = member.hasNickname;
     $('rename').hidden = !member.hasNickname;
     $('nickname').value = member.hasNickname ? member.name : '';
+    $('aboutYou').replaceChildren(...notesOnYou.map(text => make('li', '', text)));
     open('card', title);
   }
   // ── The daily joke by email ─────────────────────────────────
@@ -655,9 +689,19 @@
     }));
     document.body.classList.add('notes-only');
     tell('lunch_notes');
+    // Browsers inside apps, such as Instagram's, have no printer and say nothing about it
+    if (/FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\/|Twitter|GSA\/|; wv\)/i.test(navigator.userAgent) || !window.print) return open('noprint');
+    let printing = false;
+    addEventListener('beforeprint', () => { printing = true; }, { once: true });
     print();
+    setTimeout(() => { if (!printing && !document.hidden && !box.open) open('noprint'); }, 2500);
   };
-  addEventListener('afterprint', () => document.body.classList.remove('notes-only'));
+  // Not on afterprint: an iPhone can send that while it still draws the sheet, and would then print the whole website
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => document.body.classList.remove('notes-only'));
+  $('printLink').onclick = () => {
+    Promise.resolve().then(() => navigator.clipboard.writeText(`${location.origin}${site.dad}#lunchTitle`)).then(() => { box.close(); toast('Copied. Paste it in your browser.'); },
+      () => { $('printLink').textContent = `${location.host}${site.dad}`; });
+  };
 
   // What brought somebody here: an answer to a joke by email, or the link in the login email
   const from = new URLSearchParams(location.search), playNow = from.has('play');
@@ -676,7 +720,7 @@
     load(notes.has(first) ? first : order[0], $('tag').textContent);
     showLevel();
     openDrawer();
-    if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn && store.get('haha_dad_daily')) { store.drop('haha_dad_daily'); checkMember().then(openDaily); } else if (justIn) openCard('Welcome to the club'); else checkMember();
+    if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn && store.get('haha_dad_daily')) { store.drop('haha_dad_daily'); tell('dad_daily', { item: 'on' }); checkMember().then(openDaily); } else if (justIn) openCard('Welcome to the club'); else checkMember();
     if (playNow && mailed && sounds[first]) play(true);
   };
   if (toSend && !notes.has(toSend)) rest.then(begin); else begin();

@@ -3,7 +3,7 @@
 // another device and on the other address. Every change reads the list again first: another tab may have added to it.
 window.dadHeard = (() => {
   const KEY = 'haha_dad';
-  let member = false;
+  let member = false, taste = {};
   const all = () => { try { return new Set((localStorage.getItem(KEY) || '').split(',').map(Number).filter(Boolean)); } catch (e) { return new Set(); } };
   function keep(ids) {
     const list = all();
@@ -35,15 +35,25 @@ window.dadHeard = (() => {
   return {
     all, keep, today, localDay,
     // known: what the server remembers. Puts both lists together, in both places.
-    start(known, isMember) {
+    start(known, isMember, likes) {
       member = isMember;
+      taste = likes || {};
       const theirs = new Set(known);
       toAccount([...all()].filter(id => !theirs.has(id)).slice(0, 1000));
       return keep(known);
     },
     add(id) { keep([id]); toAccount([id]); today(); },
+    likes(more) { taste = more || {}; },
     // One out of the whole list, best first. The better a joke, the sooner it comes, but any of them can be next,
-    // so two visits don't sound the same.
-    mix: list => list[Math.floor(list.length * Math.random() ** 2)]
+    // so two visits don't sound the same. One in eight is a plain draw, so that new jokes get heard and rated too.
+    // about: the subject of a joke. taste (dad-learn.js) says which ones this visitor wants more of, from .5 to 2.
+    mix(list, about = j => j.about) {
+      let one;
+      for (let i = 0; i < 6; i++) {
+        one = list[Math.floor(list.length * Math.random() ** (Math.random() < .125 ? 1 : 2))];
+        if (Math.random() * 2 < (taste[about(one)] || 1)) break;
+      }
+      return one;
+    }
   };
 })();

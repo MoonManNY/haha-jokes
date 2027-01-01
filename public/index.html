@@ -354,12 +354,13 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 /* ── Category row ────────────────────────────────────────── */
 .cat-row{flex-shrink:0;display:flex;gap:7px;padding:6px 0 8px}
 /* Shows as many as fit on one line; fitCategories() hides the rest */
-.cat-top{flex:0 1 auto;min-width:46px;display:flex;gap:7px;overflow:hidden}
+.cat-top{flex:0 1000 auto;min-width:46px;display:flex;gap:7px;overflow:hidden}
 .cat-pill{flex-shrink:0;padding:0 14px;min-height:44px;border-radius:50px;
   border:1px solid var(--border);background:var(--surface);color:#b8b8cc;
   cursor:pointer;font-size:14px;font-weight:600;
   white-space:nowrap;transition:background .15s,color .15s}
 #catMore,#humorMore{flex-shrink:1;min-width:64px;overflow:hidden;text-overflow:ellipsis}
+#catMore{flex-shrink:10}
 .search-audio{align-self:flex-start}
 .search-with{display:flex;gap:8px}
 .cat-pill:hover{color:var(--text)}
@@ -1221,6 +1222,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
       <button class="share-row" id="shareByEmail" onclick="showShare(loggedIn ? 'shareForm' : 'shareLogin')"><span>💌</span>Email it to a friend</button>
       <button class="share-row" id="shareByApp" onclick="shareInApp()"><span>💬</span>Text it or use another app</button>
       <button class="share-row" onclick="copyShareLink()"><span>🔗</span>Copy the link</button>
+      <p id="shareUrl" style="user-select:all;-webkit-user-select:all;overflow-wrap:anywhere"></p>
     </div>
     <form id="shareForm" onsubmit="event.preventDefault();emailJoke()" novalidate hidden>
       <label>Your friend's email<textarea class="modal-input" id="shareTo" rows="1" data-email inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" autocomplete="off"></textarea></label>
@@ -1348,6 +1350,14 @@ async function POST(url, body, tries = 1, onWait) {
   } catch (e) {
     if (e.message === RESTARTING) return { error: RESTARTING };
     throw e;
+  }
+}
+// For a rating nobody waits for: a phone that loses its connection for a moment doesn't lose the laugh
+async function saveLater(url, body) {
+  for (let i = 1; ; i++) {
+    try { return await SAVE(url, body); }
+    catch (e) { if (i >= 30) throw e; }
+    await new Promise(done => setTimeout(done, 5000));
   }
 }
 const SAVE = (url, body, onWait) => {
@@ -1496,7 +1506,10 @@ async function loadNextJoke() {
     fetchAhead();
   } catch(e) {
     if (turn !== loadTurn) return;
-    showPlayMsg('<p>Connection error — is the server running?</p><button class="done-btn" onclick="loadNextJoke()">Retry</button>');
+    showPlayMsg(`<div style="font-size:3rem">${navigator.onLine ? '🎤' : '📡'}</div>
+      <p style="font-size:1.1rem;font-weight:800;color:#fff">${navigator.onLine ? 'Our comedian forgot the joke' : 'The joke got lost on the way'}</p>
+      <p>${navigator.onLine ? 'It was a good one, too. Give them a moment.' : 'You seem to be offline. The next joke needs the internet.'}</p>
+      <button class="done-btn" onclick="loadNextJoke()">Try again</button>`);
   }
 }
 
@@ -1678,7 +1691,7 @@ async function rate(r) {
   popEmoji(rand(pops[r]));
   showToast(rand(toasts[r]));
 
-  SAVE(`/api/jokes/${joke.id}/rate`, { rating: r }).then(() => afterRating(r)).catch(()=>{});
+  saveLater(`/api/jokes/${joke.id}/rate`, { rating: r }).then(() => afterRating(r)).catch(()=>{});
   checkStreak();
   if (r !== 'not') document.getElementById('laughsDot').classList.add('on'); // the list itself is loaded when it opens
   dismissCard('left', () => { loadNextJoke(); refreshStats(); });
@@ -1688,7 +1701,7 @@ async function skip() {
   if (!currentJoke) return;
   const id = currentJoke.id;
   currentJoke = null;
-  SAVE(`/api/jokes/${id}/rate`, { rating: 'skip' }).catch(()=>{});
+  saveLater(`/api/jokes/${id}/rate`, { rating: 'skip' }).catch(()=>{});
   dismissCard('right', loadNextJoke);
 }
 
@@ -1703,9 +1716,16 @@ function setFilter(btn, f) {
 }
 
 async function refreshLaughs() {
-  try { laughsData = await GET('/api/jokes/rated?not=1'); renderLaughs(); }
-  catch(e) {}
+  try {
+    const jokes = await GET('/api/jokes/rated?not=1');
+    if (!Array.isArray(jokes)) throw { say: jokes.error };
+    laughsData = jokes;
+    renderLaughs();
+  } catch(e) { if (!laughsData.length) document.getElementById('laughsList').innerHTML = noLuck('refreshLaughs', e); }
 }
+
+// In place of a list that could not be loaded
+const noLuck = (again, e) => `<div class="laughs-empty"><p>${e.say ? esc(e.say) : navigator.onLine ? 'The jokes are stuck in traffic.' : 'You seem to be offline, and the jokes are on the other side.'}</p><button class="done-btn" onclick="${again}()">Try again</button></div>`;
 
 const RATINGS = { not: '😑 Not Funny', funny: '😄 Funny', really: '🤣 Really Funny' };
 
@@ -2008,7 +2028,7 @@ async function doSearch(q, page = 1) {
     if (page === 1) renderSearchResults(found.jokes, q, found.total);
     else showSearchPage(found.jokes, q, found.total, page);
   } catch(e) {
-    document.getElementById('searchStatus').textContent = 'Search failed — check connection.';
+    document.getElementById('searchStatus').textContent = 'That search got lost. Please try again in a moment.';
   }
 }
 
@@ -2426,6 +2446,7 @@ function shareJoke(id, adult, e) {
 
 function openShare(id, adult) {
   sharing = { id, url: `${location.origin}/share/${id}${player?.page ? '?by=' + player.page : ''}` }; // this address has the preview picture
+  document.getElementById('shareUrl').textContent = '';
   document.getElementById('shareByEmail').hidden = adult;
   document.getElementById('shareByApp').hidden = !navigator.share;
   showShare('sharePick');
@@ -2509,7 +2530,10 @@ async function copyShareLink() {
     countShare();
     closeOverlay('shareModal');
     showToast('Link copied! 🔗');
-  } catch(e) { showToast("Your browser didn't let us copy the link."); }
+  } catch(e) { // show it, so that they can copy it by hand
+    document.getElementById('shareUrl').textContent = sharing.url;
+    showToast("Your browser won't let us copy. Press and hold the link instead.");
+  }
 }
 
 function logInToShare() {
@@ -2717,7 +2741,7 @@ function showSpoken(btn, card, on) {
       const el = document.createElement('div');
       el.className = `${cls} said`;
       // Each speaker on a new line
-      el.innerHTML = text.split(/(?<=") (?=")/).map(l => `<p>${l.split(' ').map(w => `<b>${esc(w)}</b>`).join(' ')}</p>`).join('');
+      el.innerHTML = text.replace(/" (?=")/g, '"\0').split('\0').map(l => `<p>${l.split(' ').map(w => `<b>${esc(w)}</b>`).join(' ')}</p>`).join('');
       return el;
     };
     const written = card.querySelector('.' + punchClass);
@@ -3016,7 +3040,10 @@ function renderFollowing({ people, jokes }) {
 async function refreshTop() {
   const tab  = topTab, adult = adultMode;
   // ignore answers for a tab or section that was left
-  const show = jokes => { if (tab === topTab && adult === adultMode) renderTop(jokes); };
+  const show = jokes => {
+    if (!Array.isArray(jokes)) throw { say: jokes.error };
+    if (tab === topTab && adult === adultMode) renderTop(jokes);
+  };
   try {
     if (tab === 'people') {
       await loadLeaderboard();
@@ -3027,14 +3054,14 @@ async function refreshTop() {
       const jokes = await GET(inSection('/api/jokes/trending'));
       if (jokes.length === 0) {
         show(await GET(inSection('/api/jokes/top?limit=50')));
-        if (tab === topTab) showToast('Not enough recent data — showing all-time top');
+        if (tab === topTab) showToast('A quiet week. Here are the best of all time.');
       } else {
         show(jokes);
       }
     } else {
       show(await GET(inSection('/api/jokes/top?limit=50')));
     }
-  } catch(e) {}
+  } catch(e) { if (tab === topTab) document.getElementById('topList').innerHTML = noLuck('refreshTop', e); }
 }
 
 // ═══════════════════════════════════════════════════════════
