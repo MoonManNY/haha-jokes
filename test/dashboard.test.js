@@ -38,3 +38,8 @@ test('the comparison marks only words that differ', () => {
   assert.strictEqual(spoken, '<ins>So</ins> the bear says hello');
   assert.deepStrictEqual({ ...n }, { written: 5, spoken: 5, same: 4 });
 });
+
+test('a joke can only be put on the list for a kind that exists', async () => {
+  const { wish } = require('../performers');
+  for (const [kind, style] of [['song', null], ['constructor', null], ['video', null], ['video', 'cartoon'], ['recording', 'filmed']]) assert.ok((await wish(1, kind, style, true)).error, `${kind} ${style}`);
+});
