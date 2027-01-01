@@ -14,6 +14,9 @@ const pickedJokes = require('./picked-jokes.json'); // widely told jokes for sub
 const readyJokes = [...dadJokes, ...pickedJokes];
 const jokeFixes = require('./joke-fixes.json'); // jokes Claude fixed the way John asked on the admin page
 const wholeJokes = require('./whole-jokes.json'); // jokes without a real punchline, see whole.js
+const jokeDetails = require('./joke-details.json'); // the stricter second reading: see applyDetails
+const { audioFor } = require('./joke-audio');
+const { isFilmed } = require('./joke-video');
 const jokeNotes = require('./joke-notes.json'); // why each joke is funny, and a safe title where its own gives it away
 // Which source each kind of joke number in joke-scans.json belongs to
 const SCAN_SOURCES = {
@@ -412,6 +415,15 @@ async function initDb() {
     ALTER TABLE joke_notes ADD COLUMN IF NOT EXISTS age_scores SMALLINT[], ADD COLUMN IF NOT EXISTS laugh SMALLINT,
       ADD COLUMN IF NOT EXISTS refs TEXT, ADD COLUMN IF NOT EXISTS email_ok BOOLEAN
   `);
+  // What the second, stricter reading found (joke-details.json), for the joke's page in the admin. asked: the joke
+  // was put under "Keep or hide?" once, so what John decides there is never asked again.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS joke_details (
+      joke_id INTEGER PRIMARY KEY REFERENCES jokes(id) ON DELETE CASCADE,
+      data    JSONB NOT NULL,
+      asked   BOOLEAN NOT NULL DEFAULT FALSE
+    )
+  `);
   // How often visitors press Listen on a joke with a recording, and how often they hear it to the end
   await pool.query(`
     CREATE TABLE IF NOT EXISTS joke_listens (
@@ -453,6 +465,10 @@ async function initDb() {
     const n = await applyNotes();
     if (n) console.log(`[DB] Stored why ${n} jokes are funny`);
   } catch (e) { console.warn('[DB] Could not store the joke notes:', e.message); }
+  try {
+    const d = await applyDetails();
+    if (d.stored) console.log(`[DB] Stored the second reading of ${d.stored} jokes: ${d.asked} to keep or hide, ${d.pairs} pairs of repeats`);
+  } catch (e) { console.warn('[DB] Could not store the second reading:', e.message); }
   try { await applyWhole(); }
   catch (e) { console.warn('[DB] Could not mark the jokes without a punchline:', e.message); }
 }
@@ -2097,6 +2113,46 @@ async function applyNotes(notes = jokeNotes) {
   });
 }
 
+// Stores joke-details.json: a second, stricter reading of the jokes on the site. Each entry has score, lands (does the
+// ending work) and relate (how many people know the situation), 1 to 10; known (1 fresh, 2 familiar, 3 everybody knows
+// it); pun and word; flags (weak points); posts and best (how often Reddit had it, and its most votes). Two things go to
+// John to decide, and nothing leaves the site by itself: `weak` says why a joke may have to go ("Keep or hide?"), and
+// `same` lists the other copies of it (the duplicates list). Each is asked only once.
+async function applyDetails(details = jokeDetails) {
+  return inTransaction(async client => {
+    const { rows } = await client.query(`
+      INSERT INTO joke_details AS d (joke_id, data)
+      SELECT DISTINCT ON (j.id) j.id, n.data
+      FROM unnest($1::text[], $2::text[], $3::jsonb[]) AS n(external_id, source, data) JOIN jokes j ON j.source = n.source
+        AND n.external_id = CASE WHEN j.source = 'api.chucknorris.io' THEN 'chucknorris_' || j.content_hash ELSE j.external_id END
+      ORDER BY j.id
+      ON CONFLICT (joke_id) DO UPDATE SET data = EXCLUDED.data WHERE d.data <> EXCLUDED.data
+      RETURNING joke_id
+    `, [details.map(d => d.id), details.map(d => NOTE_SOURCES[d.id.split('_')[0]]), details.map(({ id, ...d }) => JSON.stringify(d))]);
+    const ids = rows.map(r => r.joke_id);
+    if (!ids.length) return { stored: 0, asked: 0, pairs: 0 };
+    const { rowCount: asked } = await client.query(`
+      WITH a AS (
+        UPDATE joke_details d SET asked = TRUE FROM jokes j
+        WHERE d.joke_id = ANY($1) AND j.id = d.joke_id AND d.data ? 'weak' AND NOT d.asked AND j.is_archived = 0 AND j.is_low = 0
+        RETURNING d.joke_id
+      )
+      UPDATE joke_scans s SET visible = 'ask' FROM a WHERE s.joke_id = a.joke_id AND s.visible IS NULL AND NOT s.pending
+    `, [ids]);
+    const { rowCount: pairs } = await client.query(`
+      INSERT INTO potential_duplicates (joke_a_id, joke_b_id, similarity, ai_verdict)
+      SELECT DISTINCT LEAST(a.id, b.id), GREATEST(a.id, b.id), 1, 'duplicate'
+      FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) AS p(a_id, a_source, b_id, b_source)
+      JOIN jokes a ON a.external_id = p.a_id AND a.source = p.a_source
+      JOIN jokes b ON b.external_id = p.b_id AND b.source = p.b_source
+      WHERE a.id = ANY($1) AND a.id <> b.id AND a.is_archived = 0 AND b.is_archived = 0
+      ON CONFLICT (joke_a_id, joke_b_id) DO NOTHING
+    `, [ids, ...(list => [list.map(p => p[0]), list.map(p => NOTE_SOURCES[p[0].split('_')[0]]), list.map(p => p[1]), list.map(p => NOTE_SOURCES[p[1].split('_')[0]])])(
+      details.flatMap(d => (d.same || []).map(other => [d.id, other])))]);
+    return { stored: ids.length, asked, pairs };
+  });
+}
+
 // Marks the jokes in whole-jokes.json as having no real punchline. The admin page's own choice stays.
 async function applyWhole(ids = wholeJokes) {
   const { rowCount } = await pool.query(`
@@ -2195,10 +2251,11 @@ async function getScans(view, offset = 0, limit = 10) {
   const where = SCAN_VIEWS[view] || SCAN_VIEWS.repairs;
   const { counts } = await getScanCounts();
   const { rows } = await pool.query(`
-    SELECT j.id, j.title, j.story, j.punchline, j.is_nsfw, j.is_held, j.quality, s.data,
+    SELECT j.id, j.title, j.story, j.punchline, j.is_nsfw, j.is_held, j.quality,
+           s.data || CASE WHEN d.asked AND s.visible = 'ask' THEN jsonb_build_object('why', d.data->>'weak') ELSE '{}' END AS data,
            s.new_story, s.new_punchline, s.old_story, s.old_punchline, s.repair,
            s.visible, s.pending, s.ai_ask, s.ai_answer, j.is_waiting, j.no_punch
-    FROM joke_scans s JOIN jokes j ON j.id = s.joke_id
+    FROM joke_scans s JOIN jokes j ON j.id = s.joke_id LEFT JOIN joke_details d ON d.joke_id = j.id
     WHERE ${where} ORDER BY ${view === 'low' ? 'j.quality DESC NULLS LAST, ' : ''}j.id LIMIT $1 OFFSET $2
   `, [limit, offset]);
   const { rows: [last] } = await pool.query(`
@@ -2551,7 +2608,7 @@ async function getPendingDuplicates(limit = 50) {
 async function getMatches(ids = null, db = pool) {
   const joke = t => `json_build_object('id', ${t}.id, 'title', ${t}.title, 'story', ${t}.story, 'punchline', ${t}.punchline,
     'is_held', ${t}.is_held, 'quality', ${t}.quality, 'yes', ${t}.funny_count + ${t}.really_count, 'no', ${t}.not_count,
-    'visible', s${t}.visible, 'repair', s${t}.repair)`;
+    'visible', s${t}.visible, 'repair', s${t}.repair, 'external_id', ${t}.external_id)`;
   const { rows } = await db.query(`
     SELECT pd.id, ${joke('ja')} AS a, ${joke('jb')} AS b,
       CASE WHEN sja.data->'same' ? jb.external_id OR sjb.data->'same' ? ja.external_id THEN 'duplicate' ELSE pd.ai_verdict END AS verdict
@@ -2564,6 +2621,7 @@ async function getMatches(ids = null, db = pool) {
   `, [ids]);
   const found = [];
   for (const r of rows) {
+    for (const j of [r.a, r.b]) j.media = !!audioFor(j) || isFilmed(j);
     found.push({ id: r.id, a: r.a.id, b: r.b.id, ...recommend(r.a, r.b, r.verdict) });
     if (found.length % 20 === 0) await new Promise(setImmediate); // lets the site answer visitors
   }
@@ -2714,7 +2772,7 @@ module.exports = {
   getLineBreakStatus, applyLineBreakFixes, undoLineBreakFixes,
   getCategoryStatus, combineCategories, undoCombineCategories,
   trimChuckNorris, undoTrimChuckNorris, getChuckNorrisStatus,
-  getHandEdits, applyNotes, getExplainedIds, getExplainer, applyWhole, getScans, getScanCounts, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, applyFixes, undoHandEdit,
+  getHandEdits, applyNotes, applyDetails, getExplainedIds, getExplainer, applyWhole, getScans, getScanCounts, getWaitingJokes, getQualityBar, setQualityBar, applyQuality, approveRepairs, bulkScans, undoBulk, skipRepair, undoRepairs, decideScan, setPending, editScan, askAi, getOwnerJoke, getAiNotes, applyFixes, undoHandEdit,
   scanForDuplicates, getPendingDuplicates, resolveDuplicate, undoDuplicate, updateDuplicateVerdict,
   getMatchStatus, acceptMatches, undoMatches,
   pool

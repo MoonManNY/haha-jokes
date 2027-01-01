@@ -75,6 +75,7 @@ const LEAD_IN = 30; // a punchline with more words than this still has a part of
 const RULES = [
   { score: j => j.is_held ? 0 : 1, why: () => 'The other one is held back from the site' },
   { score: j => j.visible === 'shown' ? 1 : 0, why: () => 'You put this one back on the site before' },
+  { score: j => j.media ? 1 : 0, why: () => 'This one has a recording or a video' },
   { score: j => liked(j) >= LIKED ? 1 : 0, why: () => 'Visitors like this one' },
   { kind: 'rating', score: j => j.quality ?? NaN, min: 1, why: rated },
   { kind: 'length', score: (j, o) => hasEnding(j, o) < 0.5 && hasEnding(o, j) >= 0.5 && !EXTRA.test(ending(o)) ? 0 : 1,
@@ -93,7 +94,7 @@ const RULES = [
   { last: true, score: j => -j.id, why: () => 'Equally good, so the older one stays' }
 ];
 
-// a, b: { id, story, punchline, is_held, quality, yes, no, visible, repair }. verdict: 'duplicate' or 'different' when
+// a, b: { id, story, punchline, is_held, quality, yes, no, visible, repair, media }. verdict: 'duplicate' or 'different' when
 // somebody (or the reading) already said so. Returns { keep, remove, why } or, for two different jokes,
 // { both: true, why }, where why is a list of sentences and the first one decided.
 function recommend(a, b, verdict = null) {
