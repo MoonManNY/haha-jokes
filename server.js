@@ -35,6 +35,7 @@ const { openTopics, topicPage, topicList, pathOf } = require('./topics');
 const { dadPage } = require('./dad');
 const { HAHA, LAUGHDAD, brandOf, laughDadOnly } = require('./brands');
 const { nonstopPage } = require('./nonstop');
+const { carPage, gamePage } = require('./dad-rooms');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
@@ -1933,13 +1934,14 @@ app.get('/dad', async (req, res) => {
 });
 // Dad jokes without end (nonstop.js). The browser remembers what it heard; the counter's list is for Safari,
 // which forgets everything after a week without a visit.
-app.get('/dad/nonstop', async (req, res) => {
+// The car ride and the game are in dad-rooms.js.
+for (const [address, page] of [['/dad/nonstop', nonstopPage], ['/dad/car', carPage], ['/dad/game', gamePage]]) app.get(address, async (req, res) => {
   try {
     const topic = (await checkedJokes()).topics.find(t => t.path === '/dad');
     if (!topic) return noDad(req, res, '/jokes');
     const sid = (/(?:^|;\s*)haha_sid=([\w-]{8,64})(?:;|$)/.exec(req.headers.cookie || '') || [])[1];
     const heard = sid ? await counter.dadJokesHeard(sid).catch(() => []) : [];
-    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(nonstopPage({ dad: topic.jokes, site: siteUrl(req), heard, brand: brandOf(req) }));
+    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, brand: brandOf(req) }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));
@@ -1960,7 +1962,7 @@ app.get('/sitemap.xml', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
     // Google gets the dad page from LaughDad.com only: the same page at two addresses would compete with itself
-    const pages = brandOf(req) === LAUGHDAD ? ['/'] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
+    const pages = brandOf(req) === LAUGHDAD ? ['/', '/car', '/game'] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}

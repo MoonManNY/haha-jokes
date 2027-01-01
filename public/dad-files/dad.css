@@ -100,6 +100,26 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .gauge>:nth-child(1){--c:#f6ca16}.gauge>:nth-child(2){--c:#f8b218}.gauge>:nth-child(3){--c:#f5951d}.gauge>:nth-child(4){--c:#ef7420}.gauge>:nth-child(5){--c:#e8503a}
 .gauge>:nth-child(2) i{height:13px}.gauge>:nth-child(3) i{height:18px}.gauge>:nth-child(4) i{height:23px}.gauge>:nth-child(5) i{height:28px}
 
+/* The same choices on the first screen, for whoever doesn't scroll */
+.quick{display:flex;gap:7px;margin-top:10px;max-width:440px}
+.quick a{flex:1 1 auto;display:grid;place-items:center;min-height:46px;padding:4px 7px;border-radius:8px;background:linear-gradient(#cf3338,var(--red));box-shadow:inset 0 2px rgba(255,255,255,.25),0 4px 0 #5f1014;font-weight:700;font-size:min(1.08rem,4.5vw);text-decoration:none;white-space:nowrap}
+.quick a:hover{background:#cf3338}.quick a:active{transform:translateY(3px);box-shadow:0 1px 0 #5f1014}
+.quick .to-nonstop{background:var(--tape);color:var(--ink);box-shadow:0 4px 0 #b38e00}.quick .to-nonstop:hover{background:#ffd92e}
+@media (max-width:639px){.sign>p{display:none}.sign{margin-bottom:26px}.bubble{min-height:186px}}
+
+/* What do you need a joke for? Four drawers that lead to the rest of the garage */
+#stage+.need{margin-top:22px}.need+section{margin-top:34px}
+.need h2{font:400 clamp(1.1rem,5.7vw,2rem)/1.1 'Alfa Slab One',serif}
+.needs{display:grid;gap:10px;margin-top:14px}
+.needs>*{position:relative;display:block;width:100%;text-align:left;text-decoration:none;min-height:82px;padding:11px 16px 27px;border-radius:8px;background:linear-gradient(#cf3338,var(--red));box-shadow:inset 0 2px rgba(255,255,255,.25),0 4px 0 #5f1014}
+.needs>:hover{background:#cf3338}.needs>:active{transform:translateY(3px);box-shadow:0 1px 0 #5f1014}
+.needs b{display:block;font-size:1.3rem;line-height:1.15}.needs span{display:block}
+.needs .to-nonstop{grid-column:1/-1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00}
+.none a{display:inline-block;padding:14px 0;text-underline-offset:4px}
+#lunchTitle,#chestTitle{scroll-margin:24px}
+@media (min-width:600px){.needs{grid-template-columns:1fr 1fr}}
+@media (min-width:1000px){.needs{grid-template-columns:repeat(4,1fr)}}
+
 /* The tape measure: how far into fatherhood you are */
 .measure{display:grid;grid-template-columns:auto 1fr;align-items:center;margin-top:18px}
 .case{width:58px;height:58px;border-radius:12px 20px 4px 12px;background:#16191a;display:grid;place-items:center;border:5px solid var(--tape);z-index:1}
@@ -150,9 +170,6 @@ dialog .big{display:block;width:100%;margin-top:18px}
 .yours .big{margin-top:18px;min-width:200px}
 #verdict{max-width:38em;margin-top:18px}#verdict p+*{margin-top:8px}
 #verdict .quote{font-size:1.35rem;font-weight:700;color:var(--tape)}
-.nonstop{margin-top:28px}.nonstop a{display:inline-block;margin:0 12px 10px 0;padding:14px 20px;border-radius:12px;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00;font-weight:700;font-size:1.2rem;line-height:1.15;text-decoration:none}
-.nonstop b,.nonstop span{display:block}.nonstop b{font:400 1.5rem/1.2 'Alfa Slab One',serif;margin-bottom:5px}
-.nonstop+section{margin-top:54px}
 
 /* ── The rest of the garage ── */
 section+section{margin-top:64px}
@@ -225,7 +242,7 @@ footer p+p a{display:inline-block;padding:10px 18px 10px 0}
 @media (min-width:700px){.notes{grid-template-columns:1fr 1fr}.lunch{grid-template-columns:1fr auto;align-items:center}}
 @media (min-width:760px){
   .gauge span{min-height:1.1em}
-  #stage{grid-template:"sign wall" auto "dad bubble" 1fr "dad controls" auto "measure measure" auto/minmax(240px,330px) minmax(0,1fr)}
+  #stage{grid-template:"sign wall" auto "dad bubble" 1fr "dad controls" auto/minmax(240px,330px) minmax(0,1fr)}
   .sign{grid-area:sign;grid-column:1/-1;margin:14px 0 46px;max-width:620px}
   .tools{width:220px}.missing{display:grid;justify-items:center;gap:6px;margin-top:10px}.missing svg{width:52px}.missing .label{font-size:.6rem;padding:6px 7px 5px}
   .bubble{grid-area:bubble;min-height:300px;padding:30px 36px 28px}
@@ -237,18 +254,18 @@ footer p+p a{display:inline-block;padding:10px 18px 10px 0}
   .mutter{left:0;right:0;top:0;transform:none;text-align:center}
   .controls{grid-area:controls;background:none;box-shadow:none;margin:0;padding:26px 0 0}
   .small-row{justify-content:flex-start}
-  .measure{grid-area:measure;grid-template-columns:auto 1fr minmax(260px,320px);margin:0;padding-top:20px;border-top:12px solid #a86f38;box-shadow:0 -3px 0 #c98b4e}
+  .measure{grid-template-columns:auto 1fr minmax(260px,320px)}
+  .need{margin-top:0;padding-top:26px;border-top:12px solid #a86f38;box-shadow:0 -3px 0 #c98b4e}
   #level{grid-column:auto;margin:0 0 0 22px}
 }
 /* A phone held sideways */
 @media (min-width:640px) and (max-height:500px){
   .top{min-height:40px}.home{padding:6px 0}h1{font-size:1.5rem}.sign p{display:none}.sign{margin:0 0 26px}
-  #stage{grid-template:"sign wall" auto "dad bubble" 1fr "dad controls" auto "measure measure" auto/200px minmax(0,1fr)}
+  #stage{grid-template:"sign wall" auto "dad bubble" 1fr "dad controls" auto/200px minmax(0,1fr)}
   .sign{grid-area:sign;grid-column:1/-1}.controls{grid-area:controls;background:none;box-shadow:none;margin:0;padding:14px 0 0}
   .bubble{grid-area:bubble;min-height:128px;padding:22px 22px 14px}.bubble::after{top:40px;left:auto;right:calc(100% - 2px);border-width:0 30px 26px 0;border-color:transparent var(--paper) transparent transparent}
   .said .story{font-size:1.2rem}.said .punch{font-size:1.3rem;margin-top:6px}.said .picture{width:72px;height:72px}
   .dad{grid-area:dad;height:auto;min-height:0;margin:0;overflow:visible}.dad svg{width:100%;top:auto;bottom:0}.mutter{display:none}
-  .measure{grid-area:measure}
 }
 @media (min-width:1000px){.wall{display:flex;grid-area:wall;justify-self:end;align-items:flex-start;gap:26px}}
 @media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}html{scroll-behavior:auto}}

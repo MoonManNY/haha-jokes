@@ -458,7 +458,7 @@
     };
     signs.forEach(s => addEventListener(s, save, { capture: true, passive: true }));
   }
-  $('send').onclick = () => send(joke.id);
+  $('send').onclick = $('forSomebody').onclick = () => send(joke.id);
   $('why').onclick = async () => {
     const box = $('whyBox'), id = joke.id;
     if (!box.hidden) { box.hidden = true; return; }

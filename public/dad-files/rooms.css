@@ -1,0 +1,44 @@
+/* The car ride and the game (dad-rooms.js), on top of dad.css. data-phase on #room says which part shows. */
+.room{min-height:100dvh;display:flex;flex-direction:column}
+.room .top,.room main{width:100%;max-width:560px}
+.room main{flex:1;display:flex;flex-direction:column;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+.garage{padding:12px 0;text-underline-offset:4px;font-size:1rem}
+.room h1{font-size:clamp(1.75rem,8vw,2.6rem);outline-offset:6px}
+[data-on]{display:none}
+[data-phase=ask] [data-on=ask],[data-phase=drive] [data-on=drive],[data-phase=pass] [data-on=pass],[data-phase=joke] [data-on=joke],[data-phase=end] [data-on=end]{display:block}
+.room section[data-on]{flex:1;flex-direction:column}
+.room main:is([data-phase=ask],[data-phase=pass],[data-phase=joke],[data-phase=end])>section[data-on]{margin:0}
+#room[data-phase=ask]>[data-on=ask],#room[data-phase=pass]>[data-on=pass],#room[data-phase=joke]>[data-on=joke],#room[data-phase=end]>[data-on=end]{display:flex}
+.sub{margin-top:8px;font-size:1.15rem;max-width:30em}
+.room .dad{flex:1 1 200px;height:auto;min-height:150px;max-height:340px;margin:10px 0 0;overflow:hidden;position:relative}
+.room .dad svg{left:50%;top:6px;width:auto;height:max(128%,210px);transform:translateX(-50%)}
+.foot{margin-top:auto}
+.room .big,.room .plain{display:block;width:100%;flex:none}
+.huge{min-height:84px;font-size:1.5rem}
+.room .row{margin-top:16px}.room .row>*{flex:1;width:auto}
+.q{font-weight:700;font-size:1.2rem;margin:16px 0 10px;outline:0}
+.hint{margin-top:16px;text-align:center}
+.end{display:block;width:100%;min-height:48px;margin-top:14px;padding:10px;text-align:center;text-decoration:underline;text-underline-offset:4px}
+.picks{display:flex;gap:8px;margin-bottom:16px}
+.picks button{flex:1;min-height:62px;padding:6px;border-radius:12px;background:var(--deep);border:3px solid transparent;font-weight:700;line-height:1.15}
+.picks [aria-pressed=true]{background:#fff;color:var(--ink);border-color:var(--tape)}
+/* In the car everything is big enough to hit without looking twice */
+[data-phase=drive] .huge{min-height:128px;font-size:1.9rem}
+[data-phase=drive] .row .plain{min-height:72px}
+
+.rules{margin:14px 0 4px 1.3em;display:grid;gap:6px;font-size:1.15rem}.rules li::marker{font-weight:700;color:var(--tape)}
+.names{display:flex;gap:12px;margin:14px 0 18px}.names label{flex:1;min-width:0}
+.names input{min-width:0}
+.score{display:flex;gap:12px}
+.score div{flex:1;min-width:0;background:var(--deep);border:4px solid transparent;border-radius:14px;padding:10px 8px;text-align:center}
+.score .now{border-color:var(--tape)}
+.score span{display:block;font-weight:700;overflow-wrap:anywhere}
+.score b{display:block;font:400 2.5rem/1.05 'Alfa Slab One',serif;color:var(--tape)}
+.remark{margin-top:auto;padding-top:20px;font-size:1.35rem;min-height:3.4em}
+.turn{font:400 clamp(1.9rem,9vw,2.8rem)/1.08 'Alfa Slab One',serif;outline-offset:6px;overflow-wrap:anywhere}
+[data-on=pass] .big{margin-top:auto}
+[data-on=pass] .sub{margin-bottom:24px}[data-on=pass] .turn{margin-top:14px}
+.room .bubble{margin:44px 0 24px;min-height:240px}.room .bubble::after{display:none}
+.room .said p{outline:0}
+[data-on=end] .score{margin:0 0 6px}[data-on=end] .big{margin-top:18px}
+@media (max-height:500px){.room .dad{display:none}.huge,[data-phase=drive] .huge{min-height:64px}.room .bubble{min-height:120px;margin-top:30px}}

@@ -140,6 +140,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="sign">
 <h1>The best dad jokes</h1>
 <p>He knows them all by heart.</p>
+<nav class="quick" aria-label="Choose a page"><a href="${brand.car}">Car ride</a><a href="${brand.game}">Game</a><a href="#lunchTitle">Lunch box</a><a class="to-nonstop" href="${brand.nonstop}">Nonstop</a></nav>
 </div>
 <div class="bubble">
 <span class="label" id="tag">${sent ? 'Somebody sent you this' : "Today's dad joke"}</span>
@@ -154,6 +155,19 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="row done-row"><button id="again" class="big">Tell me another</button></div>
 <div class="row small-row"><button id="send">Send it to your dad</button><button id="why">I don't get it</button></div>
 </div>
+</section>
+<section class="need" aria-labelledby="needTitle">
+<h2 id="needTitle">What do you need a joke for?</h2>
+<nav class="needs" aria-labelledby="needTitle">
+<a href="${brand.car}"><b>A car ride</b><span>Dad talks, you drive</span><i class="handle"></i></a>
+<a href="${brand.game}"><b>The dinner table</b><span>First to laugh loses</span><i class="handle"></i></a>
+<a href="#lunchTitle"><b>A lunch box</b><span>Six notes to print</span><i class="handle"></i></a>
+<button id="forSomebody"><b>Somebody who needs one</b><span>Send them this joke</span><i class="handle"></i></button>
+<a class="to-nonstop" href="${brand.nonstop}"><b>Dad Won't Stop</b><span>Make my life easy. Tell me dad jokes forever.</span><i class="handle"></i></a>
+</nav>
+<p class="none"><a href="#chestTitle">Nothing special. I just like dad jokes.</a></p>
+</section>
+<section class="level" aria-label="Your dad level">
 <div class="measure">
 <div class="case" aria-hidden="true"><b id="heard">0</b></div>
 <div class="track" aria-hidden="true"><div class="tape" id="tape"></div></div>
@@ -162,7 +176,6 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <p id="know">Know one he doesn't? <a href="#yoursTitle">Tell Dad a joke</a></p>
 </div>
 </section>
-<p class="nonstop"><a class="to-nonstop" href="${brand.nonstop}"><b>Dad Won't Stop</b><span>Make my life easy. Tell me dad jokes forever.</span></a></p>
 ${videos.length ? `
 <section class="videos" aria-labelledby="videosTitle">
 <h2 id="videosTitle"><span class="label red">Dad joke videos</span></h2>
