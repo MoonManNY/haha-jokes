@@ -132,7 +132,7 @@ function drawSent(open) {
     <details class="d-box w-sent" ${open ? String(new Date(w.slot).getTime()) === open ? 'open' : '' : i ? '' : 'open'}><summary><strong>${esc(w.subject || 'Weekly email')}</strong><small>${esc(mailDay(w.slot))}, sent to ${many(w.sent, 'reader')}</small></summary>
       <div class="d-two"><div>
         ${[['Sent to', num(w.sent)], ...(w.refused ? [['Could not be delivered', num(w.refused)]] : []), ['Came to the site from it', w.came == null ? '–' : `${num(w.came)}, ${pct(w.came, w.sent)}`],
-          ['Played the spoken joke', w.played == null ? '–' : num(w.played)], ['Rated a joke in it', w.rated == null ? '–' : num(w.rated)], ['Unsubscribed that week', w.left_us == null ? '–' : num(w.left_us)]]
+          ['Played the spoken joke', w.played == null ? '–' : num(w.played)], ['Ratings of its jokes', w.rated == null ? '–' : num(w.rated)], ['Unsubscribed that week', w.left_us == null ? '–' : num(w.left_us)]]
           .map(([n, v]) => `<div class="d-row"><span>${n}</span><b>${v}</b></div>`).join('')}
       </div><div>${w.jokes.map(j => `<div class="d-row"><span><a href="#joke/${j.id}">${esc(j.title)}</a></span><b>${{ spoken: 'spoken', video: 'video' }[j.part] || ''}</b></div>`).join('')}
         <div class="pills" style="margin-top:12px"><a class="pill" target="_blank" rel="noopener" href="/api/admin/weekly/sent?slot=${encodeURIComponent(w.slot)}">See the email</a></div></div></div>

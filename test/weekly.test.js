@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const { isMild, emailScore } = require('../mild');
 const { choose, defaultSubject, campaign, VIDEOS_NEEDED } = require('../weekly');
 const { weeklyEmail } = require('../weekly-email');
+const { noteOpened, onlyOneOpened, forPage, ratingPage } = require('../email-rating');
 const clips = require('../joke-audio.json');
 const videos = require('../joke-video.json');
 
@@ -58,12 +59,12 @@ test('the email keeps the spoken joke\'s punchline for the site, and has working
     assert.ok(!/undefined|null|NaN/.test(part));
   }
   assert.ok(html.includes('https://x.test/?joke=2&amp;utm_source=weekly-email&amp;utm_campaign=2027-01-04'));
-  assert.ok(html.includes('https://x.test/rate/CONF/3/funny') && html.includes('https://x.test/rate/CONF/3/not'));
+  for (const part of [html, text]) for (const r of ['not', 'funny', 'really']) assert.ok(part.includes(`https://x.test/rate/CONF/3/${r}`));
 });
 
 test('a test or preview carries nobody\'s own links, and text from a joke cannot become code', () => {
   const { html } = build({ sub: null, email: { ...email, jokes: [joke(3, { story: '<script>x</script>' })] } });
-  assert.ok(!/\/rate\/|\/unsubscribe\//.test(html));
+  assert.ok(!/\/rate\/(?!preview\/)|\/unsubscribe\//.test(html));
   assert.ok(!html.includes('<script>') && html.includes('&lt;script&gt;'));
   assert.ok(html.includes('Two jokes walk into your inbox'));
 });
@@ -78,4 +79,20 @@ test('a video joke gets its picture and link, and moving up gets its congratulat
 test('the subject follows the spoken joke, and the campaign is the day in New York', () => {
   assert.strictEqual(defaultSubject([{ ...spoken, part: 'spoken', title: 'The Bat' }, joke(3), joke(4)]), 'The Bat, and 2 more jokes');
   assert.strictEqual(campaign('2027-01-05T02:00:00Z'), '2027-01-04');
+});
+
+test('a mail scanner that opens several links at once saves nothing by itself', () => {
+  noteOpened('one', '3/funny', 0);
+  noteOpened('one', '3/funny', 1000);
+  assert.ok(onlyOneOpened('one', 4000), 'one link, also when it is opened twice');
+  noteOpened('one', '3/not', 5000);
+  assert.ok(!onlyOneOpened('one', 6000));
+  assert.ok(!onlyOneOpened('nobody', 6000));
+  noteOpened('one', '4/really', 60000);
+  assert.ok(onlyOneOpened('one', 61000), 'a person who rates the next joke a minute later');
+});
+
+test('the rating page keeps text from a joke out of its code', () => {
+  const html = ratingPage({ token: 'T', rating: 'funny', campaign: null, jokes: [forPage(joke(3, { story: '</script><img onerror=x>' }))] });
+  assert.ok(!html.includes('</script><img') && html.includes('\\u003c/script>'));
 });
