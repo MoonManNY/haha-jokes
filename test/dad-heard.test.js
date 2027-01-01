@@ -26,7 +26,7 @@ test('a login puts both lists together, in both places', () => {
   const b = browser({ haha_dad: '1,2', haha_sid: 'somebody-1' });
   assert.deepStrictEqual([...b.heard.start([2, 9], true)].sort(), [1, 2, 9]);
   b.heard.add(5);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(b.sent)), [['/api/dad/heard', [1], 'somebody-1'], ['/api/dad/heard', [5], 'somebody-1']]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(b.sent.filter(([url]) => url === '/api/dad/heard'))), [['/api/dad/heard', [1], 'somebody-1'], ['/api/dad/heard', [5], 'somebody-1']]);
 });
 
 test('two fresh visits share few jokes, and better ones still come more often', () => {

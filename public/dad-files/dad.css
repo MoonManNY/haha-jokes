@@ -35,6 +35,7 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .bubble{position:relative;background:var(--paper);color:var(--ink);border-radius:20px;padding:22px 20px 20px;min-height:212px;display:flex;flex-direction:column;box-shadow:0 5px 0 rgba(0,0,0,.25)}
 .bubble::after{content:'';position:absolute;top:calc(100% - 2px);left:92px;border:solid transparent;border-width:0 0 30px 34px;border-right:0;border-left-color:var(--paper)}
 #tag{align-self:flex-start;margin:-33px 0 14px -6px;transform:rotate(-1.5deg);background:var(--red)}
+.mail-me{position:absolute;right:14px;bottom:100%;min-height:38px;color:#fff;font-size:1rem;font-weight:700;text-decoration:underline;text-underline-offset:4px}
 .said{margin:auto 0;width:100%}
 .said .story{font-size:clamp(1.3rem,5.4vw,1.9rem);line-height:1.25;white-space:pre-line;overflow-wrap:anywhere}
 .said .punch{font-size:clamp(1.4rem,6vw,2.15rem);line-height:1.2;font-weight:700;color:var(--red);margin-top:12px;white-space:pre-line;overflow-wrap:anywhere}
@@ -76,6 +77,7 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .big{flex:1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00}
 #answer{display:block;font-size:.95rem;font-weight:400;margin-bottom:2px}
 .setup-row button{padding:8px 10px;font-size:1.12rem}
+.by-mail #listen{flex:1;order:-1;background:var(--tape);box-shadow:0 5px 0 #b38e00}.by-mail #reply{background:#fff;box-shadow:0 5px 0 #aab6b5}
 .big:active{transform:translateY(4px);box-shadow:0 1px 0 #b38e00}
 .plain{flex:0 1 auto;background:#fff;color:var(--ink);box-shadow:0 5px 0 #aab6b5}
 .plain:active{transform:translateY(4px);box-shadow:0 1px 0 #aab6b5}
@@ -105,7 +107,7 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .quick a{flex:1 1 auto;display:grid;place-items:center;min-height:46px;padding:4px 7px;border-radius:8px;background:linear-gradient(#cf3338,var(--red));box-shadow:inset 0 2px rgba(255,255,255,.25),0 4px 0 #5f1014;font-weight:700;font-size:min(1.08rem,4.5vw);text-decoration:none;white-space:nowrap}
 .quick a:hover{background:#cf3338}.quick a:active{transform:translateY(3px);box-shadow:0 1px 0 #5f1014}
 .quick .to-nonstop{background:var(--tape);color:var(--ink);box-shadow:0 4px 0 #b38e00}.quick .to-nonstop:hover{background:#ffd92e}
-@media (max-width:639px){.sign>p{display:none}.sign{margin-bottom:26px}.bubble{min-height:186px}}
+@media (max-width:639px){.sign>p{display:none}.sign{margin-bottom:42px}.bubble{min-height:186px}}
 
 /* What do you need a joke for? Four drawers that lead to the rest of the garage */
 #stage+.need{margin-top:22px}.need+section{margin-top:34px}
@@ -134,6 +136,12 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 #keep{grid-column:1/-1;margin-top:8px}
 #know{grid-column:1/-1}#know a{display:inline-block;padding:10px 0;font-weight:700;text-underline-offset:4px}
 #keep button,.ends button{min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+.days{grid-column:1/-1;margin-top:14px;padding-top:16px;border-top:2px dashed #4d7a80}
+#row{font:400 1.45rem/1.15 'Alfa Slab One',serif;color:var(--tape)}
+#week{display:flex;gap:7px;margin:12px 0;padding:0;list-style:none}
+#week li{flex:0 1 46px;height:44px;display:grid;place-items:center;border:2px dashed #7fa3a7;border-radius:8px;font-size:.82rem;font-weight:700}
+#week .on{background:var(--tape);border:0;color:var(--ink);font-size:1.3rem}
 
 /* The pop-up, and the boxes to type in */
 dialog{margin:auto;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:var(--paper);color:var(--ink);border:0;border-radius:18px;padding:24px 22px;box-shadow:0 10px 40px rgba(0,0,0,.5)}

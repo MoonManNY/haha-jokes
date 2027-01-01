@@ -17,8 +17,23 @@ window.dadHeard = (() => {
     try { sid = localStorage.getItem('haha_sid') || ''; } catch (e) {}
     fetch('/api/dad/heard', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Session-ID': sid }, body: JSON.stringify({ jokes: ids }) }).catch(() => {});
   }
+  // Once a day: today counts for the days in a row (dad-daily.js). from: the daily email that brought them here.
+  // Answers { row, today, week, top }, or null if today was counted already.
+  const localDay = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+  async function today(from) {
+    let sid = '', mark;
+    try {
+      sid = localStorage.getItem('haha_sid') || '';
+      mark = `${localDay()} ${from || sid}`;
+      if ((!sid && !from) || localStorage.getItem('haha_dad_day') === mark) return null;
+      const r = await fetch('/api/dad/day', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Session-ID': sid }, body: JSON.stringify({ day: localDay(), from }) });
+      if (!r.ok) return null;
+      localStorage.setItem('haha_dad_day', mark);
+      return (await r.json()).days;
+    } catch (e) { return null; } // the next joke tries again
+  }
   return {
-    all, keep,
+    all, keep, today, localDay,
     // known: what the server remembers. Puts both lists together, in both places.
     start(known, isMember) {
       member = isMember;
@@ -26,7 +41,7 @@ window.dadHeard = (() => {
       toAccount([...all()].filter(id => !theirs.has(id)).slice(0, 1000));
       return keep(known);
     },
-    add(id) { keep([id]); toAccount([id]); },
+    add(id) { keep([id]); toAccount([id]); today(); },
     // One out of the whole list, best first. The better a joke, the sooner it comes, but any of them can be next,
     // so two visits don't sound the same.
     mix: list => list[Math.floor(list.length * Math.random() ** 2)]

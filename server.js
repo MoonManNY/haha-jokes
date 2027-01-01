@@ -17,7 +17,7 @@ const {
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
-  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, sameJoke,
+  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, setDailyDad, sameJoke,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getWaitingLogin, approveWaitingLogin, collectWaitingLogin, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
@@ -32,8 +32,9 @@ const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList, pathOf } = require('./topics');
-const { dadPage, dadMore } = require('./dad');
+const { dadPage, dadMore, forKids, toldByMom } = require('./dad');
 const { isDad } = require('./dad-list');
+const daily = require('./dad-daily');
 const { HAHA, LAUGHDAD, brandOf, laughDadOnly } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
@@ -359,6 +360,7 @@ app.post('/api/seen/erase', visitLimiter, async (req, res) => {
   try {
     if (!req.headers['x-session-id']) return res.status(400).json({ error: 'Nobody to forget' });
     await members.forgetInvite(req.sid);
+    await daily.forgetDays(req.sid);
     res.json({ ok: true, erased: await counter.eraseVisitor(req.sid) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -422,7 +424,8 @@ app.post('/api/jokes/:id(\\d+)/rate', rateLimiter, async (req, res) => {
       noteJokes(req, [id]);
     }
     await rateJoke(req.sid, id, rating, fits ? groan : null, rating === 'skip' || voteCounts(addressOf(req.ip), req.sid, id));
-    res.json({ ok: true });
+    // The dad page says something nice to people who rate a lot of them
+    res.json({ ok: true, ...(req.body.place === 'dad' && isDad(joke) && { rater: await daily.getRater(req.sid).catch(() => null) }) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -564,7 +567,9 @@ app.post('/api/dad/joke', dadJokeLimiter, async (req, res) => {
 app.get('/api/dad/me', async (req, res) => {
   try {
     keepSid(req, res, req.headers['x-session-id']);
-    res.set('Cache-Control', 'no-store').json({ member: await getDadMember(req.sid) });
+    const day = daily.isDay(req.query.day) ? req.query.day : new Date().toISOString().slice(0, 10);
+    const [member, days, on] = await Promise.all([getDadMember(req.sid), daily.getDays(req.sid, day), daily.getDaily(req.sid)]);
+    res.set('Cache-Control', 'no-store').json({ member: member && { ...member, daily: on }, days });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -572,6 +577,28 @@ app.post('/api/dad/heard', seenLimiter, async (req, res) => {
   try {
     const ids = Array.isArray(req.body.jokes) ? req.body.jokes.filter(n => Number.isInteger(n) && n > 0 && n < 2 ** 31).slice(0, 1000) : [];
     res.json({ ok: ids.length > 0 && await hearDadJokes(req.sid, ids) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Somebody heard a dad joke today. from: the email that brought them, which says whose day it is.
+app.post('/api/dad/day', seenLimiter, async (req, res) => {
+  try {
+    const { day, from } = req.body, reader = typeof from === 'string' ? await daily.dailyReader(from) : null;
+    const sid = reader || (/^[\w-]{8,64}$/.test(req.headers['x-session-id'] || '') ? req.sid : null);
+    if (!sid || !daily.isDay(day)) return res.status(400).json({ error: 'Which day?' });
+    await daily.noteDay(sid, day);
+    res.json({ days: await daily.getDays(sid, day) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The daily dad joke by email, for who is logged in. Everybody else asks for it with the login link.
+const MAILBAG_FULL = 'Dad can only write so many emails before breakfast, and today\'s list is full. Please try again in a few days.';
+app.post('/api/dad/daily', nicknameLimiter, async (req, res) => {
+  try {
+    const on = req.body.on === true;
+    if (on && !await daily.getDaily(req.sid) && await daily.isFull()) return res.status(503).json({ error: MAILBAG_FULL });
+    if (!await setDailyDad(req.sid, on ? brandOf(req).id : null)) return res.status(401).json({ error: 'Please log in first.' });
+    res.json({ ok: true, daily: on });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -1060,6 +1087,19 @@ app.post('/api/me/laughs', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// The link under the daily dad joke. Mail apps with an unsubscribe button send the POST directly.
+app.get('/unsubscribe/daily/:token', (req, res) => {
+  res.send(emailLinkPage('Stop the daily joke', '<h1>Stop the daily dad joke?</h1><p>Dad will say he understands. He won\'t.</p><br/><form method="post"><button>Yes, stop it</button></form>', brandOf(req)));
+});
+
+app.post('/unsubscribe/daily/:token', async (req, res) => {
+  const brand = brandOf(req);
+  try {
+    await daily.stopDaily(req.params.token);
+    res.send(emailLinkPage('Stopped', `<h1>No more daily jokes</h1><p>Dad is telling them to the dog now. You can switch them on again any time.</p><br/><a href="${brand.dad}">Back to Dad</a>`, brand));
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>', brand)); }
+});
+
 // The link under a joke from a friend
 app.get('/unsubscribe/friend/:token', (req, res) => {
   const brand = brandOf(req);
@@ -1089,10 +1129,12 @@ app.post('/api/login', loginLimiter, async (req, res) => {
     // Asked for by an icon on an iPhone: it waits here, because the link opens in Safari
     const waiting = req.body.icon === true && req.headers['x-session-id']
       ? { code: crypto.randomBytes(24).toString('base64url'), sid: req.sid, animal: rand(Object.keys(ANIMALS)) } : null;
-    const token = await createLoginLink(email, req.body.weekly === true, waiting || {});
+    const wantsDaily = req.body.daily === true;
+    if (wantsDaily && await daily.isFull()) return res.status(503).json({ error: MAILBAG_FULL });
+    const token = await createLoginLink(email, req.body.weekly === true, waiting || {}, wantsDaily ? brandOf(req).id : null);
     if (!token) return res.status(429).json({ error: 'We already sent you a link. Check your inbox and spam, or try again in a minute.' });
     try {
-      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal], req.body.dad === true, brandOf(req));
+      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal], req.body.dad === true, brandOf(req), wantsDaily);
     } catch (e) {
       console.error('[Login] Could not send email:', e.message);
       res.locals.error = e;
@@ -1159,6 +1201,7 @@ async function moveHere(from, to) {
   await looks.moveVisitor(from, to).catch(err => console.warn('[Looks]', err.message));
   await counter.moveEvents(from, to).catch(err => console.warn('[Counter]', err.message));
   await members.moveMember(from, to).catch(err => console.warn('[Club]', err.message));
+  await daily.moveDays(from, to).catch(err => console.warn('[Daily dad joke]', err.message));
 }
 
 // Step 2: the link in the email. The browser that asked for it is logged in straight away.
@@ -1941,6 +1984,17 @@ app.get('/api/dad/more', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Today's joke: in the email and the first one on the page. Recorded by Dad himself, and fine for anybody's inbox.
+async function dailyJoke() {
+  const { topics } = await checkedJokes(), jokes = topics.find(t => t.path === '/dad')?.jokes || [];
+  if (!jokes.length) return null;
+  const id = await daily.todaysDaily(id => jokes.some(j => j.id === id), async () => {
+    const mild = await daily.mayBeEmailed();
+    return jokes.filter(j => mild.has(j.id) && forKids(j) && j.punchline && audioFor(j) && !toldByMom(audioFor(j)));
+  });
+  return jokes.find(j => j.id === id) || null;
+}
+
 // The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
 app.get('/dad', async (req, res) => {
   try {
@@ -1949,7 +2003,8 @@ app.get('/dad', async (req, res) => {
     if (!topic) return noDad(req, res, '/jokes');
     const more = moreDad(topic.jokes);
     res.set('Cache-Control', 'no-cache').send(dadPage({ brand: brandOf(req),
-      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null,
+      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null, byEmail: !!req.query.daily,
+      today: (await dailyJoke().catch(err => console.warn('[Daily dad joke]', err.message)))?.id,
       more: more && `/api/dad/more?v=${more.version}` }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
@@ -2029,6 +2084,7 @@ initDb()
   .then(() => members.initMembers().catch(err => console.warn('[Club] Could not start:', err.message)))
   // The site must work without the counter
   .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
+  .then(() => daily.initDaily().catch(err => console.warn('[Daily dad joke] Could not start:', err.message)))
   .then(() => performers.initPerformers().catch(err => console.warn('[Performers] Could not start:', err.message)))
   .then(() => browser.initJokeBrowser().catch(err => console.warn('[Jokes] Could not start:', err.message)))
   .then(() => adminRatings.initAdminRatings().catch(err => console.warn('[Admin ratings] Could not start:', err.message)))
@@ -2040,6 +2096,7 @@ initDb()
     setTimeout(keepNumbers, 60 * 1000);
     setInterval(keepNumbers, 60 * 60 * 1000);
     setInterval(() => heavyReaders.saveHeavy(reading.heavy()).catch(err => console.warn('[Heavy readers]', err.message)), 10 * 60 * 1000);
+    if (siteUrl()) daily.startDaily(dailyJoke, siteUrl());
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);

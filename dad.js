@@ -106,12 +106,13 @@ function dadMore({ dad, explained = () => false }) {
 }
 
 // dad: the jokes, best first. all: every checked joke, for the videos. wanted: the joke somebody was sent.
-// more: the address of the jokes that are not in the page
-function dadPage({ dad, all, site, explained = () => false, wanted = null, more = null, now = new Date(), brand = HAHA }) {
+// more: the address of the jokes that are not in the page. today: the joke of the day (dad-daily.js), which the daily
+// email links to (byEmail)
+function dadPage({ dad, all, site, explained = () => false, wanted = null, byEmail = false, today = null, more = null, now = new Date(), brand = HAHA }) {
   const jokes = dad.map(asShown);
   const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
-  const first = sent || todaysJoke(jokes, now);
+  const first = sent || jokes.find(j => j.id === today) || todaysJoke(jokes, now);
   const inPage = j => !more || rank.get(j) <= IN_PAGE || j === first;
   const drawers = fillDrawers(jokes);
   const videos = videosFor(all.filter(j => j.scan.edge <= 2)).map(v => ({ ...v, video: videoOn(brand, v.video) })).filter(v => v.video);
@@ -159,7 +160,8 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, more 
 <nav class="quick" aria-label="Choose a page"><a href="${brand.car}">Car ride</a><a href="${brand.game}">Game</a><a href="#lunchTitle">Lunch box</a><a class="to-nonstop" href="${brand.nonstop}">Nonstop</a></nav>
 </div>
 <div class="bubble">
-<span class="label" id="tag">${sent ? 'Somebody sent you this' : "Today's dad joke"}</span>
+<span class="label" id="tag">${!sent ? "Today's dad joke" : byEmail ? 'Your daily dad joke' : 'Somebody sent you this'}</span>
+<button class="mail-me" id="mailMe">Email me one a day</button>
 <div class="said" aria-live="polite"><p class="story">${esc(first.story)}</p><p class="punch" hidden></p></div>
 <div class="why" id="whyBox" hidden></div>
 </div>
@@ -178,6 +180,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, more 
 <a href="${brand.car}"><b>A car ride</b><span>Dad talks, you drive</span><i class="handle"></i></a>
 <a href="${brand.game}"><b>The dinner table</b><span>First to laugh loses</span><i class="handle"></i></a>
 <a href="#lunchTitle"><b>A lunch box</b><span>Six notes to print</span><i class="handle"></i></a>
+<button id="forMornings"><b>Every morning</b><span>One dad joke, by email</span><i class="handle"></i></button>
 <button id="forSomebody"><b>Somebody who needs one</b><span>Send them this joke</span><i class="handle"></i></button>
 <a class="to-nonstop" href="${brand.nonstop}"><b>Dad Won't Stop</b><span>Make my life easy. Tell me dad jokes forever.</span><i class="handle"></i></a>
 </nav>
@@ -188,6 +191,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, more 
 <div class="case" aria-hidden="true"><b id="heard">0</b></div>
 <div class="track" aria-hidden="true"><div class="tape" id="tape"></div></div>
 <p id="level" role="status"></p>
+<div class="days"><p id="row" role="status"></p><ol id="week" aria-hidden="true">${'<li></li>'.repeat(7)}</ol><p id="rowMore"></p></div>
 <p id="keep"><button id="keepBtn">Join the Dad Joke Club</button> <span>and Dad remembers which ones you've heard, on any device.</span></p>
 <p id="know">Know one he doesn't? <a href="#yoursTitle">Tell Dad a joke</a></p>
 </div>
@@ -273,8 +277,14 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <p class="say" role="status"></p>
 <p class="small">It's free${brand === HAHA ? ", and it's the same login as on the rest of HaHa.com" : ''}. There's no password. Dad would only forget it.</p>
 </form>
+<div data-part="daily">
+<p id="dailyText"></p>
+<button class="big" id="dailyOn">Start the daily joke</button>
+<p class="say" role="status"></p>
+<p class="ends"><button id="dailyOff">Stop the daily joke</button></p>
+</div>
 <div data-part="sent">
-<p>We sent a link to <b id="sentTo"></b>. Click it on this device and you're in.</p>
+<p>We sent a link to <b id="sentTo"></b>. <span id="sentWhat"></span></p>
 <p>Dad is holding the door, and letting all the heat out.</p>
 </div>
 <div data-part="card">
@@ -291,7 +301,7 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <button class="plain">Save</button>
 <p class="say" role="status"></p>
 </form>
-<p class="ends"><button id="rename">Change my name</button><button id="logout">Log out</button></p>
+<p class="ends"><button id="rename">Change my name</button><button id="dailyBtn">Daily joke by email</button><button id="logout">Log out</button></p>
 </div>
 </dialog>
 <div id="toast" role="status"></div>

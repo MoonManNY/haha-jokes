@@ -123,7 +123,7 @@ async function sendWelcome(email, base, token, joke) {
 
 // animal: what an icon on an iPhone shows while it waits. It isn't in the email: only the icon knows it.
 // dad: asked for on /dad, so the link leads back there.
-async function sendLoginLink(email, base, token, animal, dad, brand = HAHA) {
+async function sendLoginLink(email, base, token, animal, dad, brand = HAHA, daily = false) {
   const look = brand === HAHA ? { back: '#08080f', soft: '#b8b8cc', faint: '#8888a8', button: '#ff3c6e', face: '&#x1F602;' }
     : { back: '#245a61', soft: '#ffffff', faint: '#d5e3e4', button: '#b8262b', face: '&#x1F468;' };
   const url = `${base}/login/${token}${dad ? '?to=dad' : ''}`;
@@ -132,7 +132,7 @@ async function sendLoginLink(email, base, token, animal, dad, brand = HAHA) {
     ...fromBrand(brand),
     to:      [email],
     subject: `Your ${brand.name} login link`,
-    text:    `Click to log in to ${brand.name}:\n${url}\n\n` +
+    text:    `${daily ? 'Click to log in and get a dad joke by email every morning' : `Click to log in to ${brand.name}`}:\n${url}\n\n` +
              `The link works once, for the next hour. ${where}\n\n` +
              `Didn't ask for this? You can ignore this email.`,
     html: `<!DOCTYPE html>
@@ -142,9 +142,9 @@ async function sendLoginLink(email, base, token, animal, dad, brand = HAHA) {
     <div style="font-size:52px">${look.face}</div>
     <h1 style="color:#fff;font-size:26px;margin:8px 0 16px">Log in to ${brand.name}</h1>
     <p style="color:${look.soft};font-size:16px;line-height:1.6;margin:0 0 28px">
-      ${dad ? 'Dad is holding the garage door open for you.' : 'Your jokes and streak are waiting.'}
+      ${daily ? 'One click, and Dad emails you a joke every morning. You can stop him any time.' : dad ? 'Dad is holding the garage door open for you.' : 'Your jokes and streak are waiting.'}
     </p>
-    <a href="${url}" style="display:inline-block;background:${look.button};color:#fff;text-decoration:none;padding:14px 40px;border-radius:50px;font-weight:800;font-size:16px">Log in</a>
+    <a href="${url}" style="display:inline-block;background:${look.button};color:#fff;text-decoration:none;padding:14px 40px;border-radius:50px;font-weight:800;font-size:16px">${daily ? 'Log in and start' : 'Log in'}</a>
     <p style="color:${look.faint};font-size:13px;line-height:1.6;margin:32px 0 0">
       The link works once, for the next hour. ${where}<br>
       Didn't ask for this? You can ignore this email.
@@ -226,4 +226,4 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
 // The same from /dad, with Dad in it
 const sendDadJoke = (to, sender, joke, base, token, brand = HAHA) => sendEmail({ to: [to], ...fromBrand(brand), ...dadEmail(sender, joke, base, token, brand) });
 
-module.exports = { sendJokeToFriend, sendDadJoke, sendDigestEmail, sendTestDigest, sendWelcome, sendLoginLink, isEmailConfigured };
+module.exports = { sendEmail, sendJokeToFriend, sendDadJoke, sendDigestEmail, sendTestDigest, sendWelcome, sendLoginLink, isEmailConfigured };

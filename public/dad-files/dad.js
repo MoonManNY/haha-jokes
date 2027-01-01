@@ -14,6 +14,8 @@
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; };
 
+  // The daily email brought them: its links say whose it was, because a mail app's own browser doesn't know
+  const mailed = new URLSearchParams(location.search).get('daily') || undefined;
   let sid = store.get('haha_sid');
   if (!sid) store.set('haha_sid', sid = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
   const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-ID': sid }, body: JSON.stringify(body) })
@@ -22,8 +24,10 @@
   const ask = (url, body) => fetch(url, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Session-ID': sid }, body: body && JSON.stringify(body) })
     .then(r => r.json()).catch(() => ({ error: 'There\'s no signal in the garage. Please try again.' }));
 
-  let toastOff;
-  function toast(text, ms = 4000) { $('toast').textContent = text; clearTimeout(toastOff); toastOff = setTimeout(() => { $('toast').textContent = ''; }, ms); }
+  let toastOff, busyUntil = 0;
+  // Waits for the one that is there: a new level and a new day can come with the same joke
+  const toastNext = (text, ms) => setTimeout(() => toast(text, ms), Math.max(0, busyUntil - Date.now()));
+  function toast(text, ms = 4000) { busyUntil = Date.now() + ms; $('toast').textContent = text; clearTimeout(toastOff); toastOff = setTimeout(() => { $('toast').textContent = ''; }, ms); }
 
   // ── How much of a dad you are ───────────────────────────────
   const LEVELS = [
@@ -60,6 +64,32 @@
     if (member && heard.size !== n) post('/api/dad/heard', { jokes: [id] }).catch(() => {}); // the next visit sends it again
     tell('punchline', { joke: id, item: place });
     if (heard.size !== n) showLevel(n);
+    newDay();
+  }
+
+  // ── Days in a row ───────────────────────────────────────────
+  function showDays(d) {
+    $('row').textContent = d.row ? `${d.row} ${d.row === 1 ? 'day' : 'days'} in a row` : 'A dad joke a day';
+    [...$('week').children].forEach((li, i) => { li.className = d.week[i] ? 'on' : ''; li.textContent = d.week[i] ? '✓' : i === 6 ? 'today' : ''; });
+    $('rowMore').textContent = (d.top ? `You're in the top ${d.top}% of everybody who puts up with Dad. ` : '') +
+      (!d.row ? 'Hear one today, and Dad starts counting.' : d.today ? 'Come back tomorrow. He\'ll act surprised.' : 'Hear one today to keep it going.');
+  }
+  async function newDay() {
+    const d = await dadHeard.today(mailed);
+    if (!d) return;
+    showDays(d);
+    tell('dad_day', { item: String(d.row) });
+    if (d.row < 2) return;
+    toastNext(`Day ${d.row} in a row. ` + (d.top ? `You're in the top ${d.top}%. Dad is telling the neighbors.` : pick([
+      'Dad marked it on the garage door.', 'Most people move out before that.', 'Dad says it runs in the family.', 'Your dentist wishes you were this good.'])), 6000);
+  }
+  // Now and then, for somebody who rates a lot. Never twice for the same number.
+  const PRAISE = { 10: 'Dad put you on the jury.', 25: 'Dad has asked for a different judge.', 50: 'Dad is printing you a certificate. The printer is jammed.', 75: 'You have heard things nobody can unhear.',
+    100: 'Dad wants to adopt you. Ask your parents first.', 150: 'Dad named a wrench after you.', 200: 'Dad saved you a folding chair. The good one.' };
+  function praise(r) {
+    if (!r || !(PRAISE[r.count] || r.count > 200 && r.count % 100 === 0) || Number(store.get('haha_dad_praise')) >= r.count) return;
+    store.set('haha_dad_praise', r.count);
+    toastNext(`${r.count} dad jokes rated. ` + (r.top ? `That puts you in the top ${r.top}% of all judges. ` : '') + (PRAISE[r.count] || 'Dad would like to see some identification.'), 9000);
   }
 
   // ── The stage ───────────────────────────────────────────────
@@ -102,7 +132,8 @@
     const sound = sounds[id], mom = sound && MOMS.has(id);
     dad.dataset.who = 'dad';
     $('listen').hidden = !sound;
-    $('listen').textContent = mom ? 'Let Mom tell it' : 'Say it out loud';
+    stage.classList.toggle('by-mail', !!mailed && !!sound && id === Number(stage.dataset.first)); // they came to hear this one
+    $('listen').textContent = mom ? 'Let Mom tell it' : stage.classList.contains('by-mail') ? 'Hear Dad tell it' : 'Say it out loud';
     $('why').hidden = !notes.get(id).hasAttribute('data-why');
     fill(gaugeOf(stage), 0);
     phase('setup');
@@ -204,7 +235,8 @@
       $('again').focus({ preventScroll: true });
     } else el.closest('.acts').replaceChildren(make('p', '', 'Dad: ' + words));
     tell('rate', { joke: id, item: rating, how: 'button', groan: level || undefined });
-    post(`/api/jokes/${id}/rate`, { rating, groan: level || undefined }).catch(() => toast('There\'s no signal in the garage. That one wasn\'t saved.'));
+    ask(`/api/jokes/${id}/rate`, { rating, groan: level || undefined, place: 'dad' })
+      .then(r => r.ok ? praise(r.rater) : toast('There\'s no signal in the garage. That one wasn\'t saved.'));
   }
 
   // ── Out loud ────────────────────────────────────────────────
@@ -219,7 +251,7 @@
     voice.pause();
   }
   const words = (text, from, times) => text.split(/\s+/).flatMap((w, i) => { const b = make('b', '', w); b.at = (times[from + i] ?? 0) / 100; return [b, ' ']; });
-  async function play() {
+  async function play(byItself) { // byItself: nobody pressed the button on this page, so the browser may say no
     const s = sounds[joke.id];
     if (!s) return;
     stopSound();
@@ -270,6 +302,7 @@
       tell('audio_play', { joke: id, at: 0 });
     } catch (e) {
       if (playing !== mine) return;
+      if (byItself === true) return load(id, $('tag').textContent);
       toast('Dad lost his voice. You\'ll have to read it.');
       load(id);
     }
@@ -305,8 +338,8 @@
 
   // ── The pop-up: sending a joke, logging in, and the club card ──
   const box = $('box'), part = name => box.querySelector(`[data-part="${name}"]`);
-  const TITLES = { pick: 'Send it to your dad', mail: 'Email it to your dad', login: 'Join the Dad Joke Club', sent: 'Check your email', card: 'You\'re in the club' };
-  let sending = null, member = null;
+  const TITLES = { pick: 'Send it to your dad', mail: 'Email it to your dad', login: 'Join the Dad Joke Club', sent: 'Check your email', card: 'You\'re in the club', daily: 'A dad joke every morning' };
+  let sending = null, member = null, wantsDaily = false;
   function open(name, title) {
     box.querySelectorAll('[data-part]').forEach(el => { el.hidden = el.dataset.part !== name; });
     box.querySelectorAll('.say').forEach(el => { el.textContent = ''; });
@@ -337,22 +370,28 @@
   }
   const looksRight = email => /^[^@]+@[^@]+\.[^@]+$/.test(email);
 
-  function askLogin(toSend) {
+  function askLogin(toSend, daily) {
+    wantsDaily = !!daily;
     // An icon on an iPhone is a browser of its own, and the main page knows how to log that one in
     if (navigator.standalone === true && site.dad !== '/') { location.href = '/?join=1'; return; }
     if (!toSend) store.drop('haha_dad_send');
-    $('loginWhy').textContent = toSend
+    part('login').querySelector('.big').textContent = daily ? 'Email me every morning' : 'Email me a link';
+    $('loginWhy').textContent = daily
+      ? 'One joke, every morning at 7 (New York time). Dad asks the question, and you press a button to hear the punchline. He counts the days you keep it up. Stop any time.'
+      : toSend
       ? 'To send emails you log in once, which keeps the spammers out of the garage. Your joke will be waiting here.'
       : 'Members get a card with their name on it, and Dad remembers every joke you\'ve heard, on any device. That\'s the whole club. There is no handshake. He\'s working on one.';
-    open('login', toSend && 'First, tell Dad who you are');
+    open('login', daily ? TITLES.daily : toSend && 'First, tell Dad who you are');
   }
   part('login').onsubmit = async e => {
     e.preventDefault();
     const email = $('loginEmail').value.trim();
     if (!looksRight(email)) { part('login').querySelector('.say').textContent = 'That email address doesn\'t look right.'; return; }
-    if (!await submit(part('login'), '/api/login', { email, dad: true })) return;
+    if (!await submit(part('login'), '/api/login', { email, dad: true, daily: wantsDaily })) return;
+    if (wantsDaily) store.set('haha_dad_daily', '1'); else store.drop('haha_dad_daily');
     store.set('haha_login_asked', Date.now()); // lets the link log this browser in without another tap
     $('sentTo').textContent = email;
+    $('sentWhat').textContent = wantsDaily ? 'Click it, and the first joke comes tomorrow morning.' : 'Click it on this device and you\'re in.';
     open('sent');
     tell('dad_club', { item: 'asked' });
   };
@@ -366,9 +405,11 @@
   }
   // Who is logged in. What this browser and the account have heard is put together, in both places.
   async function checkMember() {
-    const r = await ask('/api/dad/me');
+    const r = await ask('/api/dad/me?day=' + dadHeard.localDay());
     if (r.error) return;
     member = r.member;
+    if (!mailed) showDays(r.days);
+    $('mailMe').hidden = !!member?.daily;
     if (member) {
       const theirs = new Set(member.heard), missing = [...heard].filter(id => !theirs.has(id));
       if (missing.length) post('/api/dad/heard', { jokes: missing }).catch(() => {});
@@ -392,6 +433,31 @@
     $('nickname').value = member.hasNickname ? member.name : '';
     open('card', title);
   }
+  // ── The daily joke by email ─────────────────────────────────
+  function openDaily() {
+    if (!member) return askLogin(false, true);
+    $('dailyText').textContent = member.daily
+      ? 'It\'s on. Dad writes to you every morning at 7 (New York time), and keeps the punchline until you come and hear it.'
+      : 'One joke, every morning at 7 (New York time). Dad asks the question, and you press a button to hear the punchline. He counts the days you keep it up.';
+    $('dailyOn').hidden = member.daily;
+    $('dailyOff').hidden = !member.daily;
+    open('daily', member.daily && 'The daily joke is on');
+  }
+  async function setDaily(on) {
+    const say = part('daily').querySelector('.say');
+    say.textContent = 'One moment...';
+    const r = await ask('/api/dad/daily', { on });
+    if (!r.ok) { say.textContent = r.error || 'That didn\'t work. Please try again.'; return; }
+    member.daily = on;
+    $('mailMe').hidden = on;
+    tell('dad_daily', { item: on ? 'on' : 'off' });
+    if (!on) { box.close(); return toast('Stopped. Dad says he understands. He doesn\'t.'); }
+    openDaily();
+  }
+  $('mailMe').onclick = $('forMornings').onclick = $('dailyBtn').onclick = openDaily;
+  $('dailyOn').onclick = () => setDaily(true);
+  $('dailyOff').onclick = () => setDaily(false);
+
   $('club').onclick = $('keepBtn').onclick = () => member ? openCard() : askLogin();
   $('rename').onclick = () => { $('nameForm').hidden = false; $('rename').hidden = true; $('nickname').focus(); };
   $('nameForm').onsubmit = async e => {
@@ -399,7 +465,7 @@
     if (await submit($('nameForm'), '/api/nickname', { nickname: $('nickname').value })) openCard('Nice to meet you');
   };
   $('logout').onclick = () => {
-    ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_dad_send', 'haha_login_asked', 'haha_waiting', 'haha_sid'].forEach(store.drop);
+    ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_dad_day', 'haha_dad_praise', 'haha_dad_daily', 'haha_dad_send', 'haha_login_asked', 'haha_waiting', 'haha_sid'].forEach(store.drop);
     document.cookie = 'haha_sid=; path=/; max-age=0';
     store.set('haha_club_asked', 'member'); // no invitation for somebody who already was in
     location.replace(site.dad);
@@ -586,7 +652,8 @@
   addEventListener('afterprint', () => document.body.classList.remove('notes-only'));
 
   // What brought somebody here: an answer to a joke by email, or the link in the login email
-  const from = new URLSearchParams(location.search);
+  const from = new URLSearchParams(location.search), playNow = from.has('play');
+  if (mailed) history.replaceState(null, '', site.dad); // a link somebody copies from here is not theirs
   if (from.has('from') && ['funny', 'not'].includes(from.get('felt'))) {
     answerFriend(from.get('from'), from.get('felt'));
     history.replaceState(null, '', site.dad); // reloading must not answer again
@@ -601,7 +668,8 @@
     load(notes.has(first) ? first : order[0], $('tag').textContent);
     showLevel();
     openDrawer();
-    if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn) openCard('Welcome to the club'); else checkMember();
+    if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn && store.get('haha_dad_daily')) { store.drop('haha_dad_daily'); checkMember().then(openDaily); } else if (justIn) openCard('Welcome to the club'); else checkMember();
+    if (playNow && mailed && sounds[first]) play(true);
   };
   if (toSend && !notes.has(toSend)) rest.then(begin); else begin();
 })();

@@ -202,3 +202,8 @@ To pull a copy of the production DB:
 railway db export > backup.sql   # from inside the project dir with Railway CLI
 psql your_local_db < backup.sql
 ```
+
+### The daily dad joke (dad-daily.js)
+- One joke a day for everybody (table dad_daily_jokes), also the first one on /dad. Emailed from 7 AM New York time to who asked (dad_daily). The email (dailyEmail in dad-email.js) never holds the punchline. `DAD_DAILY_LIMIT` is the most people a day (40, because Resend's free plan sends 100 emails a day in total); 0 switches it off.
+- Days in a row: table dad_days, by the visitor's own calendar. Links in the email carry a token, so a mail app's own browser counts for the right person. It doesn't log anybody in.
+- "Top X%" is only shown with at least 20 people to compare with, and only for the better half.
