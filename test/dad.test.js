@@ -132,3 +132,8 @@ test('a pick from another category is on the dad page, and stays in its own cate
   assert.ok(has('dad-jokes') && has('puns'));
   assert.strictEqual(new Set(picks).size, picks.length);
 });
+
+test('A video on a full screen shows the whole picture', () => {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../public/dad-files/dad.css'), 'utf8');
+  assert.match(css, /\.reel video:fullscreen\{object-fit:contain/);
+});
