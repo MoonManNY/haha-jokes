@@ -4,7 +4,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const show = $('show'), dad = $('dad'), cover = $('cover'), pic = $('pic');
-  const { jokes, heard: known, member } = JSON.parse($('jokes').textContent);
+  const { jokes, heard: known, member, taste } = JSON.parse($('jokes').textContent);
   const byId = new Map(jokes.map(j => [j.id, j]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'nonstop', ...more }] }));
@@ -22,7 +22,7 @@
   const numbers = s => (s || '').split(',').map(Number);
   const [round, mine] = (store.get('haha_nonstop') || '0:').split(':');
   let rounds = Number(round) || 0;
-  const before = dadHeard.start(known, member);
+  const before = dadHeard.start(known, member, taste);
   const heard = new Set([...numbers(mine), ...(rounds ? [] : [...before])].filter(id => byId.has(id)));
   const keep = () => store.set('haha_nonstop', `${rounds}:${[...heard].join()}`);
   function hear(id) {

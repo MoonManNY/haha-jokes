@@ -6,7 +6,7 @@
 const { asShown } = require('./whole');
 const { audioFor } = require('./joke-audio');
 const { plain } = require('./share-image');
-const { forKids, toldByMom } = require('./dad');
+const { forKids, toldByMom, subjectOf } = require('./dad');
 const { DAD, MOM } = require('./dad-drawings');
 const { HAHA, LAUGHDAD } = require('./brands');
 
@@ -17,12 +17,12 @@ const MAX_LETTERS = 260; // longer than this, and the other one falls asleep ins
 // dad: the jokes of /dad, best first
 const carJokes = dad => dad.filter(forKids).flatMap(j => {
   const a = audioFor(j);
-  return a ? [{ id: j.id, url: a.url, seconds: a.seconds, ...(toldByMom(a) && { mom: true }) }] : [];
+  return a ? [{ id: j.id, about: subjectOf(j), url: a.url, seconds: a.seconds, ...(toldByMom(a) && { mom: true }) }] : [];
 });
 const gameJokes = dad => dad.filter(j => forKids(j) && audioFor(j)).map(asShown)
-  .filter(j => j.punchline && (j.story + j.punchline).length <= MAX_LETTERS).map(j => ({ id: j.id, story: plain(j.story).trim(), punch: plain(j.punchline).trim() }));
+  .filter(j => j.punchline && (j.story + j.punchline).length <= MAX_LETTERS).map(j => ({ id: j.id, about: subjectOf(j), story: plain(j.story).trim(), punch: plain(j.punchline).trim() }));
 
-function room({ page, title, about, jokes, heard, member, site, brand, body }) {
+function room({ page, title, about, jokes, heard, member, taste, site, brand, body }) {
   const known = new Set(jokes.map(j => j.id));
   return `<!DOCTYPE html>
 <html lang="en">
@@ -54,7 +54,7 @@ function room({ page, title, about, jokes, heard, member, site, brand, body }) {
 ${body}
 </main>
 <div id="toast" role="status"></div>
-<script type="application/json" id="jokes">${jsonForScript({ jokes, heard: heard.filter(id => known.has(id)), member })}</script>
+<script type="application/json" id="jokes">${jsonForScript({ jokes, heard: heard.filter(id => known.has(id)), member, taste })}</script>
 <script src="/dad-files/heard.js"></script>
 ${page === 'car' ? '<script src="/dad-files/mouth.js"></script>\n' : ''}<script src="/dad-files/${page}.js"></script>
 <script src="/counter.js"></script>
@@ -65,7 +65,7 @@ ${page === 'car' ? '<script src="/dad-files/mouth.js"></script>\n' : ''}<script 
 const face = mood => `<div class="dad" id="dad" data-mood="${mood}" aria-hidden="true">${DAD}${MOM}</div>`;
 
 // heard: the jokes this visitor heard before, as far as the server knows
-const carPage = ({ dad, site, heard = [], member = false, brand = HAHA }) => room({ member, page: 'car', site, brand, heard, jokes: carJokes(dad),
+const carPage = ({ dad, site, heard = [], member = false, taste = {}, brand = HAHA }) => room({ member, taste, page: 'car', site, brand, heard, jokes: carJokes(dad),
   title: 'Dad jokes for the car', about: 'Press once and put the phone away. Dad tells clean jokes out loud for the whole drive, and waits for the groans.',
   body: `<h1 id="say" tabindex="-1">Dad jokes for the car</h1>
 <p class="sub" id="sub">Dad tells one joke after another, out loud. Press once, put the phone away, and groan when you have to.</p>
@@ -89,7 +89,7 @@ ${face('tell')}
 </div>
 <noscript><p>Dad can't talk without JavaScript. <a href="${brand.dad}">You can read his jokes here.</a></p></noscript>` });
 
-const gamePage = ({ dad, site, heard = [], member = false, brand = HAHA }) => room({ member, page: 'game', site, brand, heard, jokes: gameJokes(dad),
+const gamePage = ({ dad, site, heard = [], member = false, taste = {}, brand = HAHA }) => room({ member, taste, page: 'game', site, brand, heard, jokes: gameJokes(dad),
   title: 'First to laugh loses', about: 'A dad joke game for two people and one phone. Take turns reading jokes out loud. Whoever laughs gives away a point.',
   body: `<section data-on="ask">
 <h1>First to laugh loses</h1>
