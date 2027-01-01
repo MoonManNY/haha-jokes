@@ -51,6 +51,7 @@ const looks = require('./looks');
 const members = require('./members');
 const counter = require('./counter');
 const dashboard = require('./dashboard');
+const laughdad = require('./laughdad-numbers');
 const browser = require('./joke-browser');
 const adminRatings = require('./admin-ratings');
 const performers = require('./performers');
@@ -280,6 +281,9 @@ const mainPage = (req, res) => {
       .replace('</head>', () => `${own ? `<link rel="stylesheet" href="/looks/${look}.css"/>` : ''}</head>`)
       .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`));
 };
+// LaughDad.com's own dashboard. Its numbers: /api/admin/laughdad
+app.get('/admin/laughdad', adminAuth, rememberAdmin, (_req, res) => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
+  .sendFile(path.join(__dirname, 'admin', 'laughdad.html'), { cacheControl: false }));
 // One joke as a visitor sees it, also one that is off the site, for the play window of the admin page
 app.get('/admin/stage/:id(\\d+)', adminAuth, async (req, res) => {
   const joke = await getJokeById(Number(req.params.id)).catch(() => null);
@@ -735,6 +739,7 @@ dashboardApi('dashboard', async () => {
 });
 dashboardApi('item/:id(\\d+)', req => dashboard.getItem(Number(req.params.id)));
 dashboardApi('media', () => dashboard.getMedia());
+dashboardApi('laughdad', req => laughdad.getNumbers(req.query.days));
 dashboardApi('history', req => dashboard.getHistory(String(req.query.show || 'all'), req.query.before && String(req.query.before)));
 app.post('/api/admin/jokes/:id(\\d+)/tidy', async (req, res) => {
   try { res.json(await dashboard.tidyJoke(Number(req.params.id), updateJoke)); }
