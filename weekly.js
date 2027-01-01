@@ -237,7 +237,7 @@ async function getSent() {
       WITH came AS (SELECT session_id, visit FROM events WHERE kind = 'page' AND extra->>'source' = 'weekly-email' AND extra->>'campaign' = $1 AND at >= $3)
       SELECT (SELECT COUNT(DISTINCT session_id) FROM came)::int AS came,
         (SELECT COUNT(DISTINCT session_id) FROM events WHERE kind = 'audio_play' AND joke_id = $2 AND at >= $3 AND session_id IN (SELECT session_id FROM came))::int AS played,
-        (SELECT COUNT(*) FROM events WHERE kind = 'email_link' AND item LIKE 'POST /rate/%' AND joke_id = ANY($5::int[]) AND at >= $3)::int AS rated,
+        (SELECT COUNT(*) FROM user_ratings r JOIN email_subscribers s ON s.session_id = r.session_id WHERE r.joke_id = ANY($5::int[]) AND r.rating <> 'skip' AND r.rated_at >= $3::timestamptz)::int AS rated,
         (SELECT COUNT(*) FROM events WHERE kind = 'email_link' AND item = 'POST /unsubscribe/:token' AND at >= $3 AND ($4::timestamptz IS NULL OR at < $4))::int AS left_us
     `, [campaign(w.slot), parts.find(j => j.part === 'spoken')?.id ?? 0, w.slot, until, parts.map(j => j.id)])
       .catch(e => { console.warn('[Weekly]', e.message); return { rows: [{}] }; }); // the counter may be off
@@ -262,9 +262,26 @@ async function getReport() {
   };
 }
 
+// The jokes of the email that a rating button stood in, the rated one first, with this reader's ratings.
+// A joke that was in no email, such as a bonus joke, comes with those of the reader's latest one.
+// reader: null for a test, which may also be about an email that hasn't gone out.
+async function getRatedEmail(jokeId, reader) {
+  const gone = reader ? 'w.sent_at IS NOT NULL' : 'TRUE';
+  const { rows: [w] } = await pool.query(`
+    SELECT w.slot FROM weekly_emails w LEFT JOIN digest_jokes d ON d.slot = w.slot AND d.joke_id = $1
+    WHERE ${gone} AND (d.joke_id IS NOT NULL OR $2::timestamptz IS NOT NULL AND w.sent_at <= $2::timestamptz + INTERVAL '1 hour')
+    ORDER BY d.joke_id IS NULL, w.slot DESC LIMIT 1`, [jokeId, reader?.last_digest_at || null]);
+  const { rows } = await pool.query(`
+    SELECT j.*, NULLIF(r.rating, 'skip') AS rating, d.part
+    FROM jokes j LEFT JOIN digest_jokes d ON d.joke_id = j.id AND d.slot = $2 LEFT JOIN user_ratings r ON r.joke_id = j.id AND r.session_id = $3
+    WHERE (j.id = $1 OR d.joke_id IS NOT NULL) AND ${LIVE}
+    ORDER BY j.id <> $1, d.position`, [jokeId, w?.slot || null, reader?.session_id || null]);
+  return rows[0]?.id === jokeId ? { jokes: rows, campaign: w ? campaign(w.slot) : null } : null;
+}
+
 const sentHtml = async slot => (await pool.query('SELECT html FROM weekly_emails WHERE slot = $1 AND sent_at IS NOT NULL', [slot])).rows[0]?.html || null;
 
 module.exports = {
   MODES, VIDEOS_NEEDED, choose, defaultSubject, freshJokes, campaign, setMode, nextSlot, plannedSlots, isPlanned, getEmail, takeOut, putBack, moveUp, setSubject, approve, skip,
-  takeForNow, startSending, addSent, getState, getReport, sentHtml
+  takeForNow, startSending, addSent, getState, getReport, sentHtml, getRatedEmail
 };

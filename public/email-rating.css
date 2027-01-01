@@ -1,0 +1,44 @@
+/* The page behind the rating buttons in the weekly email: the same comedy club as the email */
+@font-face{font-family:Ultra;font-display:swap;src:url(/looks/ultra.woff2) format('woff2')}
+@font-face{font-family:Atkinson;font-weight:200 800;font-display:swap;src:url(/looks/atkinson.woff2) format('woff2')}
+*{box-sizing:border-box}
+body{margin:0;background:#1c0613;color:#fbeee4;font:18px/1.6 Atkinson,Verdana,sans-serif}
+header{background:#a3123a;border-bottom:5px solid #ffcf6b;text-align:center;padding:14px}
+header a{font:400 24px/1.3 Ultra,Georgia,serif;color:#ffcf6b;text-decoration:none}
+main{max-width:620px;margin:0 auto;padding:0 20px 60px}
+h1,h2,h3{font-family:Ultra,Georgia,serif;font-weight:400;line-height:1.25;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,9vw,46px);color:#ffcf6b}
+h2{font-size:27px;color:#ffcf6b}
+h3{font-size:22px;color:#fff}
+p{margin:0}
+:focus-visible{outline:3px solid #ffcf6b;outline-offset:3px}
+button{font:inherit;cursor:pointer}
+button:disabled{cursor:default}
+#verdict{text-align:center;padding:38px 0 26px}
+.big{font-size:76px;line-height:1;display:block;margin-bottom:14px}
+.about{margin:12px 0 20px;font-size:19px}
+.state{min-height:1.6em;margin-top:12px;font-size:16px;color:#e6cfd6}
+.state.bad{color:#ffb4a8}
+.rates{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.rates button{min-height:76px;padding:8px 4px;border:2px solid #8a5566;border-radius:8px;background:none;color:#fff;font-size:16px;font-weight:700;line-height:1.3}
+.rates button span{display:block;font-size:26px;line-height:1.3}
+.rates button:hover{border-color:#ffcf6b}
+.rates button[aria-pressed=true]{background:#ffcf6b;border-color:#ffcf6b;color:#1c0613}
+.head{border-top:2px solid #6d3347;padding:34px 0 4px}
+.head p{margin-top:8px}
+article{padding:28px 0;border-bottom:1px solid #4a2233}
+article .text{white-space:pre-line;margin-top:10px;overflow-wrap:anywhere}
+article .last{white-space:pre-line;margin:16px 0 0;font-size:21px;line-height:1.45;font-weight:700;color:#ffcf6b;overflow-wrap:anywhere}
+article .rates{margin-top:20px}
+.curtain{display:block;width:100%;min-height:64px;margin-top:18px;border:0;border-radius:8px;color:#fff;font-weight:700;font-size:19px;
+  background:repeating-linear-gradient(90deg,#a3123a 0 26px,#8d0f31 26px 52px)}
+.curtain:hover{filter:brightness(1.15)}
+audio{display:block;width:100%;margin-top:18px}
+#end{text-align:center;padding-top:38px}
+#end p{margin:10px 0 22px}
+.go{display:inline-block;min-height:58px;padding:14px 30px;border:0;border-radius:8px;background:#ffcf6b;color:#1c0613;font-size:20px;font-weight:700;text-decoration:none}
+.go:hover{background:#ffdd93}
+#encore article{text-align:left;border:0}
+.out{text-align:center;padding-top:34px}
+.out a,noscript a{color:#ffcf6b}
+@media(prefers-reduced-motion:no-preference){.big.pop{animation:pop .45s cubic-bezier(.3,1.6,.5,1)}@keyframes pop{from{transform:scale(.3)}}}

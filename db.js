@@ -1186,12 +1186,12 @@ async function rateByToken(token, jokeId, rating) {
   return { unsubToken: sub.unsub_token };
 }
 
-// Whether this link belongs to someone who already gets the weekly email
-async function isTokenConfirmed(token) {
-  const { rowCount } = await pool.query(
-    'SELECT 1 FROM email_subscribers WHERE confirm_token = $1 AND active = 1 AND confirmed_at IS NOT NULL', [token]
-  );
-  return rowCount > 0;
+// Who this link belongs to, or null. confirmed: they already get the weekly email.
+async function getReader(token) {
+  const { rows: [r] } = await pool.query(`
+    SELECT session_id, confirmed_at IS NOT NULL AS confirmed, last_digest_at
+    FROM email_subscribers WHERE confirm_token = $1 AND active = 1 AND session_id IS NOT NULL`, [token]);
+  return r || null;
 }
 
 // Everyone who asked for the digest, including people who haven't confirmed yet
@@ -2729,7 +2729,7 @@ module.exports = {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
-  requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken, getReader,
   getSubscribers, unsubscribeByToken,
   getDigestRecipients, claimDigest, releaseDigest, saveDigestStanding, getMildJokes,
   saveDigestResult, getDigestState, getAutoDigestSlot,

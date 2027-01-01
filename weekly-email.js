@@ -5,6 +5,7 @@ const { safeTitle } = require('./titles');
 const { asShown } = require('./whole');
 const { audioFor } = require('./joke-audio');
 const { videoFor } = require('./joke-video');
+const { RATINGS, PREVIEW } = require('./email-rating');
 
 const NIGHT = '#1c0613', VELVET = '#a3123a', GOLD = '#ffcf6b';
 const BODY = "'Atkinson Hyperlegible',Verdana,Arial,sans-serif";
@@ -22,13 +23,13 @@ const button = (url, label, { back = GOLD, ink = NIGHT, line = back, size = 19, 
 const row = (inner, { back = NIGHT, pad = '40px 32px 0', align = 'left' } = {}) =>
   `<tr><td class="side" bgcolor="${back}" align="${align}" style="padding:${pad};font-family:${BODY};font-size:18px;line-height:1.6;color:#fbeee4">${inner}</td></tr>`;
 
-// sub: the reader, or null for a preview: the buttons then lead to the joke instead of saving somebody's rating.
+// sub: the reader, or null for a preview: its rating buttons show everything and save nothing.
 // climb: set when they moved up the leaderboard; its joke may be null.
 // campaign: the day of the email, so that visits can be counted for each one.
 function weeklyEmail({ base, email, sub = null, climb = null, campaign }) {
   const tag = `utm_source=weekly-email&utm_campaign=${campaign}`;
   const site = `${base}/?${tag}`, jokeUrl = j => `${base}/?joke=${j.id}&${tag}`;
-  const rate = (j, rating) => sub?.confirm_token ? `${base}/rate/${sub.confirm_token}/${j.id}/${rating}` : jokeUrl(j);
+  const rate = (j, rating) => `${base}/rate/${sub ? sub.confirm_token : PREVIEW}/${j.id}/${rating}`;
   const stopUrl = sub ? `${base}/unsubscribe/${sub.unsub_token}` : site;
   const { spoken, video } = email, jokes = email.jokes.map(asShown);
   const total = jokes.length + (spoken ? 1 : 0), clip = spoken && audioFor(spoken), film = video && videoFor(video);
@@ -36,9 +37,10 @@ function weeklyEmail({ base, email, sub = null, climb = null, campaign }) {
   const headline = `${COUNT[total] || `${total} jokes`} walk${total === 1 ? 's' : ''} into your inbox`;
   const subject = climb ? `You moved up to #${climb.rank} on HaHa.com!` : email.subject;
 
-  const ratings = j => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px"><tr>
-      <td>${button(rate(j, 'funny'), 'I laughed', { back: NIGHT, ink: '#ffffff', line: '#c98a9b', size: 16, pad: '10px 18px' })}</td><td width="10" style="font-size:0">&nbsp;</td>
-      <td>${button(rate(j, 'not'), 'I did not laugh', { back: NIGHT, ink: '#e6cfd6', line: '#6b4355', size: 16, pad: '10px 18px' })}</td></tr></table>`;
+  // The same three as on the site, side by side, also on a small phone
+  const ratings = j => !sub?.confirm_token && sub ? '' : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:22px;max-width:440px"><tr>${
+    Object.entries(RATINGS).map(([key, [face, name]]) => `<td width="33%" align="center" bgcolor="${NIGHT}" style="border:2px solid #c98a9b;border-radius:8px"><a href="${safe(rate(j, key))}" style="display:block;padding:9px 2px 10px;color:#ffffff;font-family:${BODY};font-size:15px;line-height:1.35;font-weight:bold;text-decoration:none"><span style="font-size:24px">${face}</span><br>${name}</a></td>`)
+      .join('<td width="8" style="font-size:0;line-height:0">&nbsp;</td>')}</tr></table>`;
   const jokeRow = (j, title) => row(`<h2 style="${HEAD};font-size:23px;color:#ffffff">${safe(title)}</h2>
     <div style="padding-top:12px">${lines(j.story)}</div>${j.punchline ? `
     <div style="padding-top:18px;font-size:22px;line-height:1.45;font-weight:bold;color:${GOLD}">${lines(j.punchline)}</div>` : ''}
@@ -85,7 +87,7 @@ ${row(`<div style="${HEAD};font-size:23px;color:#ffffff;padding-bottom:18px">The
 </body>
 </html>`;
 
-  const jokeText = j => `${plain(titleOf(j))}\n\n${plain(j.story)}${j.punchline ? `\n\n${plain(j.punchline)}` : ''}`;
+  const jokeText = j => `${plain(titleOf(j))}\n\n${plain(j.story)}${j.punchline ? `\n\n${plain(j.punchline)}` : ''}${sub && !sub.confirm_token ? '' : `\n\n${Object.entries(RATINGS).map(([key, [, name]]) => `${name}: ${rate(j, key)}`).join('\n')}`}`;
   const text = [
     climb && `You're now #${climb.rank} on the HaHa.com leaderboard! You moved up ${many(climb.places, 'place')}.${climb.joke ? `\n\nYour prize, a bonus joke:\n\n${jokeText(asShown(climb.joke))}` : ''}`,
     headline,
