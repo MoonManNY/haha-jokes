@@ -74,7 +74,7 @@ h1,h2,.home,.need h2,.drawer h3,.manual h3,dialog h2,.turn,#row{font-weight:800;
 /* A wide screen: the joke left, Dad right */
 @media (min-aspect-ratio:12/10){
   #stage{display:flex;flex-direction:column;justify-content:center;gap:clamp(16px,3.2vh,32px);padding:84px 0 56px var(--side)}
-  .sign{top:10px;left:calc(var(--side) + 158px)}
+  .sign{top:10px;left:calc(var(--side) + 188px)}
   .bubble,.controls{width:max(44vw,min(51vw,100vw - 76vh - var(--side)))}
   #stage .dad{position:absolute;inset:0;height:auto;min-height:0;overflow:hidden;cursor:pointer}
   #stage .photos img{inset:0;width:100%;height:100%;object-fit:cover;object-position:100% 30%}
@@ -96,7 +96,7 @@ h1,h2,.home,.need h2,.drawer h3,.manual h3,dialog h2,.turn,#row{font-weight:800;
 }
 @media (min-aspect-ratio:12/10) and (max-width:899px){.sign{top:48px;left:var(--side)}#stage{padding-top:96px}}
 @media (min-aspect-ratio:12/10) and (max-height:500px){
-  .sign{top:0;left:calc(var(--side) + 158px)}.front .top{min-height:44px;padding-top:0}#stage{padding:46px 0 10px var(--side);gap:10px}.mutter,.switch span{display:none}.switch i{display:inline}
+  .sign{top:0;left:calc(var(--side) + 188px)}.front .top{min-height:44px;padding-top:0}#stage{padding:46px 0 10px var(--side);gap:10px}.mutter,.switch span{display:none}.switch i{display:inline}
   #stage .photos img{top:42px;height:calc(100% - 42px);-webkit-mask:linear-gradient(#0000,#000 9%);mask:linear-gradient(#0000,#000 9%)}
   #stage :is(.big,.plain),#stage.by-mail #listen{min-height:48px}#stage .gauge button,#stage .stone{min-height:44px;padding:0 13px;font-size:1rem}
 }
