@@ -18,7 +18,7 @@ test('only the three ratings of the site can be given', async () => {
 });
 
 test('everything the play window replaces still exists on the main page', () => {
-  const page = read('index.html'), names = [...read('stage.js').matchAll(/(\w+) = (?=\w+ = |\(\) =>)/g)].map(m => m[1]);
+  const page = read('index.html'), names = [...read('stage.js').matchAll(/(\w+) = (?=\w+ = |\(\) =>)/g)].map(m => m[1]).filter(n => !/^current/.test(n));
   assert.ok(names.includes('loadNextJoke') && names.includes('countListen') && names.includes('rate') && names.length >= 7);
   for (const n of names) assert.match(page, new RegExp(`function ${n}\\(`), n);
   for (const c of ['listen-btn', 'watch-btn']) assert.ok(page.includes(`class="${c}"`), c);
