@@ -83,14 +83,18 @@ const ownWords = j => {
   return j.scan.format === 'knock-knock' ? text.replace(/knock|who['’]s there|\bwho\?/gi, '') : text;
 };
 
+const sameAnswer = (a, b) => { const k = new KnownJokes(); k.add(1, a.punchline); return !!k.closest(b.punchline, 0.4); };
+
 // Jokes for these pages: strangers come in here, so nothing about sex, and no joke told twice
 function presentable(jokes) {
-  const seen = new KnownJokes();
+  const seen = new KnownJokes(), byId = new Map();
   return jokes.filter(j => {
     if (j.scan.edge > MAX_EDGE || j.scan.sensitive.includes('sex')) return false;
-    const text = ownWords(j);
-    if (seen.closest(text, ALIKE)) return false;
+    const text = ownWords(j), twin = seen.closest(text, ALIKE);
+    // "What do you call a fish with ...?": short dad jokes share a question, so there the answer decides
+    if (twin && !(isDad(j) && isDad(byId.get(twin.id)) && !sameAnswer(j, byId.get(twin.id)))) return false;
     seen.add(j.id, text);
+    byId.set(j.id, j);
     return true;
   });
 }
