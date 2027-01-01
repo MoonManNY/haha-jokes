@@ -13,7 +13,7 @@ const {
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
-  requestDigest, allowConfirmResend, confirmByToken, rateByToken, isTokenConfirmed,
+  requestDigest, allowConfirmResend, confirmByToken, rateByToken, getReader,
   getSubscribers, unsubscribeByToken, getDigestState,
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   countListen, getListens,
@@ -40,6 +40,7 @@ const { videoFor, videoIds, mayWatch } = require('./joke-video');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, sendTestDigest, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
 const weekly = require('./weekly');
+const emailRating = require('./email-rating');
 const { weeklyEmail } = require('./weekly-email');
 const { checkNickname } = require('./leaderboard');
 const looks = require('./looks');
@@ -787,30 +788,63 @@ app.post('/confirm/:token', async (req, res) => {
   } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
 });
 
-// Rating buttons in our emails. The choice is highlighted and one tap saves it. Saving also
-// confirms the weekly email (John's decision, 2026-12-30), so the page says so first.
+// Rating buttons in our emails. For readers of the weekly email the page saves the rating and goes on with the
+// other jokes (email-rating.js). For anybody else saving also signs them up (John's decision, 2026-12-30), so
+// that page says so and only a press on its button counts.
 const EMAIL_RATINGS = { really: '🤣 Really Funny', funny: '😄 Funny', not: '😑 Not Funny' };
+const DEAD_LINK = emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>You can still rate jokes on the site.</p><br/><a href="/">Go to HaHa.com</a>');
+const readerOf = token => token === emailRating.PREVIEW ? null : getReader(token);
 
 app.get('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) => {
-  const { token, id, rating } = req.params;
-  const others = Object.keys(EMAIL_RATINGS).filter(r => r !== rating);
-  const form = (r, label, cls) => `<form method="post" action="/rate/${encodeURIComponent(token)}/${id}/${r}"><button class="${cls}">${label}</button></form>`;
-  const signedUp = await isTokenConfirmed(token).catch(() => false);
-  const note = signedUp ? '' : '<p>This also signs you up for the 5 funniest jokes every week. Unsubscribe any time.</p>';
-  res.send(emailLinkPage('Rate this joke',
-    `<h1>${EMAIL_RATINGS[rating]}?</h1>${form(rating, 'Save my rating', '')}${note}<p>Changed your mind?</p>` +
-    others.map(r => form(r, EMAIL_RATINGS[r], 'alt')).join('')));
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  try {
+    const { token, rating } = req.params, id = Number(req.params.id);
+    const reader = await readerOf(token);
+    if (!reader && token !== emailRating.PREVIEW) return res.status(404).send(DEAD_LINK);
+    if (!reader || reader.confirmed) {
+      const email = await weekly.getRatedEmail(id, reader);
+      if (!email) return res.status(404).send(DEAD_LINK);
+      emailRating.noteOpened(token, `${id}/${rating}`);
+      return res.send(emailRating.ratingPage({ token, rating, campaign: email.campaign, jokes: email.jokes.map(j => emailRating.forPage(j, j.rating)) }));
+    }
+    const form = (r, label, cls) => `<form method="post" action="/rate/${encodeURIComponent(token)}/${id}/${r}"><button class="${cls}">${label}</button></form>`;
+    res.send(emailLinkPage('Rate this joke',
+      `<h1>${EMAIL_RATINGS[rating]}?</h1>${form(rating, 'Save my rating', '')}<p>This also signs you up for the 5 funniest jokes every week. Unsubscribe any time.</p><p>Changed your mind?</p>` +
+      Object.keys(EMAIL_RATINGS).filter(r => r !== rating).map(r => form(r, EMAIL_RATINGS[r], 'alt')).join('')));
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+});
+
+// One more joke for somebody on that page
+app.get('/rate/:token/encore', async (req, res) => {
+  try {
+    const reader = await readerOf(req.params.token);
+    if (!reader && req.params.token !== emailRating.PREVIEW) return res.status(404).json({ error: 'This link no longer works' });
+    const seen = String(req.query.not || '').split(',').map(Number).filter(Number.isInteger).slice(0, 100);
+    const joke = await getWelcomeJoke(reader?.session_id || '', seen);
+    if (!joke) return res.status(404).json({ error: 'No more jokes' });
+    res.set('Cache-Control', 'no-store').json(emailRating.forPage(joke));
+  } catch (e) { res.locals.error = e; res.status(500).json({ error: e.message }); }
 });
 
 app.post('/rate/:token/:id(\\d+)/:rating(really|funny|not)', async (req, res) => {
+  const wantsJson = req.accepts(['html', 'json']) === 'json';
   try {
     const { token, id, rating } = req.params;
+    if (wantsJson) {
+      if (!(await getReader(token))?.confirmed) return res.status(404).json({ error: 'This link no longer works' });
+      if (req.query.auto && !emailRating.onlyOneOpened(token)) return res.status(202).json({ saved: false });
+      return await rateByToken(token, Number(id), rating) ? res.json({ saved: true }) : res.status(404).json({ error: 'This link no longer works' });
+    }
     const result = await rateByToken(token, Number(id), rating);
-    if (!result) return res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>You can still rate jokes on the site.</p><br/><a href="/">Go to HaHa.com</a>'));
+    if (!result) return res.status(404).send(DEAD_LINK);
     res.send(emailLinkPage('Rating saved', `<h1>Thanks for the rating!</h1><p>${EMAIL_RATINGS[rating]}. It's in your HaHa.com ratings.</p>
 <p>You're signed up for the weekly email with the 5 funniest jokes.</p><br/><a href="/">Go to HaHa.com</a><br/><br/>
 <p>Don't want the weekly email?</p><form method="post" action="/unsubscribe/${encodeURIComponent(result.unsubToken)}"><button class="alt">Unsubscribe</button></form>`));
-  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+  } catch (e) {
+    res.locals.error = e;
+    if (wantsJson) return res.status(500).json({ error: 'Something went wrong' });
+    res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>'));
+  }
 });
 
 // Mail apps with a one-click unsubscribe button send the POST directly.
