@@ -159,11 +159,15 @@
   let order;
   const sortNotes = () => { order = [...notes.keys()].sort((a, b) => notes.get(a).dataset.rank - notes.get(b).dataset.rank); }; // the best first, from all drawers
   sortNotes();
+  let turn = 0;
   function nextJoke() {
     catchUp();
     let left = order.filter(id => !heard.has(id) && id !== joke.id);
     const again = !left.length;
     if (again) left = order.filter(id => id !== joke.id);
+    // Most visitors like to hear him, so the first ten have a recording, and after that three out of four
+    const spoken = left.filter(id => sounds[id]);
+    if (spoken.length && (turn++ < 10 || Math.random() < .75)) left = spoken;
     load(dadHeard.mix(left), again && 'You have heard them all. Again!');
   }
   // On a phone the tap that ends a groan also lands on this button, which has just come in under the finger
