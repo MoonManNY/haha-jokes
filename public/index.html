@@ -480,6 +480,10 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 #eInner.out{animation:eOut .35s ease forwards}
 @keyframes eOut{to{opacity:0;transform:scale(1.4)}}
 
+/* On the play page it comes from the top, because at the bottom it covered the rating buttons of the next joke */
+@media(max-width:999px){:root[data-look=today] .shell:has(#vPlay.active)~.toast{bottom:auto;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%) translateY(-160px)}
+  :root[data-look=today] .shell:has(#vPlay.active)~.toast.on{transform:translateX(-50%)}}
+
 /* ── Responsive tweaks ───────────────────────────────────── */
 /* Phones: Skip sits beside the ratings, so the joke gets the room */
 @media(max-width:480px){
@@ -513,6 +517,31 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
   .card-title,.card-tags{display:none}
 }
 
+/* The narrowest phones: everything in the row still fits */
+@media(max-width:359px){
+  .cat-row{gap:4px}.cat-row .cat-pill{padding:0 6px;font-size:13px}
+  #catMore,#humorMore{min-width:0;flex-shrink:0}
+}
+/* A phone on its side: the ratings stand beside the joke, so the joke gets the height */
+@media(max-height:500px) and (orientation:landscape) and (max-width:999px){
+  :root[data-look=today]{--tab-h:44px;--pad:14px}
+  :root[data-look=today] :is(.shell,.tabbar){max-width:none}
+  :root[data-look=today] .prog-wrap{display:none}
+  :root[data-look=today] .tab{flex-direction:row;gap:6px}
+  :root[data-look=today] #vPlay{display:grid;grid-template-columns:minmax(0,1fr) 150px;grid-template-rows:auto minmax(0,1fr);column-gap:12px}
+  :root[data-look=today] :is(.cat-row,.icon-offer){grid-column:1/3}
+  :root[data-look=today] .stage{grid-area:2/1/3/2}
+  :root[data-look=today] :is(.rate-bar,.invite-bar){grid-area:2/2/3/3;align-self:center;padding:0}
+  :root[data-look=today] .rate-bar{flex-direction:column}
+  :root[data-look=today] .rate-row{flex-direction:column;gap:5px}
+  :root[data-look=today] .rbtn{flex:none;flex-direction:row;justify-content:center;min-height:38px;padding:2px 6px;gap:6px;font-size:14px;white-space:nowrap}
+  :root[data-look=today] .rbtn em{font-size:1.2rem}
+  :root[data-look=today] :is(.swipe-hint,.kb-hint){display:none}
+  :root[data-look=today] .skip-btn{height:34px;min-height:0;padding:0 20px}
+  :root[data-look=today] .pic{display:none} /* it would cover the words */
+  :root[data-look=today] .watch{height:calc(100dvh - 190px)}
+}
+
 /* ── More like this ──────────────────────────────────────── */
 .like-btn{background:rgba(123,97,255,.16);border:1px solid rgba(150,130,255,.5);color:#d3c8ff;
   padding:0 16px;min-height:44px;border-radius:50px;cursor:pointer;font:inherit;font-size:14px;font-weight:700;white-space:nowrap}
@@ -541,6 +570,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .covered::before{content:'Tap to show the punchline';position:absolute;inset:0;z-index:1;display:grid;place-items:center;
   font-size:15px;font-style:normal;color:#fff;text-shadow:0 0 6px #000,0 0 14px #000}
 .covered:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.scard-punch.covered{position:relative;overflow:hidden;padding-block:10px}
+.covered mark{background:none;color:inherit}
 /* Each word comes in as the voice says it. Its place is kept, so the lines don't jump. */
 .said b{font-weight:inherit;display:inline-block;opacity:0}
 .said b.in{opacity:1;animation:word-in .22s ease-out}
@@ -583,6 +614,8 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
 .to-punch{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:5;
   border:0;border-radius:50px;padding:0 20px;min-height:44px;background:var(--a2);color:#2a1500;
   font-size:15px;font-weight:800;cursor:pointer;white-space:nowrap;box-shadow:0 0 0 6px var(--card),0 6px 24px #000}
+.to-punch{animation:cue-in .25s .35s backwards} /* after the joke has slid in */
+@keyframes cue-in{from{opacity:0}}
 .to-punch[hidden]{display:none}
 .card-foot{display:flex;align-items:center;gap:8px}
 .card-foot .share-btn{margin:0;align-self:auto}
@@ -1421,12 +1454,13 @@ async function loadNextJoke() {
   showPlayMsg('<div class="spinner"></div><p>Finding your next joke…</p>');
   try {
     // Show Joke of the Day first, once per day
-    if (!jotdShownToday && !adultMode && !likeOf && !currentHumor && !currentAudio && !currentVideo) {
+    if (!jotdShownToday && !adultMode && !likeOf && !currentCategory && !currentHumor && !currentAudio && !currentVideo) {
       jotdShownToday = true;
       localStorage.setItem('haha_jotd', new Date().toDateString());
       const daily = await GET('/api/jokes/daily').catch(() => null);
       if (turn !== loadTurn) return;
-      if (daily && !daily.error) { renderCard(daily, true); fetchAhead(); return; }
+      // Not again for somebody who rated it already, for example when they came from /daily
+      if (daily && !daily.error && !daily.seen && !justRated.includes(daily.id)) { renderCard(daily, true); fetchAhead(); return; }
     }
     const joke = await nextJoke();
     if (turn !== loadTurn) return;
@@ -1484,11 +1518,11 @@ function storyHtml(story) {
 }
 
 // Empty for lists and other jokes without a real punchline: those are all story
-const punchHtml = j => j.punchline ? `<div class="punchline">${esc(j.punchline)}</div>` : '';
+const punchHtml = j => j.punchline ? coveredPunch(j) : '';
 
-// On the play page every punchline waits until somebody asks for it, or hears it
-const coveredPunch = j => `<div class="punchline covered" role="button" tabindex="0" aria-label="Show the punchline" onclick="uncover(this)"
-  onkeydown="if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();uncover(this)}">${esc(j.punchline)}</div>`;
+// Every punchline waits until somebody asks for it, or hears it. Only jokes they have rated are open.
+const coveredPunch = (j, cls = 'punchline', html = esc(j.punchline)) => `<div class="${cls} covered" role="button" tabindex="0" aria-label="Show the punchline" onclick="uncover(this)"
+  onkeydown="if(['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();uncover(this)}">${html}</div>`;
 function uncover(punch) {
   if (!punch?.classList.contains('covered')) return;
   punch.classList.remove('covered');
@@ -1616,6 +1650,8 @@ function attachSwipe(card) {
 }
 
 // ── Rate / Skip ───────────────────────────────────────────
+// A button pressed with the mouse lets go, or the next space would press it again and rate a joke nobody has read
+document.getElementById('rateBar').addEventListener('click', e => { if (e.detail) e.target.closest('button')?.blur(); });
 async function rate(r) {
   if (!currentJoke) return;
   const joke = currentJoke;
@@ -1638,7 +1674,8 @@ async function rate(r) {
 
   SAVE(`/api/jokes/${joke.id}/rate`, { rating: r }).then(() => afterRating(r)).catch(()=>{});
   checkStreak();
-  dismissCard('left', () => { loadNextJoke(); refreshStats(); refreshLaughs(); });
+  if (r !== 'not') document.getElementById('laughsDot').classList.add('on'); // the list itself is loaded when it opens
+  dismissCard('left', () => { loadNextJoke(); refreshStats(); });
 }
 
 async function skip() {
@@ -1687,7 +1724,8 @@ function renderLaughs() {
   if (data.length === 0) {
     list.innerHTML = note + `<div class="laughs-empty">
       <div class="big">😶</div>
-      <p>${laughsFilter === 'all' ? 'Rate some jokes and they\'ll appear here!' : 'No jokes with that rating yet.'}</p>
+      <p>${laughsFilter === 'all' ? 'Jokes that make you laugh will appear here.' : 'No jokes with that rating yet.'}</p>
+      ${laughsData.length ? '' : `<button class="done-btn" onclick="showView('Play')">Make me laugh</button>`}
     </div>`;
     return;
   }
@@ -1854,6 +1892,7 @@ let activeView = 'Play';
 function showView(name) {
   if (activeView === name) return;
   activeView = name;
+  if (name !== 'Play') stepIn();
   stopListening();
   ['Play','Laughs','Top','Search','Submit'].forEach(v => {
     document.getElementById('v'+v).classList.toggle('active', v === name);
@@ -1893,7 +1932,7 @@ function rand(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
 // ═══════════════════════════════════════════════════════════
 document.addEventListener('keydown', e => {
   const popup = document.querySelector('.modal-overlay.open');
-  if (popup && e.key === 'Escape') return popup.id === 'ageModal' ? declineAge() : popup.id === 'ownerModal' ? closeOwner() : closeOverlay(popup.id);
+  if (popup && e.key === 'Escape') return closePopup(popup);
   if (/^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === ' ' && e.target.closest('button,a,summary')) return; // space presses the button
   if (activeView !== 'Play' || !currentJoke || document.querySelector('.modal-overlay.open')) return;
@@ -1987,9 +2026,17 @@ function renderSearchResults(jokes, q) {
     return;
   }
 
-  status.textContent = q ? `${jokes.length} result${jokes.length !== 1 ? 's' : ''} for "${q}"${searchKind() && ' with ' + searchKind()}` : `${jokes.length} jokes with ${searchKind()}`;
+  // The server stops at 100 jokes, or 1,000 with audio or video
+  const count = jokes.length.toLocaleString() + ([100, 1000].includes(jokes.length) ? '+' : '');
+  status.textContent = q ? `${count} result${jokes.length !== 1 ? 's' : ''} for "${q}"${searchKind() && ' with ' + searchKind()}` : `${count} jokes with ${searchKind()}`;
+  showSearchPage(jokes, q);
+}
 
-  list.innerHTML = jokes.map(j => {
+// A few at a time: a thousand cards at once are too much for a phone
+const SEARCH_PAGE = 30;
+function showSearchPage(jokes, q, shown = SEARCH_PAGE) {
+  const list = document.getElementById('searchResults');
+  const html = jokes.slice(shown - SEARCH_PAGE, shown).map(j => {
     const ur = j.user_rating;
     const ratingBadge = ur === 'really'
       ? '<span class="rating-badge rb-really">🤣 Really Funny</span>'
@@ -2009,7 +2056,7 @@ function renderSearchResults(jokes, q) {
         </div>
       </div>
       <div class="scard-story">${highlight(j.story.replace(/\n/g,' '), q)}</div>
-      ${j.punchline ? `<div class="scard-punch">${highlight(j.punchline, q)}</div>` : ''}
+      ${!j.punchline ? '' : ur && ur !== 'skip' ? `<div class="scard-punch">${highlight(j.punchline, q)}</div>` : coveredPunch(j, 'scard-punch', highlight(j.punchline, q))}
       <div class="scard-foot">
         <div class="srate-btns">
           <button class="${hn('not')}"    onclick="searchRate(${j.id},'not')">😑 Not</button>
@@ -2022,6 +2069,18 @@ function renderSearchResults(jokes, q) {
       </div>
     </div>`;
   }).join('');
+  document.getElementById('searchMore')?.remove();
+  if (shown === SEARCH_PAGE) list.innerHTML = html;
+  else list.insertAdjacentHTML('beforeend', html);
+  if (jokes.length > shown) {
+    const more = document.createElement('button');
+    more.id = 'searchMore';
+    more.className = 'done-btn';
+    more.style.cssText = 'display:block;margin:4px auto 20px';
+    more.textContent = 'Show more jokes';
+    more.onclick = () => showSearchPage(jokes, q, shown + SEARCH_PAGE);
+    list.append(more);
+  }
   addOwnerButtons();
 }
 
@@ -2180,6 +2239,7 @@ async function searchRate(jokeId, rating) {
   // Update button styles in-place
   const card = document.getElementById('sc'+jokeId);
   if (!card) return;
+  uncover(card.querySelector('.covered'));
   const ratingMap = {not:'sn', funny:'sf', really:'sr'};
   card.querySelectorAll('.srbtn').forEach(btn => {
     btn.className = 'srbtn';
@@ -2723,6 +2783,7 @@ function showVideo(btn) {
   const video = box.firstChild, start = box.lastChild;
   start.onclick = () => video.play();
   video.addEventListener('play', () => {
+    card.querySelector('.dgi-note.say')?.remove(); // "Watch it first": they are
     if (listening) voice.pause();
     pauseVideos(video);
     video.controls = true;
@@ -2977,6 +3038,25 @@ function openReport(jokeId, e) {
   reportingJokeId = jokeId;
   document.getElementById('reportModal').classList.add('open');
 }
+
+// The Back button of a phone closes a pop-up, or goes back to the jokes, instead of leaving the site.
+// One extra step in the browser's history is enough for that.
+const stepIn = () => { if (!history.state?.inside) history.pushState({ inside: true }, ''); };
+function closePopup(popup) {
+  if (popup.id === 'ageModal') declineAge();
+  else if (popup.id === 'ownerModal') closeOwner();
+  else closeOverlay(popup.id);
+}
+window.addEventListener('popstate', () => {
+  const popup = document.querySelector('.modal-overlay.open');
+  if (popup) {
+    closePopup(popup);
+    if (activeView !== 'Play' || popup.matches('.open')) stepIn();
+  } else if (activeView !== 'Play') showView('Play');
+  else if (!history.state?.inside) history.back(); // everything was closed already, so they want to leave
+});
+new MutationObserver(() => document.querySelector('.modal-overlay.open') && stepIn())
+  .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
 function closeOverlay(id) {
   document.getElementById(id).classList.remove('open');
