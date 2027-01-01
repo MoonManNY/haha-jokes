@@ -248,34 +248,11 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 
   <!-- Jokes management -->
   <div class="section-h" id="jokes" data-menu="Jokes">
-    <h2>Manage Jokes</h2>
+    <h2>Jokes</h2>
     <span class="count-badge" id="jokeCount">…</span>
   </div>
-
-  <div class="btn-row">
-    <button class="btn btn-sm btn-primary" onclick="scrape()">🔄 Look for new jokes now</button>
-    <span class="msg" id="scrapeMsg"></span>
-  </div>
-  <div class="toolbar">
-    <input class="search-box" id="searchBox" type="search" placeholder="Search title, story, source…"
-      oninput="onSearch()" autocomplete="off"/>
-    <div class="filters">
-      <button class="filt on" data-f="all"      onclick="setFilter(this,'all')">All</button>
-      <button class="filt"    data-f="active"   onclick="setFilter(this,'active')">Active</button>
-      <button class="filt"    data-f="pending"  onclick="setFilter(this,'pending')">⏳ Waiting for approval (<span id="pendingCount">…</span>)</button>
-      <button class="filt"    data-f="waiting"  onclick="setFilter(this,'waiting')">📥 Imported, not checked (<span id="waitingCount">…</span>)</button>
-      <button class="filt"    data-f="archived" onclick="setFilter(this,'archived')">Archived</button>
-      <button class="filt"    data-f="removed"  onclick="setFilter(this,'removed')">🗑️ Removed by you</button>
-      <button class="filt"    data-f="nsfw"     onclick="setFilter(this,'nsfw')">🔞 NSFW</button>
-      <button class="filt"    data-f="held"     onclick="setFilter(this,'held')">✋ Held back (<span id="heldCount">…</span>)</button>
-    </div>
-  </div>
-
-  <div class="empty" id="heldNote" style="display:none;text-align:left;padding:0 0 14px">These have both sexual words and a child in them, so nobody sees them on the site. Many are harmless.
-    "18+" puts a joke in the NSFW section, "Fine for everyone" puts it with the regular jokes, and "Archive" keeps it off the site.</div>
-  <div id="jokeList"><div class="spinner"></div></div>
-
-  <div class="pager" id="pager"></div>
+  <div id="jokesBody" class="dash"></div>
+  <div id="jbBar" class="jb-many" hidden></div>
 
   <!-- Categories -->
   <div class="section-h" id="categories" data-menu="Categories">
@@ -494,7 +471,6 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
 
 <script src="/whole-text.js"></script>
 <script>
-let page = 1, filter = 'all', search = '', searchTimer;
 let editingId = null;
 
 // ── API ──────────────────────────────────────────────────────
@@ -505,115 +481,11 @@ async function api(method, url, body) {
   return r.json();
 }
 
-// ── Stats ────────────────────────────────────────────────────
-async function loadStats() {
-  const pen = await api('GET', '/api/admin/jokes?filter=pending&limit=1');
-  const held = await api('GET', '/api/admin/jokes?filter=held&limit=1');
-  const wait = await api('GET', '/api/admin/jokes?filter=waiting&limit=1');
-  document.getElementById('waitingCount').textContent = wait.total.toLocaleString();
-  document.getElementById('heldCount').textContent = held.total.toLocaleString();
-  document.getElementById('pendingCount').textContent = pen.total.toLocaleString();
-}
-
-// ── Jokes list ───────────────────────────────────────────────
-async function loadJokes() {
-  document.getElementById('jokeList').innerHTML = '<div class="spinner"></div>';
-  const params = new URLSearchParams({ page, filter, limit: 25 });
-  if (search) params.set('search', search);
-  const d = await api('GET', `/api/admin/jokes?${params}`);
-  document.getElementById('jokeCount').textContent = `${d.total.toLocaleString()} jokes`;
-  renderJokes(d.jokes);
-  renderPager(d.total, d.page, d.limit);
-}
-
-function renderJokes(jokes) {
-  if (!jokes.length) {
-    document.getElementById('jokeList').innerHTML = '<div class="empty">No jokes found</div>';
-    return;
-  }
-  document.getElementById('jokeList').innerHTML = jokes.map(j => `
-    <div class="joke-card${j.is_archived ? ' archived' : ''}" id="jc${j.id}">
-      <div class="jc-top">
-        <div class="jc-title"><a href="#joke/${j.id}">#${j.id} — ${esc(j.title || j.category)}</a></div>
-        <div class="jc-badges">
-          <span class="badge b-cat">${esc(j.category)}</span>
-          <span class="badge b-src">${esc(j.source)}</span>
-          ${j.is_hot      ? '<span class="badge b-hot">🔥 Hot</span>'      : ''}
-          ${j.is_nsfw     ? '<span class="badge b-nsfw">🔞 NSFW</span>'    : ''}
-          ${j.is_held     ? '<span class="badge b-arc">✋ Held back</span>' : ''}
-          ${j.is_pending ? '<span class="badge b-hot">⏳ Waiting</span>' : j.is_waiting ? '<span class="badge b-hot">📥 Not checked</span>' : j.is_archived ? '<span class="badge b-arc">📦 Archived</span>' : ''}
-        </div>
-      </div>
-      <div class="jc-preview">${esc(j.story_preview)}${j.story_preview && j.story_preview.length >= 120 ? '…' : ''}</div>
-      <div class="jc-punch">${esc(j.punchline_preview)}${j.punchline_preview && j.punchline_preview.length >= 100 ? '…' : ''}</div>
-      ${j.similar_joke ? `<details class="jc-like"><summary>⚠️ ${Math.round(j.similarity * 100)}% like joke #${j.similar_joke.id}, which is ${j.similar_joke.on_site ? 'on the site' : 'not on the site'}</summary>
-        <div class="dup-story dup-full">${esc(j.similar_joke.story)}</div>
-        <div class="dup-punch dup-full">${esc(j.similar_joke.punchline)}</div></details>` : ''}
-      <div class="jc-meta">😄 ${j.funny_count} &nbsp; 🤣 ${j.really_count} &nbsp; 😑 ${j.not_count} &nbsp; 👁 ${j.times_shown} shown</div>
-      <div class="jc-actions">
-        <button class="btn btn-sm btn-edit"    onclick="openEdit(${j.id})">✏️ Edit</button>
-        ${j.is_pending
-          ? `<button class="btn btn-sm btn-restore" onclick="toggleArchive(${j.id},false)">✅ Approve</button>
-             <button class="btn btn-sm btn-archive" onclick="toggleArchive(${j.id},true)">🚫 Reject</button>`
-          : j.is_archived
-          ? `<button class="btn btn-sm btn-restore" onclick="toggleArchive(${j.id},false)">✅ Restore</button>`
-          : `<button class="btn btn-sm btn-archive" onclick="toggleArchive(${j.id},true)">📦 Archive</button>`
-        }
-        ${j.is_held || !j.is_nsfw ? `<button class="btn btn-sm btn-edit" onclick="setAdult(${j.id},true)">🔞 18+</button>` : ''}
-        ${j.is_held || j.is_nsfw ? `<button class="btn btn-sm btn-edit" onclick="setAdult(${j.id},false)">👪 Fine for everyone</button>` : ''}
-        <button class="btn btn-sm btn-delete" onclick="confirmDelete(${j.id})">🗑️ Delete</button>
-      </div>
-    </div>
-  `).join('');
-}
-
-function renderPager(total, cur, limit) {
-  const pages = Math.ceil(total / limit);
-  if (pages <= 1) { document.getElementById('pager').innerHTML = ''; return; }
-  let html = `<span class="pager-info">Page ${cur} of ${pages}</span>`;
-  if (cur > 1) html += `<button class="pager-btn" onclick="goPage(${cur-1})">← Prev</button>`;
-  const start = Math.max(1, cur - 2), end = Math.min(pages, cur + 2);
-  for (let i = start; i <= end; i++)
-    html += `<button class="pager-btn${i===cur?' on':''}" onclick="goPage(${i})">${i}</button>`;
-  if (cur < pages) html += `<button class="pager-btn" onclick="goPage(${cur+1})">Next →</button>`;
-  document.getElementById('pager').innerHTML = html;
-}
-
-function goPage(p) { page = p; loadJokes(); document.getElementById('jokes').scrollIntoView(); }
-
-// ── Filters / search ─────────────────────────────────────────
-function setFilter(btn, f) {
-  document.querySelectorAll('.filt').forEach(b => b.classList.remove('on'));
-  btn.classList.add('on');
-  filter = f; page = 1; loadJokes();
-  document.getElementById('heldNote').style.display = f === 'held' ? '' : 'none';
-}
-function onSearch() {
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    search = document.getElementById('searchBox').value.trim();
-    page = 1; loadJokes();
-  }, 350);
-}
-
-// ── Archive / restore ────────────────────────────────────────
-async function toggleArchive(id, archive) {
-  await api('POST', `/api/admin/jokes/${id}/archive`, { archive });
-  loadJokes(); loadStats();
-}
-
-// ── 18+ or fine for everyone ─────────────────────────────────
-async function setAdult(id, adult) {
-  await api('POST', `/api/admin/jokes/${id}/adult`, { adult });
-  loadJokes(); loadStats();
-}
-
 // ── Delete ───────────────────────────────────────────────────
 async function confirmDelete(id) {
   if (!confirm(`Permanently delete joke #${id}?\n\nThis cannot be undone and will remove all ratings for it. The site still remembers the text, so the same joke is not added again.`)) return;
   await api('DELETE', `/api/admin/jokes/${id}`);
-  document.getElementById('jc'+id)?.remove();
-  loadStats();
+  loadJokes();
 }
 
 // ── Edit modal ───────────────────────────────────────────────
@@ -707,14 +579,6 @@ async function saveEdit() {
   editingId = null;
   loadJokes();
   refresh();
-}
-
-// ── Scrape ───────────────────────────────────────────────────
-async function scrape() {
-  const msg = document.getElementById('scrapeMsg');
-  msg.textContent = 'Scraping… check back in ~30s';
-  await api('POST', '/api/admin/scrape');
-  setTimeout(() => { loadStats(); loadJokes(); msg.textContent = ''; }, 20000);
 }
 
 // ── Helpers ──────────────────────────────────────────────────
@@ -1251,7 +1115,7 @@ async function changeMatches(action) {
   btns.forEach(b => { b.disabled = false; });
   msg.textContent = r.error ? 'That did not work. Nothing was changed.'
     : action === 'accept' ? `Removed ${r.removed.toLocaleString()} copies from the site${r.kept ? `, and kept both jokes in ${r.kept.toLocaleString()} ${r.kept === 1 ? 'pair' : 'pairs'}` : ''}` : `Put ${r.restored} jokes back on the site`;
-  loadDuplicates(); loadStats();
+  loadDuplicates(); loadJokes();
 }
 
 async function loadDuplicates() {
@@ -1333,7 +1197,7 @@ async function resolveDup(dupId, action, keepId) {
   pair.dataset.done = '1';
   pair.after(line);
   updateDupPairs(r.removed, true);
-  loadStats(); loadMatches();
+  loadJokes(); loadMatches();
 }
 
 async function undoDup(dupId, removed) {
@@ -1342,7 +1206,7 @@ async function undoDup(dupId, removed) {
   document.getElementById('dd' + dupId).remove();
   delete document.getElementById('dp' + dupId).dataset.done;
   updateDupPairs(removed, false);
-  loadStats(); loadMatches();
+  loadJokes(); loadMatches();
 }
 
 async function scanDuplicates() {
@@ -1368,8 +1232,6 @@ async function aiReviewAll() {
 localStorage.setItem('haha_admin', '1'); // the site then asks the server whether to show Remove buttons
 
 // ── Boot ─────────────────────────────────────────────────────
-loadStats();
-loadJokes();
 loadSubscribers();
 loadLooks();
 loadClub();
@@ -1385,6 +1247,7 @@ loadBar();
 loadScans();
 </script>
 <script src="/admin-weekly.js"></script>
+<script src="/admin-jokes.js"></script>
 <script src="/admin-dashboard.js"></script>
 </body>
 </html>

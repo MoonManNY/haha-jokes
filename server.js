@@ -10,7 +10,7 @@ const {
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getExplainedIds, getExplainer, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
+  getAdminStats, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken, getReader,
@@ -47,6 +47,7 @@ const looks = require('./looks');
 const members = require('./members');
 const counter = require('./counter');
 const dashboard = require('./dashboard');
+const browser = require('./joke-browser');
 const performers = require('./performers');
 const backup = require('./backup');
 const { report, watchAnswers, browserError } = require('./error-reports');
@@ -624,17 +625,20 @@ app.get('/api/admin/stats', async (_req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Admin: list jokes (paginated)
-app.get('/api/admin/jokes', async (req, res) => {
-  try {
-    res.json(await getAdminJokes({
-      page:   parseInt(req.query.page)  || 1,
-      search: req.query.search          || '',
-      filter: req.query.filter          || 'all',
-      limit:  parseInt(req.query.limit) || 25
-    }));
-  } catch (e) { res.status(500).json({ error: e.message }); }
+// Admin: the Jokes section. One line for every joke, a search in their texts, saved lists, and many jokes at once
+app.get('/api/admin/jokes-index', async (req, res) => {
+  try { await browser.sendIndex(req, res); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
+dashboardApi('jokes-find', async req => ({ ids: await browser.findJokes(req.query.q) }));
+const browserApi = (method, path, work) => app[method](`/api/admin/${path}`, async (req, res) => {
+  try { const r = await work(req); res.status(r.error ? 400 : 200).json(r); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+browserApi('post', 'joke-lists', req => browser.saveList(req.body.name, req.body.filters));
+browserApi('delete', 'joke-lists/:id(\\d+)', req => browser.dropList(Number(req.params.id)));
+browserApi('post', 'jokes-many', req => browser.changeMany(req.body.ids, String(req.body.what), req.body.value));
+browserApi('post', 'jokes-many/:id(\\d+)/undo', req => browser.undoMany(Number(req.params.id)));
 
 // Admin: one joke, including pending submissions
 app.get('/api/admin/jokes/:id(\\d+)', async (req, res) => {
@@ -1820,6 +1824,7 @@ initDb()
   // The site must work without the counter
   .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
   .then(() => performers.initPerformers().catch(err => console.warn('[Performers] Could not start:', err.message)))
+  .then(() => browser.initJokeBrowser().catch(err => console.warn('[Jokes] Could not start:', err.message)))
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes

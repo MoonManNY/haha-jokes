@@ -66,8 +66,8 @@ function numbers() {
       live: { name: 'Jokes on the site', value: num(t.jokes_live), sub: `${num(t.jokes_live_adult)} of them 18+`, history: 'jokes_live', what: 'Jokes that visitors can get, 18+ included. Hidden, removed and unchecked ones are left out.', boxes: [['By category', list(d.tops.collection)], ['Where they came from', list(d.tops.origins)]], to: ['jokes', 'Jokes'] },
       read: { name: 'Read and rated by Claude', value: num(d.read), sub: `${num(Math.max(0, t.jokes_total - d.read))} not read`, history: 'jokes_read', what: 'Claude reads each joke once, rates it from 1 to 10 and fixes the text if needed. Some are left out on purpose, such as the removed Chuck Norris jokes.', to: ['repairs', 'Repairs and ratings'] },
       low: { name: 'Hidden, not funny enough', value: num(t.jokes_low), sub: d.bar ? `under your ${d.bar} line` : 'no line is set', history: 'jokes_low', what: 'Jokes rated under your quality line. They are hidden, not deleted, and you can move the line.', to: ['repairs', 'Repairs and ratings'] },
-      waiting: { name: 'Imported, not checked', value: num(t.jokes_waiting), sub: 'not on the site', history: 'jokes_waiting', what: 'Imported jokes that nobody sees until they are checked.', to: ['jokes', 'Jokes'] },
-      removed: { name: 'Taken off by you', value: num(t.jokes_removed), sub: 'you can put them back', history: 'jokes_removed', what: 'Jokes you took off the site by hand.', to: ['jokes', 'Jokes'] }
+      waiting: { name: 'Imported, not checked', value: num(t.jokes_waiting), sub: 'not on the site', history: 'jokes_waiting', what: 'Imported jokes that nobody sees until they are checked.', to: ['jokes/where=waiting', 'Jokes'] },
+      removed: { name: 'Taken off by you', value: num(t.jokes_removed), sub: 'you can put them back', history: 'jokes_removed', what: 'Jokes you took off the site by hand.', to: ['jokes/where=mine', 'Jokes'] }
     },
     health: {
       speed: { name: 'Time until the page shows', value: p.speed == null ? '–' : `${(p.speed / 1000).toFixed(1)} s`, sub: p.speed == null ? 'not measured yet' : p.speed < 2500 ? 'fast (good is under 2.5)' : 'slow (good is under 2.5)', counted: 1, what: 'Measured on the visitors\' own phones and computers. Half of them wait longer, half shorter.' },
@@ -83,11 +83,10 @@ const NEEDS = [
   ['duplicates', 'Possible duplicates', 'Pairs that look the same', '#duplicates'],
   ['ask', 'Keep or hide?', 'Claude was not sure', '#repairs', () => loadScans('ask')],
   ['reports', 'Reports from visitors', 'Somebody flagged a joke', '#reports'],
-  ['sent_in', 'Jokes sent in by visitors', 'Waiting for your yes', '#jokes', () => showJokes('pending')],
-  ['held', 'Held back', 'A child and sexual words in one joke', '#jokes', () => showJokes('held')],
+  ['sent_in', 'Jokes sent in by visitors', 'Waiting for your yes', '#jokes/where=pending'],
+  ['held', 'Held back', 'A child and sexual words in one joke', '#jokes/where=held'],
   ['later', 'Decide later', 'You put these aside', '#repairs', () => loadScans('pending')]
 ];
-const showJokes = f => setFilter(document.querySelector(`.filt[data-f=${f}]`), f);
 
 const card = (key, n) => `<a class="d-num" href="${n.href || '#number/' + key}"><i>${esc(n.name)}</i><b>${esc(n.value)}</b><small>${esc(n.sub)}</small></a>`;
 const periodPills = () => `<div class="pills">${[[1, 'Today'], [7, '7 days'], [30, '30 days']].map(([n, t]) =>
@@ -438,7 +437,7 @@ async function showMedia(kind, who = '') {
   if (!GROUPINGS[view.group]) view.group = '';
   const one = kind === 'recordings' ? 'recording' : 'video', all = media.items.filter(i => i.kind === one), names = [...new Set(all.map(i => i.performer).filter(Boolean))].sort();
   at.innerHTML = `${one === 'recording' ? `<div class="pills" style="margin-bottom:12px"><a class="pill${who ? '' : ' on'}" href="#recordings">All</a>${names.map(n => `<a class="pill${n === who ? ' on' : ''}" href="#recordings/${encodeURIComponent(n)}">${esc(n)}</a>`).join('')}</div>` : ''}
-    <div class="toolbar"><input class="search-box" type="search" placeholder="Search title, description or ${one === 'video' ? 'character' : 'voice'}" aria-label="Search" value="${esc(view.q)}" oninput="setView({ q: this.value })"/>
+    <div class="toolbar"><input class="search-box" type="search" placeholder="Search title, joke number or ${one === 'video' ? 'character' : 'voice'}" aria-label="Search" value="${esc(view.q)}" oninput="setView({ q: this.value })"/>
       <label class="m-pick">Sort <select onchange="setView({ sort: this.value })">${options(SORTS, view.sort)}</select></label>
       <label class="m-pick">Group by <select onchange="setView({ group: this.value })"><option value="">No groups</option>${options(GROUPINGS, view.group)}</select></label></div>
     <div class="m-found"><p class="d-soft" id="${kind}Found" role="status"></p><div class="pills" id="${kind}Fold"></div></div><div id="${kind}List"></div>`;
@@ -449,7 +448,7 @@ const cards = (items, key) => { const n = view.shown[key] || 60; return `<div cl
 let sections = [];
 function drawMedia() {
   const kind = view.kind, one = kind === 'recordings' ? 'recording' : 'video', q = view.q.trim().toLowerCase();
-  const found = media.items.filter(i => i.kind === one && (!view.who || i.performer === view.who) && (!q || `${i.title} ${i.about} ${i.performer}`.toLowerCase().includes(q))).sort(SORTS[view.sort][1]);
+  const found = media.items.filter(i => i.kind === one && (!view.who || i.performer === view.who) && (!q || (/^(joke )?#?\d+$/.test(q) && i.joke === Number(q.replace(/\D/g, ''))) || `${i.title} ${i.about} ${i.performer}`.toLowerCase().includes(q))).sort(SORTS[view.sort][1]);
   voicePlayer.pause();
   $(kind + 'Found').textContent = `${many(found.length, one)}, ${length(found.reduce((a, i) => a + i.seconds, 0))} in all`;
   const named = new Map();
@@ -512,7 +511,7 @@ function changeText(became, fields = Object.keys(became)) {
   const words = [...new Set(fields.map(f => FIELD[f]).filter(Boolean))], states = fields.filter(f => STATE[f]).map(f => became[f] === undefined ? null : STATE[f][became[f] ? 1 : 0]).filter(Boolean);
   return [words.length && `${words.join(', ').replace(/, ([^,]*)$/, ' and $1')} changed`, ...states].filter(Boolean).join('; ') || (fields.includes('removed_at') ? became.removed_at ? 'taken off by you' : 'put back by you' : 'changed');
 }
-const ACTIONS = [[/jokes\/:id\/wish/, 'You changed what to record or film for a joke'], [/jokes\/:id\/archive/, 'You put a joke on or off the site'], [/jokes\/:id\/adult/, 'You changed whether a joke is 18+'], [/jokes\/:id\/tidy/, 'You pressed Fix the spacing on a joke'], [/scans\/:id\/ask|owner\/jokes\/:id/, 'You wrote or decided something about a joke'],
+const ACTIONS = [[/jokes-many\/:id\/undo/, 'You undid a change to many jokes'], [/jokes-many/, 'You changed many jokes at once'], [/joke-lists/, 'You saved or removed a list of jokes'], [/jokes\/:id\/wish/, 'You changed what to record or film for a joke'], [/jokes\/:id\/archive/, 'You put a joke on or off the site'], [/jokes\/:id\/adult/, 'You changed whether a joke is 18+'], [/jokes\/:id\/tidy/, 'You pressed Fix the spacing on a joke'], [/scans\/:id\/ask|owner\/jokes\/:id/, 'You wrote or decided something about a joke'],
   [/scans\/bulk/, 'You decided about a whole list'], [/scans\/undo-all/, 'You undid all repairs'], [/scans\/:id/, 'You decided about a repair or rating'], [/duplicates/, 'You worked on duplicates'], [/reports/, 'You dealt with a report'], [/quality/, 'You moved the quality line'],
   [/auto-digest|weekly\/mode/, 'You switched the Monday email'], [/digest|weekly\/send/, 'You sent the weekly email'], [/weekly\/test/, 'You sent yourself a test of the weekly email'], [/admin\/weekly/, 'You changed the next weekly email'], [/looks/, 'You switched a look'], [/admin\/club/, "You changed the members' club"], [/categories/, 'You combined or split categories'], [/line-breaks/, 'You ran the clean-up'], [/nicknames/, 'You removed a nickname'], [/performers/, 'You switched a voice or character'],
   [/backup/, 'You made a backup script'], [/scrape/, 'You looked for new jokes'], [/^DELETE/, 'You deleted a joke'], [/hand-edits/, 'You undid a hidden or translated joke']];
@@ -558,7 +557,7 @@ function itemHistory(d) {
 // Every element with data-menu starts a page and gets a line in the menu, so a new section only needs an id
 // and data-menu. What follows it belongs to its page, up to the next one.
 const pages = {};
-const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), 'to-make': () => showToMake(), voices: showVoices, characters: showCharacters, history: () => showHistory() };
+const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, jokes: arg => jokesPage.show(arg), recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), 'to-make': () => showToMake(), voices: showVoices, characters: showCharacters, history: () => showHistory() };
 const UNDER = { joke: 'jokes', recording: 'recordings', video: 'videos', number: 'overview' };
 (() => {
   const menu = $('menu'), btn = $('menuBtn');
