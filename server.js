@@ -246,6 +246,17 @@ app.use(watchAnswers);
 app.use(['/api/admin', '/api/owner'], ownPagesOnly);
 app.use(counter.watchActions);
 app.use(express.json());
+// Requests no page of ours sends. Without this they end in the database as an error, and each one is reported to John.
+const BIGGEST = 2 ** 31 - 1; // the highest id the database can hold
+app.use((req, res, next) => {
+  for (const k of Object.keys(req.query)) {
+    if (Array.isArray(req.query[k])) req.query[k] = req.query[k].filter(v => typeof v === 'string').pop() || '';
+    else if (typeof req.query[k] !== 'string') delete req.query[k];
+  }
+  if (/%00/.test(req.url) || JSON.stringify(req.body ?? null).includes('\\u0000')) return res.status(400).json({ error: 'Sorry, we didn\'t understand that.' });
+  next();
+});
+app.param('id', (req, res, next, id) => /^\d+$/.test(id) && Number(id) > BIGGEST ? res.status(404).json({ error: 'Not found' }) : next());
 app.use(laughDadOnly);
 app.use('/admin.html', adminAuth, rememberAdmin);
 
@@ -402,7 +413,7 @@ app.get('/api/jokes/next', readsJokes, async (req, res) => {
     const not = String(req.query.not || '').split(',').map(Number).filter(n => n > 0 && n < 2 ** 31 && Number.isInteger(n)).slice(0, 20);
     // like=5 asks for the next joke of the same kind as joke 5
     const joke = req.query.like
-      ? await getJokeLike(parseInt(req.query.like) || 0, req.sid, isAdult(req), not)
+      ? await getJokeLike(Math.min(parseInt(req.query.like) || 0, BIGGEST), req.sid, isAdult(req), not)
       : await getNextJoke(req.sid, req.query.category || null, isAdult(req), categories, req.query.humor || null, onlyWith(req), not);
     if (!joke) return res.json({ done: true });
     res.json(publicJoke(joke));
@@ -882,7 +893,8 @@ app.post('/api/jokes/:id(\\d+)/listen', listenLimiter, async (req, res) => {
 // Report a joke
 app.post('/api/jokes/:id(\\d+)/report', reportLimiter, async (req, res) => {
   try {
-    await reportJoke(req.sid, Number(req.params.id), req.body.reason || '');
+    if (!await getJokeById(Number(req.params.id))) return res.status(404).json({ error: 'That joke is gone already.' });
+    await reportJoke(req.sid, Number(req.params.id), String(req.body.reason || ''));
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

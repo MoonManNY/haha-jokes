@@ -107,7 +107,7 @@
 
   // What you say back to Dad, so he can go on
   function answerTo(story) {
-    const line = story.trim().split(/(?<=[.!?:]["”']?)\s+/).pop().replace(/^["“']+/, '');
+    const line = story.trim().replace(/([.!?:]["”']?)\s+/g, '$1\0').split('\0').pop().replace(/^["“']+/, '');
     if (!/\?["”']?$/.test(line)) return pick(['Go on...', 'And?', 'Uh-huh...', 'Oh no.', 'Then what?']);
     if (/^(did|have) you/i.test(line)) return 'No, what happened?';
     const many = /^how (many|much|often|long)\b/i.exec(line);
@@ -280,7 +280,7 @@
       if (playing !== mine) return;
       const t = voice.currentTime;
       for (const b of all) b.classList.toggle('on', t >= b.at);
-      if (mine.img && s.pics[1] && t >= all.at(-1).at && !mine.swapped) { mine.swapped = true; mine.img.src = `/pics/${s.pics[1]}.webp`; }
+      if (mine.img && s.pics[1] && t >= all[all.length - 1].at && !mine.swapped) { mine.swapped = true; mine.img.src = `/pics/${s.pics[1]}.webp`; }
       mine.frame = requestAnimationFrame(step);
     };
     voice.src = s.url;
@@ -341,7 +341,7 @@
 
   // ── The pop-up: sending a joke, logging in, and the club card ──
   const box = $('box'), part = name => box.querySelector(`[data-part="${name}"]`);
-  const TITLES = { pick: 'Send it to your dad', mail: 'Email it to your dad', login: 'Join the Dad Joke Club', sent: 'Check your email', card: 'You\'re in the club', daily: 'A dad joke every morning' };
+  const TITLES = { pick: 'Send it to your dad', mail: 'Email it to your dad', login: 'Join the Dad Joke Club', sent: 'Check your email', card: 'You\'re in the club', daily: 'A dad joke every morning', noprint: 'No printer in sight?' };
   let sending = null, member = null, wantsDaily = false;
   function open(name, title) {
     box.querySelectorAll('[data-part]').forEach(el => { el.hidden = el.dataset.part !== name; });
@@ -655,9 +655,19 @@
     }));
     document.body.classList.add('notes-only');
     tell('lunch_notes');
+    // Browsers inside apps, such as Instagram's, have no printer and say nothing about it
+    if (/FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\/|Twitter|GSA\/|; wv\)/i.test(navigator.userAgent) || !window.print) return open('noprint');
+    let printing = false;
+    addEventListener('beforeprint', () => { printing = true; }, { once: true });
     print();
+    setTimeout(() => { if (!printing && !document.hidden && !box.open) open('noprint'); }, 2500);
   };
-  addEventListener('afterprint', () => document.body.classList.remove('notes-only'));
+  // Not on afterprint: an iPhone can send that while it still draws the sheet, and would then print the whole website
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => document.body.classList.remove('notes-only'));
+  $('printLink').onclick = () => {
+    Promise.resolve().then(() => navigator.clipboard.writeText(`${location.origin}${site.dad}#lunchTitle`)).then(() => { box.close(); toast('Copied. Paste it in your browser.'); },
+      () => { $('printLink').textContent = `${location.host}${site.dad}`; });
+  };
 
   // What brought somebody here: an answer to a joke by email, or the link in the login email
   const from = new URLSearchParams(location.search), playNow = from.has('play');

@@ -262,6 +262,11 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <button class="way" id="byApp"><b>Text it</b> Or use another app</button>
 <button class="way" id="byLink"><b>Copy the link</b> And paste it where he'll see it</button>
 </div>
+<div data-part="noprint">
+<p>If nothing happened, you're probably inside an app, like Instagram or Facebook. They don't let Dad near a printer.</p>
+<p>Open this page in your normal browser, such as Safari or Chrome. The three dots in the corner usually have a button for that. Then press Print 6 notes again.</p>
+<button class="way" id="printLink"><b>Copy the link</b> And paste it in your browser</button>
+</div>
 <form data-part="mail" novalidate>
 <label>Dad's email, or anybody's<textarea id="mailTo" rows="1" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" autocomplete="off"></textarea></label>
 <div class="friends" id="friends" hidden></div>
