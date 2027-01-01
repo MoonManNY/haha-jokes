@@ -1,0 +1,5 @@
+/* Only the joke of the page, for the play window of the admin page */
+header,.prog-wrap,.side,.adult-bar,.like-bar,.news-bar,.cat-row,#rateBar,.icon-offer,.tabbar,nav,.owner-btn{display:none!important}
+.shell{display:flex!important;flex-direction:column;max-width:none!important}
+.views{flex:1}
+.like-btn,.share-btn,.report-btn{pointer-events:none}

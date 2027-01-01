@@ -48,6 +48,7 @@ const members = require('./members');
 const counter = require('./counter');
 const dashboard = require('./dashboard');
 const browser = require('./joke-browser');
+const adminRatings = require('./admin-ratings');
 const performers = require('./performers');
 const backup = require('./backup');
 const { report, watchAnswers, browserError } = require('./error-reports');
@@ -198,6 +199,15 @@ const mainPage = (req, res) => {
       .replace('</head>', () => `${own ? `<link rel="stylesheet" href="/looks/${look}.css"/>` : ''}</head>`)
       .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`));
 };
+// One joke as a visitor sees it, also one that is off the site, for the play window of the admin page
+app.get('/admin/stage/:id(\\d+)', adminAuth, async (req, res) => {
+  const joke = await getJokeById(Number(req.params.id)).catch(() => null);
+  if (!joke) return res.status(404).send('This joke is no longer in the database.');
+  const page = { look: 'today', preview: true, open: looks.openLooks(), stage: { joke: publicJoke(joke), play: req.query.play === 'video' ? 'video' : 'audio' } };
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html')
+    .send(INDEX.replace('<html lang="en">', '<html lang="en" data-look="today">').replace('</head>', () => '<link rel="stylesheet" href="/stage.css"/></head>')
+      .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script><script src="/stage.js"></script>`));
+});
 app.get('/', mainPage);
 // The name as the file server will read it: a%2emp4 is a.mp4 too
 const fileName = p => { try { return path.basename(decodeURIComponent(p)); } catch (e) { return ''; } };
@@ -635,6 +645,8 @@ const browserApi = (method, path, work) => app[method](`/api/admin/${path}`, asy
   try { const r = await work(req); res.status(r.error ? 400 : 200).json(r); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
+browserApi('get', 'jokes/:id(\\d+)/rating', req => adminRatings.getRatings(Number(req.params.id), adminRatings.adminName(req)));
+browserApi('post', 'jokes/:id(\\d+)/rating', req => adminRatings.rateAsAdmin(Number(req.params.id), adminRatings.adminName(req), req.body.rating ?? null));
 browserApi('post', 'joke-lists', req => browser.saveList(req.body.name, req.body.filters));
 browserApi('delete', 'joke-lists/:id(\\d+)', req => browser.dropList(Number(req.params.id)));
 browserApi('post', 'jokes-many', req => browser.changeMany(req.body.ids, String(req.body.what), req.body.value));
@@ -1825,6 +1837,7 @@ initDb()
   .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
   .then(() => performers.initPerformers().catch(err => console.warn('[Performers] Could not start:', err.message)))
   .then(() => browser.initJokeBrowser().catch(err => console.warn('[Jokes] Could not start:', err.message)))
+  .then(() => adminRatings.initAdminRatings().catch(err => console.warn('[Admin ratings] Could not start:', err.message)))
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes

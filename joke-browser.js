@@ -36,19 +36,20 @@ const WHERE = `CASE WHEN j.is_pending = 1 THEN 'pending' WHEN j.is_waiting = 1 T
   WHEN j.is_held = 1 THEN 'held' WHEN j.is_low = 1 THEN 'low' ELSE 'site' END`;
 
 // Every joke as a row of values, in the order of COLUMNS: names on each of them would double the size
-const COLUMNS = ['id', 'title', 'category', 'source', 'quality', 'words', 'humor', 'where', 'adult', 'kids', 'voice', 'video', 'pic', 'really', 'funny', 'not', 'seen', 'reports', 'mine', 'whole', 'asked'];
+const COLUMNS = ['id', 'title', 'category', 'source', 'quality', 'words', 'humor', 'where', 'adult', 'kids', 'voice', 'video', 'pic', 'really', 'funny', 'not', 'seen', 'reports', 'mine', 'whole', 'asked', 'admin'];
 async function getIndex() {
   const { rows } = await pool.query(`
     SELECT j.id, COALESCE(NULLIF(j.title, ''), LEFT(j.story, 60)) AS title, j.category, j.source, ROUND(j.quality::numeric, 2)::float8 AS quality,
       ARRAY_LENGTH(REGEXP_SPLIT_TO_ARRAY(TRIM(j.story || ' ' || COALESCE(j.punchline, '')), '\\s+'), 1) AS words, s.data->'humor' AS humor, ${WHERE} AS "where",
       j.is_nsfw AS adult, (n.age_scores[1] IS NOT NULL AND j.is_nsfw = 0)::int AS kids, r.performer AS voice, v.performer AS video, j.external_id,
       j.really_count AS really, j.funny_count AS funny, j.not_count AS not, COALESCE(e.n, 0) AS seen, COALESCE(p.n, 0) AS reports, (j.removed_at IS NOT NULL)::int AS mine, COALESCE(j.no_punch, FALSE)::int AS whole,
-      (j.id IN (SELECT joke_id FROM media_wishes) AND COALESCE(${OPEN_WISH('recording')}, FALSE))::int + 2 * (j.id IN (SELECT joke_id FROM media_wishes) AND COALESCE(${OPEN_WISH('video')}, FALSE))::int AS asked
+      (j.id IN (SELECT joke_id FROM media_wishes) AND COALESCE(${OPEN_WISH('recording')}, FALSE))::int + 2 * (j.id IN (SELECT joke_id FROM media_wishes) AND COALESCE(${OPEN_WISH('video')}, FALSE))::int AS asked, COALESCE(a.n, 0) AS admin
     FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id LEFT JOIN joke_notes n ON n.joke_id = j.id
     LEFT JOIN (SELECT external_id, MIN(performer) AS performer FROM media_items WHERE kind = 'recording' AND removed_at IS NULL GROUP BY 1) r ON r.external_id = j.external_id
     LEFT JOIN (SELECT external_id, MIN(COALESCE(performer, 'somebody')) AS performer FROM media_items WHERE kind = 'video' AND removed_at IS NULL GROUP BY 1) v ON v.external_id = j.external_id
     LEFT JOIN (SELECT joke_id, COUNT(*)::int AS n FROM events WHERE kind IN ('joke', 'seen') GROUP BY 1) e ON e.joke_id = j.id
     LEFT JOIN (SELECT joke_id, COUNT(*)::int AS n FROM reports WHERE resolved = 0 GROUP BY 1) p ON p.joke_id = j.id
+    LEFT JOIN (SELECT DISTINCT ON (joke_id) joke_id, CASE rating WHEN 'really' THEN 3 WHEN 'funny' THEN 2 WHEN 'not' THEN 1 END AS n FROM admin_ratings ORDER BY joke_id, id DESC) a ON a.joke_id = j.id
     ORDER BY j.id DESC`);
   const { rows: lists } = await pool.query('SELECT id, name, filters FROM joke_lists ORDER BY id DESC');
   for (const r of rows) r.pic = r.voice ? pics[r.external_id]?.[0] : null;

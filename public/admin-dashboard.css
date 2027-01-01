@@ -181,3 +181,17 @@ button.m-pic{cursor:pointer}
   .jb-see{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:80vh;border-radius:18px 18px 0 0;box-shadow:0 -20px 60px #000}
   .jb-filters{grid-template-columns:1fr 1fr}
 }
+
+/* The play window: the joke as visitors see it, and the admin's own rating */
+.st-win{width:min(620px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 20px);margin:auto;padding:16px;background:#15152a;color:#f0f0f8;border:1px solid rgba(255,255,255,.2);border-radius:18px;overflow:auto}
+.st-win::backdrop{background:rgba(0,0,0,.75)}
+.st-top{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.st-top h2{flex:1;min-width:0;font-size:1.1rem;overflow-wrap:anywhere}
+.st-top .pill{flex:none}
+.st-win iframe{display:block;width:100%;height:min(560px,calc(100dvh - 290px));min-height:260px;border:0;border-radius:14px;background:#08080f}
+.st-rate{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.st-rate button{min-height:62px;background:#111120;color:inherit;border:1px solid rgba(255,255,255,.25);border-radius:14px;font:inherit;font-weight:700;font-size:.9rem;cursor:pointer}
+.st-rate em{display:block;font-style:normal;font-size:1.3rem}
+.st-rate button.on{background:#2c2266;border-color:#9d8bff}
+.st-win .d-msg{margin:10px 0}
+.st-win .pill:disabled{opacity:.4}
