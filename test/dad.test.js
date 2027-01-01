@@ -83,3 +83,9 @@ test('a joke about death is on the page, but is not a favorite or the joke of th
   assert.ok(rest.some(d => d.jokes.includes(jokes[0])));
   for (let d = 1; d < 29; d++) assert.notStrictEqual(todaysJoke(jokes, new Date(Date.UTC(2027, 1, d, 17))).id, 1);
 });
+
+test('the gauge has five levels, and the page does not say how many jokes there are', () => {
+  const html = page(many(37));
+  assert.deepEqual([...html.matchAll(/data-level="(\d)"><i><\/i><span>([^<]+)</g)].map(m => m[1] + m[2]), ['1Funny', '2Pretty funny', '3Really funny', '4Super funny', '5Peak dad']);
+  assert.doesNotMatch(html, /\b37 (of|best|dad)|class=\"count\"/i);
+});

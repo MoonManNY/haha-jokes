@@ -78,9 +78,22 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .small-row{margin-top:8px;justify-content:center;gap:4px 26px;flex-wrap:wrap}
 .small-row button{min-height:44px;text-decoration:underline;text-underline-offset:4px}
 #stage[data-phase=setup] #why{display:none}
-.groan{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
-.groan .fill{position:absolute;inset:0;background:#ef7d1a;transform-origin:0 50%;transform:scaleX(var(--g,0))}
-.groan .word{position:relative;white-space:nowrap}
+.groan{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+.groan small{display:block;font-size:.95rem;font-weight:400;margin-bottom:2px}
+.groan .word{white-space:nowrap}
+.punch-row button{padding:8px 10px;font-size:1.12rem}
+
+/* The gauge that climbs while you hold */
+.gauge{display:flex;align-items:flex-end;gap:6px;margin-bottom:10px;--off:#3b6c71}
+#stage[data-phase=setup] .gauge{display:none}
+@media (max-width:639px){#stage:not([data-phase=setup]) .controls{margin-top:-22px}}
+.gauge button{flex:1 1 0;min-width:0;min-height:0;padding:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.9rem;line-height:1.1;text-align:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.gauge span{min-height:2.2em}
+.gauge i{display:block;position:relative;height:8px;border-radius:5px;background:var(--off);overflow:hidden}
+.gauge i::after{content:"";position:absolute;inset:0;background:var(--c);transform-origin:0 50%;transform:scaleX(var(--f,0))}
+.gauge .at{font-weight:700}
+.gauge>:nth-child(1){--c:#f6ca16}.gauge>:nth-child(2){--c:#f8b218}.gauge>:nth-child(3){--c:#f5951d}.gauge>:nth-child(4){--c:#ef7420}.gauge>:nth-child(5){--c:#e8503a}
+.gauge>:nth-child(2) i{height:13px}.gauge>:nth-child(3) i{height:18px}.gauge>:nth-child(4) i{height:23px}.gauge>:nth-child(5) i{height:28px}
 
 /* The tape measure: how far into fatherhood you are */
 .measure{display:grid;grid-template-columns:auto 1fr;align-items:center;margin-top:18px}
@@ -108,7 +121,6 @@ h2 .label{font-size:clamp(1rem,4.6vw,1.35rem);padding:12px 14px 11px}
 .drawer>summary{position:relative;display:flex;align-items:center;gap:12px;min-height:72px;padding:10px 14px 24px;list-style:none;cursor:pointer;
   background:linear-gradient(#cf3338,var(--red));border-radius:6px;box-shadow:inset 0 2px rgba(255,255,255,.25),0 3px 5px rgba(0,0,0,.35)}
 summary::-webkit-details-marker{display:none}
-.count{font-weight:700;margin-left:auto}
 .handle{position:absolute;left:14px;right:14px;bottom:8px;height:9px;border-radius:5px;background:linear-gradient(#f3f6f6,#93a1a3 60%,#5e6c6e)}
 .drawer[open]>summary{margin-bottom:10px}
 .drawer h3{font:400 1.3rem/1.2 'Alfa Slab One',serif;margin:18px 6px 14px}
@@ -121,7 +133,10 @@ summary::-webkit-details-marker{display:none}
 .reveal[open]>summary{display:none}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .acts button{flex:1 1 auto;min-height:44px;padding:6px 12px;border-radius:8px;background:#e9e3d0;font-weight:700;box-shadow:none}
-.acts .groan{flex:2 1 150px;background:var(--tape)}
+.acts .groan{flex:2 1 170px;background:var(--tape)}
+.acts .gauge{flex:1 1 100%;margin:0;--off:#ddd5bd}
+.acts .gauge button{flex:1 1 0;min-height:0;padding:0;border-radius:0;background:none;font-weight:400}
+.acts .gauge .at{font-weight:700}
 .acts p{flex:1 1 100%;min-height:44px;display:flex;align-items:center}
 .hear{display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
 
@@ -143,6 +158,7 @@ footer p+p a{display:inline-block;padding:10px 18px 10px 0}
 
 @media (min-width:700px){.notes{grid-template-columns:1fr 1fr}.lunch{grid-template-columns:1fr auto;align-items:center}.lunch .paper{width:340px}}
 @media (min-width:760px){
+  .gauge span{min-height:1.1em}
   #stage{grid-template:"sign wall" auto "dad bubble" 1fr "dad controls" auto "measure measure" auto/minmax(240px,330px) minmax(0,1fr)}
   .sign{grid-area:sign;grid-column:1/-1;margin:14px 0 46px;max-width:620px}
   .tools{width:220px}.missing{display:grid;justify-items:center;gap:6px;margin-top:10px}.missing svg{width:52px}.missing .label{font-size:.6rem;padding:6px 7px 5px}

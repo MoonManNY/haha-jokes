@@ -330,7 +330,9 @@ app.post('/api/jokes/:id/rate', async (req, res) => {
     const { rating } = req.body;
     const valid = ['not', 'funny', 'really', 'skip'];
     if (!valid.includes(rating)) return res.status(400).json({ error: 'Invalid rating' });
-    await rateJoke(req.sid, Number(req.params.id), rating);
+    // The level reached on the gauge of /dad: 1 and 2 are Funny, 3 to 5 Really Funny
+    const { groan } = req.body, fits = Number.isInteger(groan) && groan >= 1 && groan <= 5 && rating === (groan < 3 ? 'funny' : 'really');
+    await rateJoke(req.sid, Number(req.params.id), rating, fits ? groan : null);
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

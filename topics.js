@@ -161,7 +161,7 @@ ${body}
 }
 
 const topicLinks = (topics, counts) => `<ul class="topics">${topics.map(t =>
-  `<li><a href="${pathOf(t)}">${t.emoji} ${esc(t.name)}${counts ? ` <small>${t.jokes.length}</small>` : ''}</a></li>`).join('')}</ul>`;
+  `<li><a href="${pathOf(t)}">${t.emoji} ${esc(t.name)}${counts && t.slug !== 'dad-jokes' ? ` <small>${t.jokes.length}</small>` : ''}</a></li>`).join('')}</ul>`;
 
 function topicPage(topic, topics, site) {
   const n = topic.jokes.length;
