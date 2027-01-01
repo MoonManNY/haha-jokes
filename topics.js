@@ -5,6 +5,7 @@ const { asShown } = require('./whole');
 const { plain } = require('./share-image');
 const { KnownJokes } = require('./similar');
 const { isDad } = require('./dad-list');
+const { visitorsFirst } = require('./visitors-first');
 
 const MIN_JOKES = 20;  // fewer is a thin page, which Google holds against a site
 const MAX_JOKES = 60;
@@ -113,11 +114,11 @@ function openTopics(jokes) {
 
 // The same, in small bites. With thousands of jokes it takes seconds, and visitors are answered meanwhile.
 async function openTopicsInBackground(jokes) {
-  const work = presentable(jokes);
-  for (let last = Date.now();;) {
+  const work = presentable(jokes), pause = visitorsFirst();
+  for (;;) {
     const { done, value } = work.next();
     if (done) return bySubject(value);
-    if (Date.now() - last > 15) { await new Promise(setImmediate); last = Date.now(); }
+    await pause();
   }
 }
 

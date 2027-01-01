@@ -2,6 +2,7 @@
 // the share of three-letter pieces two texts have in common. Comparing every joke with every other
 // one inside the database took hours and kept the site from starting, so this runs here and only
 // compares jokes that share some of their rarest pieces. No pair above the limit is missed.
+const { visitorsFirst } = require('./visitors-first');
 
 function pieces(text) {
   const set = new Set();
@@ -14,12 +15,7 @@ function pieces(text) {
 
 // jokes: [{ id, text }]. Returns [{ a, b, similarity }] with a < b, most alike first.
 async function findSimilarPairs(jokes, limit = 0.65) {
-  let last = Date.now();
-  const pause = async () => { // lets the site answer visitors
-    if (Date.now() - last < 25) return;
-    await new Promise(setImmediate);
-    last = Date.now();
-  };
+  const pause = visitorsFirst();
   const sets = [], count = new Map();
   for (let i = 0; i < jokes.length; i++) {
     sets.push(pieces(jokes[i].text));
