@@ -2538,12 +2538,17 @@ async function applyQuality() {
   const bar = await getQualityBar();
   const { rows } = await pool.query(`
     SELECT j.id, j.external_id, j.quality, j.is_low, s.visible, s.data->'same' AS same,
-           j.not_count AS no, j.funny_count + j.really_count AS yes
+           j.not_count AS no, j.funny_count + j.really_count AS yes, j.is_archived = 1 AS gone
     FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id
-    WHERE j.is_archived = 0 AND (j.quality IS NOT NULL OR j.is_low = 1 OR j.not_count + j.funny_count + j.really_count >= $1)
+    WHERE (j.is_archived = 0 OR j.removed_at IS NOT NULL) AND (j.quality IS NOT NULL OR j.is_low = 1 OR j.not_count + j.funny_count + j.really_count >= $1)
+    ORDER BY j.is_low, j.id -- of two equally good tellings the one on the site stays
   `, [MIN_VOTES]);
-  const low = new Set(bar === null ? [] : lowQuality(rows, bar));
-  const change = rows.filter(j => low.has(j.id) !== !!j.is_low);
+  const { rows: pairs } = await pool.query(`
+    SELECT joke_a_id AS a, joke_b_id AS b, CASE WHEN joke_a_id <> ALL(removed_ids) THEN joke_a_id WHEN joke_b_id <> ALL(removed_ids) THEN joke_b_id END AS kept
+    FROM potential_duplicates WHERE status = 'resolved' AND removed_ids <> '{}'
+  `);
+  const low = new Set(bar === null ? [] : lowQuality(rows, bar, pairs));
+  const change = rows.filter(j => !j.gone && low.has(j.id) !== !!j.is_low);
   if (change.length) await pool.query('UPDATE jokes SET is_low = 1 - is_low WHERE id = ANY($1)', [change.map(j => j.id)]);
   return { bar, hidden: low.size };
 }

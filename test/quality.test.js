@@ -23,3 +23,16 @@ test('only the best telling of a joke stays', () => {
 test('a joke put back by hand always stays', () => {
   assert.deepStrictEqual(lowQuality([j(1, 3, { visible: 'shown' }), j(2, 9, { same: ['wocka_1'] })], 7), [2]);
 });
+
+test('a hidden telling does not come back when a better one is taken off as a copy', () => {
+  const same = { same: ['wocka_1'] };
+  // 2 was the best, then the duplicates list kept 4 instead; 1 and 3 were hidden behind 2
+  const jokes = [j(1, 8), j(2, 9, { ...same, gone: true }), j(3, 8.5, same), j(4, 7.5)];
+  assert.deepStrictEqual(lowQuality(jokes, 7, [{ a: 2, b: 4, kept: 4 }]), [1, 3]);
+});
+
+test('a hidden telling does not replace a joke that was taken off', () => {
+  assert.deepStrictEqual(lowQuality([j(1, 8), j(2, 9, { same: ['wocka_1'], gone: true }), j(3, 9.5, { same: ['wocka_1'] })], 7), [1]);
+  assert.deepStrictEqual(lowQuality([j(1, 8), j(2, 9, { same: ['wocka_1'], gone: true })], 7), [1]);
+  assert.deepStrictEqual(lowQuality([j(1, 8, { visible: 'shown' }), j(2, 9, { same: ['wocka_1'], gone: true })], 7), []);
+});
