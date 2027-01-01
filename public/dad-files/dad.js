@@ -38,9 +38,10 @@
     [200, 'Tells it at the wedding', 'Somebody gave him the microphone.'],
     [400, 'Grand dad', 'Same jokes, new audience.']
   ];
+  const levelOf = n => LEVELS.filter(l => n >= l[0]).length - 1; // not findLast: phones from before 2022 don't have it
   const heard = new Set((store.get('haha_dad') || '').split(',').map(Number).filter(n => notes.has(n)));
   function showLevel(before) {
-    const n = heard.size, at = LEVELS.filter(l => n >= l[0]).length - 1, next = LEVELS[at + 1];
+    const n = heard.size, at = levelOf(n), next = LEVELS[at + 1];
     $('heard').textContent = n;
     $('tape').style.setProperty('--t', next ? (n - LEVELS[at][0]) / (next[0] - LEVELS[at][0]) : 1);
     const p = $('level');
@@ -372,7 +373,7 @@
     await checkMember(); // the newest numbers
     if (!member) return askLogin();
     $('cardName').textContent = member.name;
-    $('cardLevel').textContent = LEVELS.filter(l => heard.size >= l[0]).pop()[1];
+    $('cardLevel').textContent = LEVELS[levelOf(heard.size)][1];
     $('cardSince').textContent = 'Member since ' + new Date(member.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
     $('cardHeard').textContent = heard.size;
     $('cardGroans').textContent = member.groans;
