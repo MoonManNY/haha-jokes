@@ -201,7 +201,7 @@ ${videos.length ? `
 <h2 id="videosTitle"><span class="label red">Dad joke videos</span></h2>
 <p class="lead">Dad filmed these with the phone upright. He has been told.</p>
 <ul class="reel">
-${videos.map(({ joke, video }) => `<li data-joke="${joke.id}"><video src="${esc(video.url)}" poster="${esc(video.poster)}" preload="none" playsinline controls aria-label="${esc(safeTitle(joke))}"></video><p>${esc(safeTitle(joke))}</p></li>`).join('\n')}
+${videos.map(({ joke, video }) => `<li data-joke="${joke.id}"><video src="${esc(video.url)}" data-poster="${esc(video.poster)}" preload="none" playsinline controls aria-label="${esc(safeTitle(joke))}"></video><p>${esc(safeTitle(joke))}</p></li>`).join('\n')}
 </ul>
 </section>` : ''}
 <section class="chest-wrap" aria-labelledby="chestTitle">
