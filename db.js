@@ -31,6 +31,7 @@ const SCAN_SOURCES = {
   builtin: 'builtin'
 };
 const { findSimilarPairs, KnownJokes } = require('./similar');
+const { visitorsFirst } = require('./visitors-first');
 const { lowQuality, MIN_VOTES } = require('./quality');
 const { picks: dadPicks } = require('./dad-list');
 const { recommend } = require('./recommend');
@@ -544,10 +545,8 @@ function loadKnownJokes() {
     const { rows } = await pool.query(`
       SELECT id, story || ' ' || punchline AS text FROM jokes
       UNION ALL SELECT NULL, story || ' ' || punchline FROM deleted_jokes`);
-    for (let i = 0; i < rows.length; i++) {
-      known.add(rows[i].id, rows[i].text);
-      if (i % 200 === 199) await new Promise(setImmediate); // lets the site answer visitors
-    }
+    const pause = visitorsFirst();
+    for (const { id, text } of rows) { known.add(id, text); await pause(); }
     return known;
   })().catch(e => { knownJokes = null; throw e; });
   return knownJokes;
@@ -1878,10 +1877,10 @@ async function findCleanups() {
        OR (j.title = f.new_title AND j.story = f.new_story AND j.punchline = f.new_punchline)
     ORDER BY j.id
   `);
-  const fixes = [];
-  for (let i = 0; i < rows.length; i++) {
-    if (i % 200 === 199) await new Promise(setImmediate); // lets the site answer visitors in between
-    const before = rows[i], after = cleanJoke(before);
+  const fixes = [], pause = visitorsFirst();
+  for (const before of rows) {
+    await pause();
+    const after = cleanJoke(before);
     if ((before.title || '') !== after.title || before.story !== after.story || before.punchline !== after.punchline) {
       fixes.push({ id: before.id, before, after, visible: isVisible(before, after) });
     }
