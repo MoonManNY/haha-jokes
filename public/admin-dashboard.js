@@ -151,7 +151,7 @@ const ENDS = { really: 'Rated Really funny', funny: 'Rated Funny', not: 'Rated N
 const FIXES = ['Fix spelling and grammar', 'Make it shorter', 'Make it funnier', 'Better punchline', 'Better title', 'Make it cleaner', 'Update old words'];
 const player = m => m.kind === 'video' ? `<video class="big-video" controls playsinline preload="none" poster="/video/${esc(m.file.replace(/\.mp4$/, '.jpg'))}" src="/video/${esc(m.file)}"></video>`
   : `<audio controls preload="none" src="/audio/${esc(m.file)}" style="width:100%"></audio>`;
-const playAs = (joke, m, name = m.kind === 'video' ? '▶ Play the video' : '▶ Play it as visitors see it') => `<button class="pill on" data-joke="${joke}" data-play="${m.kind}" data-url="/${m.kind === 'video' ? 'video' : 'audio'}/${esc(m.file)}" onclick="playJoke(this)">${name}</button>`;
+const playAs = (joke, m, name = m.kind === 'video' ? 'Play it big and rate it' : 'Play it and rate it') => `<button class="pill on" data-joke="${joke}" data-play="${m.kind}" data-url="/${m.kind === 'video' ? 'video' : 'audio'}/${esc(m.file)}" onclick="playJoke(this)">${name}</button>`;
 
 function stateOf(j) {
   if (j.is_pending) return ['Sent in, waiting for you', ''];
@@ -170,6 +170,7 @@ async function showItem(kind, id) {
   if (location.hash !== `#${kind}/${id}`) return; // somebody went on already
   if (d.error) { at.innerHTML = `${back()}<div class="empty">${d.error === 'Not found' ? 'This joke is no longer in the database. Its history is still on the History page.' : esc(d.error)}</div>`; return; }
   item = d;
+  voicePlayer.pause(); // its button is about to go
   if (kind === 'joke') at.innerHTML = jokePage(d); else at.innerHTML = mediaPage(d, kind);
 }
 const refresh = () => { const [kind, id] = location.hash.slice(1).split('/'); if (['joke', 'recording', 'video'].includes(kind)) showItem(kind, id); loadReports(); };
@@ -230,6 +231,9 @@ function secondLook(x) {
     + row('Weak points', x.flags?.join(', ') || 'none found') + row('Seen on Reddit', x.posts && `${many(x.posts, 'time')}, at most ${many(x.best, 'vote')}`));
 }
 
+// Plays the recording right here, without the play window. Plays in the admin page are never counted.
+const hearHere = m => m.kind === 'video' ? '' : `<button class="pill on hear-here" data-url="/audio/${esc(m.file)}" onclick="hear(this)"><span class="go" aria-hidden="true">▶</span> Listen <small>${length(m.seconds)}, ${esc(m.performer || 'recording')}</small></button>`;
+
 function jokePage(d) {
   const j = d.joke, s = d.scan || j.scan || {}, v = votesOf(d), rated = v.really + v.funny + v.not, seen = d.seen, [state, tone] = stateOf(j);
   const listens = d.listens.reduce((a, l) => a + l.presses, 0), heard = d.listens.reduce((a, l) => a + l.finished, 0), video = d.plays.find(p => p.kind === 'video');
@@ -238,14 +242,17 @@ function jokePage(d) {
   return `${back()}<p class="d-soft">Joke number ${j.id}</p>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:4px 0 16px"><h2 class="d-big">${esc(title(j))}</h2><span class="d-tag ${tone}">${state}</span></div>
     <div class="d-two" style="margin-top:0">
-      <div><div class="joke-text">${esc(j.story)}</div><p class="joke-last">${esc(j.punchline)}</p>
+      <div>${live.map(hearHere).join('')}<div class="joke-text">${esc(j.story)}</div><p class="joke-last">${esc(j.punchline)}</p>
+        ${live.filter(m => m.kind === 'video').map(m => `<div class="here">${player(m)}</div>`).join('')}
         <div class="pills" style="margin-top:18px">
           <button class="pill on" onclick="openEdit(${j.id})">Edit the text</button>
           ${d.can_tidy ? `<button class="pill" onclick="tidy(${j.id})">Fix the spacing now</button>` : ''}
           ${j.is_archived ? `<button class="pill" onclick="onSite(${j.id}, true)">Put it on the site</button>` : `<button class="pill red" onclick="onSite(${j.id}, false)">Take it off the site</button>`}
           ${live.map(m => playAs(j.id, m)).join('\n          ')}
-          <a class="pill" href="/share/${j.id}" target="_blank" rel="noopener">See it as a visitor</a>
-        </div><p class="d-msg" id="itemMsg" role="status"></p></div>
+        </div><p class="d-msg" id="itemMsg" role="status"></p>
+        ${d.sites.haha ? `<div class="pills"><a class="pill" href="/admin/visit/haha?joke=${j.id}" target="_blank" rel="noopener">See it on HaHa.com ↗</a>${d.sites.laughdad ? `
+          <a class="pill" href="/admin/visit/laughdad?joke=${j.id}" target="_blank" rel="noopener">See it on LaughDad.com ↗</a>` : ''}</div>
+        <p class="d-soft" style="margin-top:8px">The real page, as a new visitor gets it. Nothing you do there is counted or saved.</p>` : ''}</div>
       ${askBox({ ...j, talk: d.asks.filter(a => !a.taken_back).reverse() })}
     </div>
     <div class="d-grid" style="margin-top:16px">
@@ -373,7 +380,7 @@ function mediaPage(d, kind) {
   const [w, s, n] = m.words ? compare(`${j.story}\n\n${j.punchline}`, m.words) : [], verb = audio ? 'Read' : 'Acted';
   return `${back()}<p class="d-soft">${audio ? 'Recording' : 'Video'} of joke number ${j.id}</p>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:4px 0 16px"><h2 class="d-big">${esc(title(j))}</h2>${m.removed_at ? `<span class="d-tag bad">Taken off ${when(m.removed_at)}</span>` : ''}</div>
-    <div class="d-two" style="margin-top:0"><div>${m.removed_at ? empty('The file is no longer on the site. Its data is kept.') : `${audio ? '' : player(m)}<div class="pills" style="margin:0 0 14px">${playAs(d.joke.id, m, audio ? undefined : '▶ Play it big and rate it')}</div>${audio ? player(m) : ''}`}${audio && d.pics.length ? `<div style="display:flex;gap:20px;margin-top:16px">${d.pics.map((p, i) => `<figure style="margin:0;text-align:center">${art(p, ' width="96" height="96"')}<figcaption class="d-soft">${i ? 'With the last word' : 'During the story'}</figcaption></figure>`).join('')}</div>` : ''}</div>
+    <div class="d-two" style="margin-top:0"><div>${m.removed_at ? empty('The file is no longer on the site. Its data is kept.') : `${audio ? '' : player(m)}<div class="pills" style="margin:0 0 14px">${playAs(d.joke.id, m, audio ? '▶ Play it and rate it' : '▶ Play it big and rate it')}</div>${audio ? player(m) : ''}`}${audio && d.pics.length ? `<div style="display:flex;gap:20px;margin-top:16px">${d.pics.map((p, i) => `<figure style="margin:0;text-align:center">${art(p, ' width="96" height="96"')}<figcaption class="d-soft">${i ? 'With the last word' : 'During the story'}</figcaption></figure>`).join('')}</div>` : ''}</div>
       ${box('About it', plainRow(`${verb} by`, m.performer || 'unknown', m.performer && `#${audio ? 'voices' : 'characters'}`) + plainRow('Length', length(m.seconds)) + plainRow('Added', when(m.added_at)) + plainRow('File', m.file)
         + plainRow('The joke', title(j), `#joke/${j.id}`) + d.media.filter(x => x.kind !== kind && !x.removed_at).map(x => plainRow(x.kind === 'video' ? 'Its video' : 'Its recording', x.performer, `#${x.kind}/${j.id}`)).join(''))}</div>
     <div class="d-grid" style="margin-top:14px">${tile('Played', num(plays), p.people ? `by ${many(p.people, 'person', 'people')} *` : 'by visitors')}${tile('To the end', pct(ends, plays), `${num(ends)} of ${num(plays)}`)}
@@ -392,10 +399,11 @@ let playingBtn = null;
 const rest = () => { if (playingBtn) playingBtn.querySelector('.go').textContent = '▶'; playingBtn = null; };
 voicePlayer.addEventListener('ended', rest);
 voicePlayer.addEventListener('pause', rest);
+document.addEventListener('play', e => { if (e.target.matches('video')) voicePlayer.pause(); }, true);
 function hear(btn) {
   if (playingBtn === btn) return voicePlayer.pause();
   voicePlayer.pause(); rest();
-  document.querySelectorAll('.m-pic video').forEach(v => v.pause());
+  document.querySelectorAll('.m-pic video, .big-video').forEach(v => v.pause());
   voicePlayer.src = btn.dataset.url;
   playingBtn = btn; btn.querySelector('.go').textContent = '❚❚';
   voicePlayer.play().catch(e => { if (e.name !== 'AbortError') { rest(); btn.title = 'This recording could not be played'; } });
@@ -568,7 +576,8 @@ function itemHistory(d) {
 }
 
 // ── The play window ───────────────────────────────────────────
-// Shows the joke as visitors see it, in a frame (/admin/stage/ID), with rating buttons for the admin under it
+// Shows the joke's card from HaHa.com in a frame (/admin/stage/ID), with rating buttons for the admin under it.
+// The whole page, as visitors get it: /admin/visit
 const SAID = { really: 'Really funny', funny: 'Funny', not: 'Not funny' };
 let onStage = null; // the joke in the window, and the play buttons of the list it came from
 function playJoke(btn) {
@@ -586,7 +595,7 @@ async function stageShow(line, n) {
   onStage = { line, n, id };
   $('stageWin').classList.toggle('big', video); // a video is upright: it fills the height, with the buttons beside it
   $('stageWin').innerHTML = `<div class="st-top"><h2 id="stageName">Joke ${id}</h2><button class="pill" onclick="$('stageWin').close()">Close</button></div>
-    ${video ? `<video controls autoplay playsinline poster="${esc(url.replace(/\.mp4$/, '.jpg'))}" src="${esc(url)}"></video>` : `<iframe src="/admin/stage/${id}?play=audio" title="The joke as visitors see it" allow="autoplay"></iframe>`}
+    ${video ? `<video controls autoplay playsinline poster="${esc(url.replace(/\.mp4$/, '.jpg'))}" src="${esc(url)}"></video>` : `<iframe src="/admin/stage/${id}?play=audio" title="The joke&#39;s card on HaHa.com" allow="autoplay"></iframe>`}
     <div class="st-side">    <div class="st-rate" id="stageRate" role="group" aria-label="Your rating as admin">${Object.entries({ not: '😑', funny: '😄', really: '🤣' }).map(([k, e]) => `<button data-rate="${k}" aria-pressed="false" onclick="stageRate('${k}')"><em aria-hidden="true">${e}</em>${SAID[k]}</button>`).join('')}</div>
     <p class="d-msg" id="stageMsg" role="status"></p>
     <div class="pills">${line.length > 1 ? `<button class="pill" onclick="stageGo(-1)"${n ? '' : ' disabled'}>‹ Previous</button><button class="pill" onclick="stageGo(1)"${n < line.length - 1 ? '' : ' disabled'}>Next ›</button>` : ''}<a class="pill" href="#joke/${id}" onclick="$('stageWin').close()">Everything about it</a></div></div>`;
