@@ -4,7 +4,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const show = $('show'), dad = $('dad'), cover = $('cover'), pic = $('pic');
-  const { jokes, heard: known } = JSON.parse($('jokes').textContent);
+  const { jokes, heard: known, member } = JSON.parse($('jokes').textContent);
   const byId = new Map(jokes.map(j => [j.id, j]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'nonstop', ...more }] }));
@@ -17,18 +17,19 @@
   function toast(text) { $('toast').textContent = text; clearTimeout(toastOff); toastOff = setTimeout(() => { $('toast').textContent = ''; }, 3500); }
 
   // ── What you heard ──────────────────────────────────────────
-  // haha_nonstop: how often you heard them all, and what you heard since. What you heard on /dad (haha_dad) and what
-  // the server knows count the first time around.
+  // haha_nonstop: how often you heard them all, and what you heard since. What you heard on the other
+  // dad pages (heard.js) and what the server knows count the first time around.
   const numbers = s => (s || '').split(',').map(Number);
   const [round, mine] = (store.get('haha_nonstop') || '0:').split(':');
   let rounds = Number(round) || 0;
-  const heard = new Set([...numbers(mine), ...(rounds ? [] : [...known, ...numbers(store.get('haha_dad'))])].filter(id => byId.has(id)));
+  const before = dadHeard.start(known, member);
+  const heard = new Set([...numbers(mine), ...(rounds ? [] : [...before])].filter(id => byId.has(id)));
   const keep = () => store.set('haha_nonstop', `${rounds}:${[...heard].join()}`);
   function hear(id) {
     if (heard.has(id)) return;
     heard.add(id);
     keep();
-    store.set('haha_dad', [...new Set([...numbers(store.get('haha_dad')), id])].filter(Boolean).join());
+    dadHeard.add(id);
     tell('punchline', { joke: id, item: out ? 'sound' : 'silent' });
   }
 
@@ -66,8 +67,10 @@
     let left = jokes.filter(j => !heard.has(j.id) && j.id !== now);
     const over = !left.length;
     if (over) { heard.clear(); rounds++; if (now) heard.add(now); keep(); left = jokes.filter(j => j.id !== now); }
-    if (!now) { const quick = left.slice(0, 40).filter(j => j.seconds <= 8 && !j.mom); if (quick.length) left = quick; } // short, and by Dad: the first one decides whether they stay
-    return { joke: pick(left.slice(0, 25)), over };
+    const soon = left.filter(j => !j.late);
+    if (soon.length) left = soon;
+    if (!now) { const quick = left.filter(j => j.seconds <= 8 && !j.mom); if (quick.length) left = quick; } // short, and by Dad: the first one decides whether they stay
+    return { joke: dadHeard.mix(left), over };
   }
   // Brings the next recording and its pictures in before they are needed
   function prepare() {
@@ -125,6 +128,7 @@
     if (clip) URL.revokeObjectURL(clip);
     clip = next?.joke === j && next.blob ? URL.createObjectURL(next.blob) : null;
     voice.src = clip || j.url;
+    dadMouth(dad, clip ? next.blob : j.url, () => out ? voice.currentTime : clock);
     const started = voice.play();
     started?.then(() => {
       if (mine !== turn) return voice.pause();

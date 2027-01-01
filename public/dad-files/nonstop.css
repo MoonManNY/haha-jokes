@@ -54,14 +54,15 @@ header a{font:400 1.3rem/1 'Alfa Slab One',serif;text-decoration:none;padding:13
 .dad svg{position:absolute;left:0;top:0;height:calc(var(--dad)*1.24);width:auto;overflow:visible;transform-origin:50% 100%}
 .dad .who-mom,.dad[data-who=mom] .who-dad{display:none}.dad[data-who=mom] .who-mom{display:block}
 .dad .m{display:none}
-.dad[data-mood=tell] .m-tell,.dad[data-mood=flat] .m-flat,.dad:is([data-mood=grin],[data-mood=talk]) .m-open{display:block}
+.dad[data-mood=tell] .m-tell,.dad[data-mood=flat] .m-flat,.dad[data-mood=grin] .m-open{display:block}
 .brow,.head,.arm-right,.arm-left,.m-open{transform-box:fill-box;transition:transform .2s}
 .head{transform-origin:50% 100%}.arm-right{transform-origin:20% 6%}.m-open{transform-origin:50% 0}
 .dad[data-mood=grin] .brow{animation:wiggle .5s 3}
 .dad[data-mood=grin] .arm-right{transform:rotate(-38deg)}
 .dad[data-mood=grin] svg{animation:laugh .22s 5 alternate}
 .dad[data-mood=flat] .brow-r{transform:translateY(-10px) rotate(6deg)}
-.dad[data-mood=talk] .m-open{animation:talk .28s infinite alternate}
+/* mouth.js opens it with the sound */
+.dad[data-mood=talk] .m-open{transition:none}.dad[data-mood=talk].open .m-open,.dad[data-mood=talk]:not(.open) .m-tell{display:block}
 .dad[data-mood=talk] .head{animation:sway 1.6s infinite alternate ease-in-out}
 .eyes{animation:blink 5s infinite;transform-box:fill-box;transform-origin:50% 50%}
 
@@ -128,7 +129,6 @@ header a{font:400 1.3rem/1 'Alfa Slab One',serif;text-decoration:none;padding:13
 @keyframes wiggle{50%{transform:translateY(-13px)}}
 @keyframes laugh{to{transform:translateY(-3%)}}
 @keyframes sway{from{transform:rotate(-2deg)}to{transform:rotate(3deg)}}
-@keyframes talk{from{transform:scaleY(.3)}to{transform:scaleY(.95)}}
 @keyframes blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 @keyframes nudge{to{transform:translateY(-7px)}}
 @keyframes say{from{transform:scale(.6);opacity:0}}

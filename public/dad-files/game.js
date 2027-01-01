@@ -3,23 +3,22 @@
 (() => {
   const $ = id => document.getElementById(id);
   const room = $('room'), TO_WIN = 5;
-  const { jokes, heard: known } = JSON.parse($('jokes').textContent);
+  const { jokes, heard: known, member } = JSON.parse($('jokes').textContent);
   const byId = new Map(jokes.map(j => [j.id, j]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'game', ...more }] }));
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // ── Which joke ──────────────────────────────────────────────
-  const numbers = s => (s || '').split(',').map(Number).filter(Boolean);
-  let heard = new Set([...known, ...numbers(store.get('haha_dad'))].filter(id => byId.has(id)));
+  let heard = new Set([...dadHeard.start(known, member)].filter(id => byId.has(id)));
   function choose() {
     let left = jokes.filter(j => !heard.has(j.id) && j !== joke);
     if (!left.length) { heard = new Set(); left = jokes.filter(j => j !== joke); }
-    return pick(left.slice(0, 30));
+    return dadHeard.mix(left);
   }
   function hear(id) {
     heard.add(id);
-    store.set('haha_dad', [...new Set([...numbers(store.get('haha_dad')), id])].join());
+    dadHeard.add(id);
     tell('punchline', { joke: id });
   }
 

@@ -182,6 +182,17 @@ async function initDb() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
   // Ticked "also email me the 5 funniest jokes" when asking for the link
   await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS weekly BOOLEAN NOT NULL DEFAULT FALSE`);
+  // Asked for the daily dad joke along with the link: on which of our two sites (dad-daily.js)
+  await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS daily TEXT`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS dad_daily (
+      subscriber_id INTEGER PRIMARY KEY REFERENCES email_subscribers(id) ON DELETE CASCADE,
+      brand    TEXT NOT NULL,
+      token    TEXT NOT NULL UNIQUE DEFAULT gen_random_uuid()::text,
+      since    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_day DATE NOT NULL
+    )
+  `);
   // For logins asked for by an icon on an iPhone (see approveWaitingLogin)
   await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS wait_hash   TEXT`);
   await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS wait_sid    TEXT`);
@@ -1603,17 +1614,17 @@ async function inTransaction(work) {
 
 // Returns a token for the login email, or null if this address got one in the last minute or
 // 10 in the last day, so nobody can be flooded. Earlier links keep working until they expire.
-async function createLoginLink(email, weekly = false, waiting = {}) {
+async function createLoginLink(email, weekly = false, waiting = {}, daily = null) {
   const token = crypto.randomBytes(24).toString('base64url');
   return inTransaction(async client => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
     await client.query(`DELETE FROM login_links WHERE created_at < NOW() - INTERVAL '1 day'`);
     const { rowCount } = await client.query(`
-      INSERT INTO login_links (token_hash, email, weekly, wait_hash, wait_sid, wait_animal)
-      SELECT $1, $2, $3, $4, $5, $6
+      INSERT INTO login_links (token_hash, email, weekly, wait_hash, wait_sid, wait_animal, daily)
+      SELECT $1, $2, $3, $4, $5, $6, $7
       WHERE (SELECT COUNT(*) FROM login_links WHERE email = $2) < 10
         AND NOT EXISTS (SELECT 1 FROM login_links WHERE email = $2 AND created_at > NOW() - INTERVAL '1 minute')
-    `, [hashToken(token), email, weekly, waiting.code ? hashToken(waiting.code) : null, waiting.sid || null, waiting.animal || null]);
+    `, [hashToken(token), email, weekly, waiting.code ? hashToken(waiting.code) : null, waiting.sid || null, waiting.animal || null, daily]);
     return rowCount ? token : null;
   });
 }
@@ -1630,7 +1641,7 @@ async function redeemLoginLink(token, browserSid) {
     const { rows: [link] } = await client.query(`
       UPDATE login_links SET used_at = NOW()
       WHERE token_hash = $1 AND used_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
-      RETURNING email, weekly
+      RETURNING email, weekly, daily
     `, [hashToken(token)]);
     if (!link) return null;
 
@@ -1681,6 +1692,7 @@ async function redeemLoginLink(token, browserSid) {
     }
     // Clicking the link proves the address, so this needs no confirmation email. It never switches the email off.
     if (link.weekly) await setWeeklyEmail(sid, true, client);
+    if (link.daily) await setDailyDad(sid, link.daily, client);
     return sid;
   });
 }
@@ -1769,6 +1781,17 @@ async function setWeeklyEmail(sessionId, on, db = pool) {
     WHERE session_id = $1 AND logged_in_at IS NOT NULL
   `, on ? [sessionId, crypto.randomUUID()] : [sessionId]);
   return rowCount > 0;
+}
+
+// The daily dad joke, on with the name of the site it comes from, or off with null. The first one comes tomorrow.
+// False if nobody is logged in.
+async function setDailyDad(sessionId, brand, db = pool) {
+  const { rows: [who] } = await db.query('SELECT id FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL', [sessionId]);
+  if (!who) return false;
+  if (!brand) await db.query('DELETE FROM dad_daily WHERE subscriber_id = $1', [who.id]);
+  else await db.query(`INSERT INTO dad_daily (subscriber_id, brand, last_day) VALUES ($1, $2, (NOW() AT TIME ZONE 'America/New_York')::date)
+    ON CONFLICT (subscriber_id) DO UPDATE SET brand = EXCLUDED.brand`, [who.id, brand]);
+  return true;
 }
 
 // Days in a row with a rating, up to today or yesterday in the visitor's time zone
@@ -2852,7 +2875,7 @@ module.exports = {
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
-  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, sameJoke,
+  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, setDailyDad, sameJoke,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getWaitingLogin, approveWaitingLogin, collectWaitingLogin, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,

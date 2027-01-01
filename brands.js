@@ -11,8 +11,8 @@ const LAUGHDAD = { id: 'laughdad', name: 'LaughDad.com', site: 'https://www.laug
 const brandOf = req => /^(www\.)?laughdad\.com$/i.test(req.hostname || '') ? LAUGHDAD : HAHA;
 
 // What LaughDad.com answers to. Anything else would show HaHa.com.
-const PAGES = /^\/(privacy|robots\.txt|sitemap\.xml|(keep|oops|counter|privacy)\.js|(dad-files|audio|video|pics)\/.+|email\/dad\.png|login\/[^/]+|unsubscribe\/friend\/[^/]+)$/;
-const API = /^\/api\/(dad\/(me|heard|joke|more)|jokes\/\d+\/(rate|listen|why|email|og-image)|joke-emails\/[^/]+(\/answer)?|login(\/redeem)?|me(\/friends)?|nickname|seen(\/erase)?|oops|count)$/;
+const PAGES = /^\/(privacy|robots\.txt|sitemap\.xml|(keep|oops|counter|privacy)\.js|(dad-files|audio|video|pics)\/.+|email\/dad\.png|login\/[^/]+|unsubscribe\/(friend|daily)\/[^/]+)$/;
+const API = /^\/api\/(dad\/(me|heard|joke|more|day|daily)|jokes\/\d+\/(rate|listen|why|email|og-image)|joke-emails\/[^/]+(\/answer)?|login(\/redeem)?|me(\/friends)?|nickname|seen(\/erase)?|oops|count)$/;
 
 function laughDadOnly(req, res, next) {
   if (brandOf(req) !== LAUGHDAD) return next();
