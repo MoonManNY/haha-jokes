@@ -55,7 +55,8 @@ const adminRatings = require('./admin-ratings');
 const performers = require('./performers');
 const backup = require('./backup');
 const { report, watchAnswers, browserError } = require('./error-reports');
-const { readAnswers } = require('./answers');
+const { storeAnswers } = require('./answers');
+const { isRun, runOnly } = require('./run-access');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
@@ -149,6 +150,12 @@ function isAdmin(req) {
 function adminOnly(req, res, next) {
   if (isAdmin(req)) return next();
   res.status(403).json({ error: 'Open the admin page once, then try again', admin: false });
+}
+
+// The twice-daily run with its signature, or the admin
+function runOrAdmin(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  return isRun(req) ? next() : adminOnly(req, res, next);
 }
 
 // ── Rate limiters ─────────────────────────────────────────────
@@ -411,19 +418,22 @@ app.get('/api/jokes/search', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Imported jokes that still have to be checked. Open to all, so the daily check needs no password:
-// they are public jokes from other sites, and visitors' own submissions are never in this list.
-app.get('/api/jokes/waiting', async (_req, res) => {
-  res.set('X-Robots-Tag', 'noindex');
+// Imported jokes that still have to be checked, and John's notes for AI that wait for an answer. Only for
+// the twice-daily run that reads them, and for John (January 1, 2027).
+app.get('/api/jokes/waiting', runOrAdmin, async (_req, res) => {
   try { res.json(await getWaitingJokes()); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// John's notes for AI that wait for an answer. Open for the same reason: the daily run answers them, and
-// the admin page says that a note should only be about the joke.
-app.get('/api/jokes/ai-notes', async (_req, res) => {
-  res.set('X-Robots-Tag', 'noindex');
+app.get('/api/jokes/ai-notes', runOrAdmin, async (_req, res) => {
   try { res.json(await getAiNotes()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The run's answers to those notes (answers.js). They wait on the admin page for John.
+app.post('/api/run/answers', runOnly, async (req, res) => {
+  if (!Array.isArray(req.body.answers)) return res.status(400).json({ error: 'No answers' });
+  try { res.json({ stored: await storeAnswers(req.body.answers) }); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -1922,8 +1932,6 @@ initDb()
     const keepNumbers = () => counter.keepDailyNumbers({ recordings: clips.length, videos: videoIds().length, voices: new Set(clips.map(c => c.voice)).size });
     setTimeout(keepNumbers, 60 * 1000);
     setInterval(keepNumbers, 60 * 60 * 1000);
-    readAnswers();
-    setInterval(readAnswers, 10 * 60 * 1000);
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);

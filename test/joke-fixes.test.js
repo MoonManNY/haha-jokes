@@ -18,7 +18,7 @@ test('each answer belongs to one note, and says something or has a whole new tex
   }
 });
 
-test('answers read from GitHub are checked before they are used', () => {
+test('answers sent to the site are checked before they are used', () => {
   const { checked } = require('../answers');
   const good = { id: 5, asked: '2027-01-01T08:43:00.000Z', was: 'a'.repeat(32), answer: ' It is fine. ', verdict: 'fine' };
   assert.deepStrictEqual(checked(good), { ...good, answer: 'It is fine.', story: undefined, punchline: undefined });

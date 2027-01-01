@@ -1,11 +1,9 @@
-// Claude's answers to John's notes and to reported jokes. The daily run saves them in joke-fixes.json on
-// its own branch, and the site reads that file from there, so an answer needs no new version of the site.
+// Claude's answers to John's notes and to reported jokes. The twice-daily run keeps them in joke-fixes.json and
+// sends them to the site (tools/run.js), so an answer needs no new version of the site.
 // Everything in it is only shown on the admin page: a new text waits there until John approves it.
 const { applyFixes } = require('./db');
 const { cleanJoke } = require('./cleanup');
 
-const BRANCH = 'claude/project-thread-zlok6n';
-const SOURCE = `https://raw.githubusercontent.com/MoonManNY/haha-jokes/${BRANCH}/joke-fixes.json`;
 const VERDICTS = ['fine', 'repair', 'remove'];
 const words = (x, max) => typeof x === 'string' && x.trim() ? x.trim().slice(0, max) : undefined;
 
@@ -19,20 +17,11 @@ function checked(f) {
   return answer || story ? { id: f.id, asked: f.asked, was: f.was, story, punchline, answer, verdict } : null;
 }
 
-let failed = false;
-async function readAnswers() {
-  try {
-    const res = await fetch(SOURCE, { signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(`GitHub said ${res.status}`);
-    const list = await res.json();
-    if (!Array.isArray(list)) throw new Error('not a list');
-    const n = await applyFixes(list.map(checked).filter(Boolean));
-    if (n) console.log(`[Answers] Stored ${n} new answers from Claude`);
-    failed = false;
-  } catch (e) {
-    if (!failed) console.warn('[Answers] Could not read them, trying again every 10 minutes:', e.message);
-    failed = true;
-  }
+// list: what the run sent. Gives how many of them were new.
+async function storeAnswers(list) {
+  const n = await applyFixes(list.map(checked).filter(Boolean));
+  if (n) console.log(`[Answers] Stored ${n} new answers from Claude`);
+  return n;
 }
 
-module.exports = { readAnswers, checked };
+module.exports = { storeAnswers, checked };
