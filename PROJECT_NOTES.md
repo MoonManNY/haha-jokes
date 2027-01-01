@@ -24,7 +24,9 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
       see `MIN_CATEGORY_JOKES` in `db.js`)
 - [x] Collection filtering (separate pill row)
 - [x] Submit a joke form with rate limiting (5/hr per IP)
-- [x] Toast notifications (pinned to bottom of screen)
+- [x] Punchlines stay covered everywhere until somebody asks: `coveredPunch` in `public/index.html`, and in `server.js` for the other pages (`public/cover.js`, `public/cover.css`)
+- [x] The Back button closes a pop-up or goes back to the jokes before it leaves the site (`stepIn` in `public/index.html`)
+- [x] Toast notifications (at the bottom; on the play page of a phone at the top, so they don't cover the rating buttons)
 - [x] Share joke — `/share/:id` server-rendered with full OG tags
 - [x] Share pop-up: email it to a friend (login needed, limits in `JOKE_EMAILS` in `db.js`, the friend can
       answer Funny or Not funny, which the sender hears about, and can stop these emails;
@@ -35,6 +37,9 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] PWA (service worker registered, installable)
 - [x] Joke topics for Google, `/jokes` and `/jokes/dad-jokes` and so on (`topics.js`): only checked jokes with
       finished text, no NSFW. A topic opens by itself at 20 jokes
+- [x] The dad jokes site, `/dad` (`dad.js`, `dad-drawings.js`, `public/dad-files/`): Dad tells a joke, people hold a button to groan
+      (short = Funny, long = Really Funny), recordings, videos, every dad joke in a tool chest, lunch box notes to print.
+      New checked jokes in the category Dad Jokes show up by themselves. A video of another category joins with `"dad": true` in `joke-video.json`. `/jokes/dad-jokes` leads here
 - [x] Sitemap — `/sitemap.xml`: topics and checked jokes. Unchecked jokes, and everything on a railway.app
       address, tell Google not to list them. Once `APP_URL` is https://haha.com the links name that address
 - [x] PNG og:image generated server-side via `@resvg/resvg-js` (no native deps)

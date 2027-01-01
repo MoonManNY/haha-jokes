@@ -10,7 +10,7 @@ const {
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getExplainedIds, getExplainer, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
+  getAdminStats, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken, getReader,
@@ -32,7 +32,8 @@ const {
 const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
-const { openTopics, topicPage, topicList } = require('./topics');
+const { openTopics, topicPage, topicList, pathOf } = require('./topics');
+const { dadPage } = require('./dad');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
@@ -47,6 +48,8 @@ const looks = require('./looks');
 const members = require('./members');
 const counter = require('./counter');
 const dashboard = require('./dashboard');
+const browser = require('./joke-browser');
+const adminRatings = require('./admin-ratings');
 const performers = require('./performers');
 const backup = require('./backup');
 const { report, watchAnswers, browserError } = require('./error-reports');
@@ -65,6 +68,9 @@ function escHtml(s) {
   return String(s || '').replace(/&(?!#?\w+;)/g, '&amp;')
     .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+// On the pages outside the main page too, a punchline waits until somebody asks for it (public/cover.js)
+const coveredPunch = punchline => punchline ? `<div class="punch covered" role="button" tabindex="0" aria-label="Show the punchline">${escHtml(punchline)}</div>` : '';
+const COVER = '<link rel="stylesheet" href="/cover.css"/><noscript><style>.covered{color:#ffb347!important;text-shadow:none!important}.covered::before{display:none!important}</style></noscript><script src="/cover.js" defer></script>';
 // JSON that is safe inside a <script> tag
 function jsonForScript(obj) { return JSON.stringify(obj).replace(/</g, '\\u003c'); }
 // The jokes we can explain: they get the DGI button (public/dgi.js). Notes only change at a start, in initDb.
@@ -197,6 +203,15 @@ const mainPage = (req, res) => {
       .replace('</head>', () => `${own ? `<link rel="stylesheet" href="/looks/${look}.css"/>` : ''}</head>`)
       .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`));
 };
+// One joke as a visitor sees it, also one that is off the site, for the play window of the admin page
+app.get('/admin/stage/:id(\\d+)', adminAuth, async (req, res) => {
+  const joke = await getJokeById(Number(req.params.id)).catch(() => null);
+  if (!joke) return res.status(404).send('This joke is no longer in the database.');
+  const page = { look: 'today', preview: true, open: looks.openLooks(), stage: { joke: publicJoke(joke), play: req.query.play === 'video' ? 'video' : 'audio' } };
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html')
+    .send(INDEX.replace('<html lang="en">', '<html lang="en" data-look="today">').replace('</head>', () => '<link rel="stylesheet" href="/stage.css"/></head>')
+      .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script><script src="/stage.js"></script>`));
+});
 app.get('/', mainPage);
 // The name as the file server will read it: a%2emp4 is a.mp4 too
 const fileName = p => { try { return path.basename(decodeURIComponent(p)); } catch (e) { return ''; } };
@@ -406,8 +421,8 @@ app.get('/api/jokes/ai-notes', async (_req, res) => {
 });
 
 // Joke of the Day
-app.get('/api/jokes/daily', async (_req, res) => {
-  try { res.json(publicJoke(await getDailyJoke())); }
+app.get('/api/jokes/daily', async (req, res) => {
+  try { res.json(publicJoke(await getDailyJoke(req.sid))); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -624,17 +639,22 @@ app.get('/api/admin/stats', async (_req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Admin: list jokes (paginated)
-app.get('/api/admin/jokes', async (req, res) => {
-  try {
-    res.json(await getAdminJokes({
-      page:   parseInt(req.query.page)  || 1,
-      search: req.query.search          || '',
-      filter: req.query.filter          || 'all',
-      limit:  parseInt(req.query.limit) || 25
-    }));
-  } catch (e) { res.status(500).json({ error: e.message }); }
+// Admin: the Jokes section. One line for every joke, a search in their texts, saved lists, and many jokes at once
+app.get('/api/admin/jokes-index', async (req, res) => {
+  try { await browser.sendIndex(req, res); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
+dashboardApi('jokes-find', async req => ({ ids: await browser.findJokes(req.query.q) }));
+const browserApi = (method, path, work) => app[method](`/api/admin/${path}`, async (req, res) => {
+  try { const r = await work(req); res.status(r.error ? 400 : 200).json(r); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+browserApi('get', 'jokes/:id(\\d+)/rating', req => adminRatings.getRatings(Number(req.params.id), adminRatings.adminName(req)));
+browserApi('post', 'jokes/:id(\\d+)/rating', req => adminRatings.rateAsAdmin(Number(req.params.id), adminRatings.adminName(req), req.body.rating ?? null));
+browserApi('post', 'joke-lists', req => browser.saveList(req.body.name, req.body.filters));
+browserApi('delete', 'joke-lists/:id(\\d+)', req => browser.dropList(Number(req.params.id)));
+browserApi('post', 'jokes-many', req => browser.changeMany(req.body.ids, String(req.body.what), req.body.value));
+browserApi('post', 'jokes-many/:id(\\d+)/undo', req => browser.undoMany(Number(req.params.id)));
 
 // Admin: one joke, including pending submissions
 app.get('/api/admin/jokes/:id(\\d+)', async (req, res) => {
@@ -1193,6 +1213,7 @@ app.get('/likes/:id', async (req, res) => {
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="robots" content="noindex"/>
 <title>Jokes ${name} likes — HaHa.com</title>
+${COVER}
 <meta property="og:title" content="The jokes ${name} likes"/>
 <meta property="og:description" content="Follow people with good taste in jokes on HaHa.com."/>
 <meta property="og:site_name" content="HaHa.com"/>
@@ -1247,7 +1268,7 @@ footer{text-align:center;padding-top:24px}
   ${jokes.map(asShown).map((j, i) => `<article id="j${i + 1}">
     <div class="mark">${EMAIL_RATINGS[j.rating]}</div>
     <div class="story">${escHtml(j.story)}</div>
-    ${j.punchline ? `<div class="punch">${escHtml(j.punchline)}</div>` : ''}
+    ${coveredPunch(j.punchline)}
     ${one ? '' : `<a href="/?joke=${j.id}">Rate it yourself</a>`}
   </article>`).join('')}
   ${one && jokes.length ? `<div class="rate" id="rate" hidden>${Object.entries(EMAIL_RATINGS).reverse().map(([r, label]) => `<button data-r="${r}">${label}</button>`).join('')}</div>
@@ -1419,7 +1440,7 @@ app.get('/share/:id(\\d+)', async (req, res) => {
     }
     const title   = escHtml(safeTitle(joke) || joke.category);
     const preview = joke.story.split('\n\n')[0].replace(/\n/g, ' ').substring(0, 220);
-    const desc    = escHtml((preview + (joke.punchline && ' …' + joke.punchline)).substring(0, 300));
+    const desc    = escHtml(preview); // never the punchline: Google and link previews show this
     const url     = `${siteUrl(req)}/share/${joke.id}`;
     // ?by= names the person who shared it, if they have a page
     const by      = req.query.by ? await getPage(String(req.query.by)) : null;
@@ -1444,6 +1465,7 @@ ${checked ? '' : '<meta name="robots" content="noindex"/>\n'}<link rel="canonica
 <meta property="og:image:height" content="630"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="theme-color" content="#ff3c6e"/>
+${COVER}
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;
@@ -1472,7 +1494,7 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
     <div class="cat">${escHtml(joke.category)}</div>
     <h1>${title}</h1>
     <div class="story">${escHtml(joke.story).replace(/\n/g,'<br>')}</div>
-    ${joke.punchline ? `<div class="punch">${escHtml(joke.punchline)}</div>` : ''}
+    ${coveredPunch(joke.punchline)}
     <a class="cta" href="/?joke=${joke.id}">Rate it and get another &#8594;</a>
   </div>
   <p class="brand">HaHa.com — The World's Funniest Jokes<br/><a href="/?join=1">Join for free</a></p>
@@ -1505,9 +1527,9 @@ app.get('/daily', async (req, res) => {
     const host     = siteUrl(req);
     const dailyUrl = `${host}/daily`;
     const imgUrl   = `${host}/api/jokes/${joke.id}/og-image?v=2`;
-    const dateStr  = new Date().toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', year:'numeric' });
+    const dateStr  = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday:'long', month:'long', day:'numeric', year:'numeric' });
     const title    = escHtml(safeTitle(joke) || joke.category);
-    const desc     = escHtml((joke.story.split('\n\n')[0].substring(0, 200) + (joke.punchline && ' … ' + joke.punchline)).substring(0, 300));
+    const desc     = escHtml(joke.story.split('\n\n')[0].substring(0, 200)); // never the punchline
     res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1527,6 +1549,7 @@ app.get('/daily', async (req, res) => {
 <meta name="twitter:description" content="${joke.punchline ? 'Tap for the punchline.' : 'Tap to read it all.'}"/>
 <meta name="twitter:image" content="${imgUrl}"/>
 <meta name="theme-color" content="#ff3c6e"/>
+${COVER}
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;
@@ -1538,18 +1561,18 @@ body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;
   background:linear-gradient(90deg,#7b61ff,#ff3c6e,#ffb347)}
 .jotd{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:2px;
   color:#ff3c6e;margin-bottom:4px}
-.date{font-size:12px;color:#55557a;margin-bottom:14px}
+.date{font-size:14px;color:#a6a6c4;margin-bottom:14px}
 .cat{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;
   color:#7b61ff;margin-bottom:10px}
 h1{font-size:1.2rem;font-weight:900;color:#fff;margin-bottom:14px;line-height:1.3}
 .story{color:#b8b8cc;line-height:1.8;font-size:.95rem;margin-bottom:14px}
 .punch{white-space:pre-line;background:rgba(255,179,71,.07);border-left:3px solid #ffb347;border-radius:0 10px 10px 0;
   padding:14px 16px;color:#ffb347;font-weight:700;font-style:italic;line-height:1.5;margin-bottom:20px}
-.countdown{font-size:.8rem;color:#55557a;margin-bottom:16px}
+.countdown{font-size:.9rem;color:#a6a6c4;margin-bottom:16px}
 .countdown span{color:#b39ddb;font-weight:700}
 .cta{display:inline-block;background:linear-gradient(135deg,#7b61ff,#ff3c6e);color:#fff;
   text-decoration:none;padding:12px 28px;border-radius:50px;font-weight:800;font-size:.95rem;margin-bottom:8px}
-.brand{font-size:.8rem;color:#55557a;margin-top:12px}
+.brand{font-size:.9rem;color:#a6a6c4;margin-top:12px}
 </style>
 </head>
 <body>
@@ -1560,7 +1583,7 @@ h1{font-size:1.2rem;font-weight:900;color:#fff;margin-bottom:14px;line-height:1.
     <div class="cat">${escHtml(joke.category)}</div>
     <h1>${title}</h1>
     <div class="story">${escHtml(joke.story).replace(/\n/g,'<br>')}</div>
-    ${joke.punchline ? `<div class="punch">${escHtml(joke.punchline)}</div>` : ''}
+    ${coveredPunch(joke.punchline)}
     <div class="countdown">Next joke in <span id="timer">…</span></div>
     <a class="cta" href="/?joke=${joke.id}">Read & Rate on HaHa.com &#8594;</a>
   </div>
@@ -1568,9 +1591,9 @@ h1{font-size:1.2rem;font-weight:900;color:#fff;margin-bottom:14px;line-height:1.
 </div>
 <script>
 function tick() {
-  const now = new Date(), midnight = new Date(now);
-  midnight.setHours(24,0,0,0);
-  const d = midnight - now;
+  // Midnight in New York, when the next joke arrives
+  const [nh, nm, ns] = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/New_York' }).split(':').map(Number);
+  const d = ((24 - nh) * 3600 - nm * 60 - ns) * 1000;
   const h = Math.floor(d/3600000), m = Math.floor(d%3600000/60000), s = Math.floor(d%60000/1000);
   document.getElementById('timer').textContent = h+'h '+m+'m '+s+'s';
 }
@@ -1769,6 +1792,18 @@ app.get('/jokes', async (req, res) => {
   catch (e) { res.redirect('/'); }
 });
 
+// The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
+app.get('/dad', async (req, res) => {
+  try {
+    const { jokes, topics } = await checkedJokes();
+    const topic = topics.find(t => t.path === '/dad');
+    if (!topic) return res.redirect('/jokes');
+    res.set('Cache-Control', 'no-cache').send(dadPage({
+      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null }));
+  } catch (e) { res.locals.error = e; res.redirect('/'); }
+});
+app.get(['/jokes/dad-jokes', '/dads', '/dad-jokes', '/dadjokes'], (_req, res) => res.redirect(301, '/dad'));
+
 app.get('/jokes/:slug', async (req, res) => {
   try {
     const { topics } = await checkedJokes();
@@ -1783,7 +1818,7 @@ app.get('/jokes/:slug', async (req, res) => {
 app.get('/sitemap.xml', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
-    const pages = ['/', '/daily', '/jokes', ...topics.map(t => `/jokes/${t.slug}`), ...jokes.map(j => `/share/${j.id}`)];
+    const pages = ['/', '/daily', '/jokes', ...topics.map(pathOf), ...jokes.map(j => `/share/${j.id}`)];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
@@ -1820,6 +1855,8 @@ initDb()
   // The site must work without the counter
   .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
   .then(() => performers.initPerformers().catch(err => console.warn('[Performers] Could not start:', err.message)))
+  .then(() => browser.initJokeBrowser().catch(err => console.warn('[Jokes] Could not start:', err.message)))
+  .then(() => adminRatings.initAdminRatings().catch(err => console.warn('[Admin ratings] Could not start:', err.message)))
   .then(() => purgeHatefulJokes().catch(err => console.warn('[DB] Purge warning:', err.message)))
   .then(() => {
     startScraper(10 * 60 * 1000);   // scrape every 10 minutes

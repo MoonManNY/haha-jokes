@@ -69,7 +69,7 @@ button.m-pic{cursor:pointer}
 .m-info strong a:hover{text-decoration:underline}
 .m-info small{display:block;color:#a9a9c6;font-size:.8rem;margin-top:4px}
 .m-who{color:#b3a4ff;font-weight:700}
-.big-video{width:min(100%,300px);border-radius:14px;display:block;background:#000}
+.big-video{width:min(100%,max(300px,44dvh));border-radius:14px;display:block;background:#000}
 .switch{display:inline-flex;align-items:center;gap:9px;min-height:44px;background:none;border:0;color:#d3d3e6;font:inherit;font-size:.86rem;font-weight:700;cursor:pointer;padding:0}
 .switch::before{content:'';width:42px;height:24px;border-radius:50px;background:radial-gradient(circle at 12px 12px,#fff 8px,transparent 9px) #55557a}
 .switch[aria-checked=true]::before{background:radial-gradient(circle at 30px 12px,#fff 8px,transparent 9px) #1f9d63}
@@ -134,3 +134,74 @@ button.m-pic{cursor:pointer}
 .m-group summary{cursor:pointer;padding:14px 0;min-height:44px}
 .m-group summary span{color:#a9a9c6;font-size:.86rem;margin-left:10px}
 .m-group[open]{padding-bottom:14px}
+
+/* Jokes */
+.jb-find{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.jb-find .search-box{min-height:46px;font-size:1rem}
+.jb-find .pill{flex:none}
+.jb-tile{position:relative}
+.jb-own{position:relative;display:grid}
+.jb-x{position:absolute;top:0;right:0;width:44px;height:44px;border:0;background:none;color:#a9a9c6;cursor:pointer;font-size:.95rem}
+.jb-dot{position:absolute;top:14px;right:14px;width:12px;height:12px;border-radius:4px}
+.jb-where{display:flex;height:16px;border-radius:8px;overflow:hidden;gap:2px}
+.jb-bar{display:block;height:5px;border-radius:5px;background:#2a2a40;margin-top:8px;overflow:hidden}
+.jb-bar i{display:block;height:100%;background:#7b61ff}
+.jb-top{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.jb-top h2{flex:1;min-width:0;overflow-wrap:anywhere}
+.jb-filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px;margin:10px 0 12px}
+.jb-f{display:grid;gap:4px;min-width:0;font-size:.8rem;font-weight:700;color:#a9a9c6}
+.jb-f select{width:100%;min-height:44px;background:#111120;color:#f0f0f8;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:0 8px;font:inherit;font-size:.9rem}
+.jb-f.on select{border-color:#7b61ff;background:#1c1640}
+.jb-chip{min-height:38px;border:0;border-radius:50px;background:#2c2266;color:#fff;padding:0 13px;font:inherit;font-size:.86rem;font-weight:700;cursor:pointer}
+.jb-clear{background:none;color:#b3a4ff}
+.jb-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,370px);gap:18px;align-items:start;margin-top:14px;padding-bottom:90px}
+.jb-list{border:1px solid rgba(255,255,255,.12);border-radius:12px;overflow:hidden}
+.jb-j{display:grid;grid-template-columns:44px 36px minmax(0,1fr) 44px;align-items:center;background:#111120;border-top:1px solid rgba(255,255,255,.08)}
+.jb-j:first-child{border-top:0}
+.jb-j.on{background:#1f1947}
+.jb-j label{display:grid;place-items:center;height:100%;min-height:56px;cursor:pointer}
+.jb-j input,.jb-all input{width:19px;height:19px;accent-color:#7b61ff}
+.jb-art{display:grid;place-items:center;font-size:1.2rem;color:#77779a}
+.jb-j button{display:block;width:100%;min-width:0;min-height:56px;padding:8px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.jb-j strong,.jb-j small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jb-j small{color:#a9a9c6;font-size:.82rem}
+.jb-j em{font-style:normal;font-weight:800;color:#6ff0ac;text-align:center}
+.jb-all{display:flex;align-items:center;gap:8px;min-height:44px;color:#a9a9c6;font-size:.88rem;cursor:pointer}
+#jbSee{position:sticky;top:16px}
+.jb-see{max-height:calc(100vh - 32px);overflow:auto}
+.jb-see h3{font-size:1.15rem;margin:0 0 8px;overflow-wrap:anywhere}
+.jb-see .joke-text{margin-top:12px}
+.jb-steps{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.jb-steps span{flex:1}
+.jb-many{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:12px 16px;background:#1c1640;border-top:1px solid #7b61ff}
+@media(max-width:900px){
+  .jb-split{grid-template-columns:minmax(0,1fr)}
+  .jb-hint{display:none}
+  #jbSee{position:static}
+  .jb-see{position:fixed;left:0;right:0;bottom:0;z-index:40;max-height:80vh;border-radius:18px 18px 0 0;box-shadow:0 -20px 60px #000}
+  .jb-filters{grid-template-columns:1fr 1fr}
+}
+
+/* The play window: the joke as visitors see it, and the admin's own rating */
+.st-win{width:min(620px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 20px);margin:auto;padding:16px;background:#15152a;color:#f0f0f8;border:1px solid rgba(255,255,255,.2);border-radius:18px;overflow:auto}
+.st-win::backdrop{background:rgba(0,0,0,.75)}
+.st-top{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.st-top h2{flex:1;min-width:0;font-size:1.1rem;overflow-wrap:anywhere}
+.st-top .pill{flex:none}
+.st-win iframe{display:block;width:100%;height:min(560px,calc(100dvh - 290px));min-height:260px;border:0;border-radius:14px;background:#08080f}
+.st-rate{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.st-rate button{min-height:62px;background:#111120;color:inherit;border:1px solid rgba(255,255,255,.25);border-radius:14px;font:inherit;font-weight:700;font-size:.9rem;cursor:pointer}
+.st-rate em{display:block;font-style:normal;font-size:1.3rem}
+.st-rate button.on{background:#2c2266;border-color:#9d8bff}
+.st-win .d-msg{margin:10px 0}
+.st-win .pill:disabled{opacity:.4}
+/* A video fills the height of the screen. On a computer the buttons stand beside it, on a phone under it. */
+.st-win.big{padding:12px;width:max-content;max-width:calc(100vw - 20px)}
+.st-win video{display:block;margin:0 auto;height:calc(100dvh - 325px);min-height:240px;max-width:100%;aspect-ratio:9/16;border-radius:14px;background:#000}
+@media(min-width:760px){
+  .st-win.big[open]{display:grid;grid-template-columns:auto 270px;grid-template-rows:auto 1fr;column-gap:20px}
+  .st-win.big video{grid-area:1/1/3/2;height:calc(100dvh - 46px)}
+  .st-win.big .st-top{grid-area:1/2;align-items:start;padding-top:4px}
+  .st-win.big .st-side{grid-area:2/2}
+  .st-win.big .st-rate{grid-template-columns:1fr;margin-top:6px}
+}

@@ -21,6 +21,8 @@ function videoFor(joke, now = Date.now()) {
   const v = byId.get(joke.external_id);
   return v && !isEarly(v, now) ? describe(v, now) : null;
 }
+// A video that fits on /dad although its joke is in another category
+const isDadVideo = joke => !!byId.get(joke.external_id)?.dad;
 const videoIds = (now = Date.now()) => videos.filter(v => !isEarly(v, now)).map(v => v.id);
 
 // The newest stand last in the list
@@ -39,4 +41,4 @@ function mayWatch(file, key, now = Date.now(), list = videos) {
   return !v || !isEarly(v, now) || key === keyFor(v);
 }
 
-module.exports = { videoFor, videoIds, isFilmed, early, newest, mayWatch };
+module.exports = { videoFor, isDadVideo, videoIds, isFilmed, early, newest, mayWatch };

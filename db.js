@@ -810,8 +810,8 @@ async function searchJokes(query, sessionId, adult = false, only = null) {
        OR j.punchline  ILIKE $2
        OR j.category   ILIKE $2)
       AND ($3::text[] IS NULL OR j.external_id = ANY($3))
-    ORDER BY ${only ? 'j.quality DESC NULLS LAST, j.id' : 'j.is_hot DESC, (j.funny_count + j.really_count) DESC'}
-    LIMIT ${only ? 1000 : 40}
+    ORDER BY j.quality DESC NULLS LAST, (j.funny_count + j.really_count) DESC, j.id
+    LIMIT ${only ? 1000 : 100}
   `, [sessionId, q, only]);
   return rows;
 }
@@ -829,13 +829,14 @@ async function getPublicJokeById(id) {
 }
 
 // ── Joke of the Day (deterministic per calendar day) ──────────
-async function getDailyJoke() {
+// A new one at midnight in New York, the clock the rest of the site uses. seen: this visitor rated it before.
+async function getDailyJoke(sessionId = null) {
   const { rows } = await pool.query(`
-    SELECT * FROM jokes
+    SELECT *, EXISTS(SELECT 1 FROM user_ratings WHERE joke_id = jokes.id AND session_id = $1) AS seen FROM jokes
     WHERE is_nsfw = 0 AND ${LIVE}
-    ORDER BY COALESCE(quality, 0) < 8, md5(CURRENT_DATE::text || id::text)
+    ORDER BY COALESCE(quality, 0) < 8, md5((NOW() AT TIME ZONE 'America/New_York')::date::text || id::text)
     LIMIT 1
-  `);
+  `, [sessionId]);
   return rows[0] || null;
 }
 
@@ -856,44 +857,6 @@ async function getAdminStats() {
     totalSessions: parseInt(s.n),
     sources, categories: cats
   };
-}
-
-// ── Admin: paginated joke list ────────────────────────────────
-async function getAdminJokes({ page = 1, search = '', filter = 'all', limit = 25 } = {}) {
-  const offset = (page - 1) * limit;
-  const q = search ? `%${search}%` : null;
-
-  const conditions = [];
-  if (q) conditions.push(`(title ILIKE $1 OR story ILIKE $1 OR source ILIKE $1 OR category ILIKE $1)`);
-  if (filter === 'active')   conditions.push(LIVE);
-  if (filter === 'archived') conditions.push('is_archived = 1 AND is_pending = 0 AND is_waiting = 0');
-  if (filter === 'waiting')  conditions.push('is_waiting = 1');
-  if (filter === 'pending')  conditions.push('is_pending = 1');
-  if (filter === 'removed')  conditions.push('removed_at IS NOT NULL');
-  if (filter === 'nsfw')     conditions.push('is_nsfw = 1 AND ' + LIVE);
-  if (filter === 'held')     conditions.push('is_held = 1 AND is_archived = 0');
-
-  const where  = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
-  const params = q ? [q] : [];
-
-  const { rows } = await pool.query(
-    `SELECT id, title, category, source, is_hot, is_nsfw, is_archived, is_pending, is_held, is_waiting,
-            not_count, funny_count, really_count, times_shown,
-            LEFT(story, 120) AS story_preview,
-            LEFT(punchline, 100) AS punchline_preview,
-            story, punchline, created_at, similarity,
-            (SELECT json_build_object('id', o.id, 'title', o.title, 'story', o.story, 'punchline', o.punchline,
-               'on_site', o.is_archived = 0 AND o.is_held = 0 AND o.is_low = 0)
-             FROM jokes o WHERE o.id = jokes.similar_to) AS similar_joke
-     FROM jokes ${where}
-     ORDER BY ${filter === 'removed' ? 'removed_at DESC, ' : ''}id DESC
-     LIMIT ${limit} OFFSET ${offset}`,
-    params
-  );
-  const { rows: [{ n }] } = await pool.query(
-    `SELECT COUNT(*) AS n FROM jokes ${where}`, params
-  );
-  return { jokes: rows, total: parseInt(n), page, limit };
 }
 
 // ── Admin: update a joke ──────────────────────────────────────
@@ -1752,7 +1715,7 @@ async function getStreak(sessionId, timeZone) {
 // scan has what the joke topics in topics.js look at.
 async function getCheckedJokes() {
   const { rows } = await pool.query(`
-    SELECT j.id, j.category, j.story, j.punchline, j.no_punch, s.data AS scan
+    SELECT j.id, j.external_id, j.category, j.title, j.safe_title, j.story, j.punchline, j.no_punch, s.data AS scan
     FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
     WHERE ${LIVE} AND ${inSection(false)} AND ${FINISHED}
     ORDER BY j.quality DESC, j.id
@@ -2734,7 +2697,7 @@ module.exports = {
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
-  getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
+  inTransaction, getAdminStats, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
   requestDigest, allowConfirmResend, confirmByToken, rateByToken, getReader,

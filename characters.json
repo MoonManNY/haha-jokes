@@ -31,14 +31,20 @@
   {"name": "Camille", "kind": "Woman, invented", "pic": "/cast/camille.jpg"},
   {"name": "Imani", "kind": "Woman, invented", "pic": "/cast/imani.jpg"},
   {"name": "Yasmin", "kind": "Woman, invented", "pic": "/cast/yasmin.jpg"},
-  {"name": "Bianca", "kind": "Woman, invented", "pic": "/cast/bianca.jpg"},
+  {"name": "Bianca", "kind": "Woman, invented", "voice": "Delia", "pic": "/cast/bianca.jpg"},
   {"name": "Astrid", "kind": "Woman, invented", "pic": "/cast/astrid.jpg"},
   {"name": "Adaeze", "kind": "Woman, invented", "pic": "/cast/adaeze.jpg"},
-  {"name": "Lucia", "kind": "Woman, invented", "pic": "/cast/lucia.jpg"},
+  {"name": "Lucia", "kind": "Woman, invented", "voice": "Quinn", "pic": "/cast/lucia.jpg"},
   {"name": "Jia", "kind": "Woman, invented", "pic": "/cast/jia.jpg"},
   {"name": "Saskia", "kind": "Woman, invented", "pic": "/cast/saskia.jpg"},
   {"name": "Mira", "kind": "Woman, invented", "pic": "/cast/mira.jpg"},
   {"name": "Margaux", "kind": "Woman, invented", "pic": "/cast/margaux.jpg"},
   {"name": "Selam", "kind": "Woman, invented", "pic": "/cast/selam.jpg"},
-  {"name": "Katya", "kind": "Woman, invented", "pic": "/cast/katya.jpg"}
+  {"name": "Katya", "kind": "Woman, invented", "pic": "/cast/katya.jpg"},
+  {"name": "The Sergeant", "kind": "Man, invented", "voice": "Knox", "pic": "/cast/the-sergeant.jpg"},
+  {"name": "Biscuit", "kind": "Dog", "voice": "Emmett", "pic": "/cast/biscuit.jpg"},
+  {"name": "The Officer", "kind": "Man, invented", "voice": "Landon", "pic": "/cast/the-officer.jpg"},
+  {"name": "The Farmer's Wife", "kind": "Woman, invented", "voice": "Mabel", "pic": "/cast/the-farmers-wife.jpg"},
+  {"name": "The Bartender", "kind": "Man, invented", "voice": "Brooks", "pic": "/cast/the-bartender.jpg"},
+  {"name": "The Train Passenger", "kind": "Woman, invented", "voice": "Nora", "pic": "/cast/the-train-passenger.jpg"}
 ]

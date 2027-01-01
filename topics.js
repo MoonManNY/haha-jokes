@@ -10,6 +10,7 @@ const MAX_JOKES = 60;
 const MAX_EDGE  = 4;   // 1 = for everybody, 10 = hurtful
 const ALIKE     = 0.5; // texts this much alike are one joke told twice (see insertJoke in db.js)
 
+const pathOf = t => t.path || `/jokes/${t.slug}`;
 const about = (...names) => j => names.some(n => j.scan.categories.includes(n));
 const words = j => j.scan.words;
 const dad   = j => j.category === 'Dad Jokes';
@@ -18,7 +19,8 @@ const kids  = j => !dad(j) && j.scan.age === 'all' && j.scan.tone === 'clean' &&
 
 // name is what people type into Google. The intro is the text under the heading.
 const TOPICS = [
-  { slug: 'dad-jokes', name: 'Dad Jokes', emoji: '👨', max: 200, fits: dad,
+  // This one has a site of its own (dad.js)
+  { slug: 'dad-jokes', path: '/dad', name: 'Dad Jokes', emoji: '👨', max: 600, fits: dad,
     intro: 'Clean, short and proudly terrible. Every one was picked by hand, so you get the groans without the duds.' },
   { slug: 'jokes-for-kids', name: 'Jokes for Kids', emoji: '🧒', fits: kids,
     intro: 'Short, clean jokes that are easy to remember and safe to repeat at the dinner table, in class or in the car.' },
@@ -117,6 +119,9 @@ ol{list-style:none}
 ol li{background:#15152a;border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:20px 20px 8px;margin-bottom:14px;overflow-wrap:anywhere}
 .story{white-space:pre-line}
 .punch{white-space:pre-line;color:#ffb347;font-weight:700;margin-top:10px}
+details summary{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:12px;border:1px dashed rgba(255,179,71,.6);border-radius:12px;color:#ffb347;font-weight:700;cursor:pointer;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details[open] summary{display:none}
 .links a{display:inline-block;padding:10px 18px 10px 0;font-size:.95rem}
 .topics{display:flex;flex-wrap:wrap;gap:10px;list-style:none}
 .topics a{display:block;min-height:44px;padding:9px 16px;border:1px solid rgba(255,255,255,.18);border-radius:50px;color:#fff;text-decoration:none;background:#15152a}
@@ -156,7 +161,7 @@ ${body}
 }
 
 const topicLinks = (topics, counts) => `<ul class="topics">${topics.map(t =>
-  `<li><a href="/jokes/${t.slug}">${t.emoji} ${esc(t.name)}${counts ? ` <small>${t.jokes.length}</small>` : ''}</a></li>`).join('')}</ul>`;
+  `<li><a href="${pathOf(t)}">${t.emoji} ${esc(t.name)}${counts ? ` <small>${t.jokes.length}</small>` : ''}</a></li>`).join('')}</ul>`;
 
 function topicPage(topic, topics, site) {
   const n = topic.jokes.length;
@@ -171,7 +176,7 @@ function topicPage(topic, topics, site) {
 <ol>
 ${topic.jokes.map(asShown).map(j => `<li>
 <p class="story">${esc(j.story)}</p>${j.punchline ? `
-<p class="punch">${esc(j.punchline)}</p>` : ''}
+<details><summary>Show the punchline</summary><p class="punch">${esc(j.punchline)}</p></details>` : ''}
 <p class="links"><a href="/?joke=${j.id}">Rate it</a><a href="/share/${j.id}">Share it</a></p>
 </li>`).join('\n')}
 </ol>
@@ -191,4 +196,4 @@ ${topicLinks(topics, true)}`
   });
 }
 
-module.exports = { TOPICS, MIN_JOKES, openTopics, topicPage, topicList };
+module.exports = { TOPICS, pathOf, MIN_JOKES, openTopics, topicPage, topicList };
