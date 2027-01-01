@@ -151,7 +151,7 @@ const ENDS = { really: 'Rated Really funny', funny: 'Rated Funny', not: 'Rated N
 const FIXES = ['Fix spelling and grammar', 'Make it shorter', 'Make it funnier', 'Better punchline', 'Better title', 'Make it cleaner', 'Update old words'];
 const player = m => m.kind === 'video' ? `<video class="big-video" controls playsinline preload="none" poster="/video/${esc(m.file.replace(/\.mp4$/, '.jpg'))}" src="/video/${esc(m.file)}"></video>`
   : `<audio controls preload="none" src="/audio/${esc(m.file)}" style="width:100%"></audio>`;
-const playAs = (joke, kind, name = '▶ Play it as visitors see it') => `<button class="pill on" data-joke="${joke}" data-play="${kind}" onclick="playJoke(this)">${name}</button>`;
+const playAs = (joke, m, name = m.kind === 'video' ? '▶ Play the video' : '▶ Play it as visitors see it') => `<button class="pill on" data-joke="${joke}" data-play="${m.kind}" data-url="/${m.kind === 'video' ? 'video' : 'audio'}/${esc(m.file)}" onclick="playJoke(this)">${name}</button>`;
 
 function stateOf(j) {
   if (j.is_pending) return ['Sent in, waiting for you', ''];
@@ -233,7 +233,7 @@ function jokePage(d) {
           <button class="pill on" onclick="openEdit(${j.id})">Edit the text</button>
           ${d.can_tidy ? `<button class="pill" onclick="tidy(${j.id})">Fix the spacing now</button>` : ''}
           ${j.is_archived ? `<button class="pill" onclick="onSite(${j.id}, true)">Put it on the site</button>` : `<button class="pill red" onclick="onSite(${j.id}, false)">Take it off the site</button>`}
-          ${live.length ? playAs(j.id, live.some(m => m.kind === 'recording') ? 'recording' : 'video') : ''}
+          ${live.map(m => playAs(j.id, m)).join('\n          ')}
           <a class="pill" href="/share/${j.id}" target="_blank" rel="noopener">See it as a visitor</a>
         </div><p class="d-msg" id="itemMsg" role="status"></p></div>
       ${askBox({ ...j, talk: d.asks.filter(a => !a.taken_back).reverse() })}
@@ -362,7 +362,7 @@ function mediaPage(d, kind) {
   const [w, s, n] = m.words ? compare(`${j.story}\n\n${j.punchline}`, m.words) : [], verb = audio ? 'Read' : 'Acted';
   return `${back()}<p class="d-soft">${audio ? 'Recording' : 'Video'} of joke number ${j.id}</p>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:4px 0 16px"><h2 class="d-big">${esc(title(j))}</h2>${m.removed_at ? `<span class="d-tag bad">Taken off ${when(m.removed_at)}</span>` : ''}</div>
-    <div class="d-two" style="margin-top:0"><div>${m.removed_at ? empty('The file is no longer on the site. Its data is kept.') : `${audio ? '' : player(m)}<div class="pills" style="margin:0 0 14px">${playAs(d.joke.id, m.kind)}</div>${audio ? player(m) : ''}`}${audio && d.pics.length ? `<div style="display:flex;gap:20px;margin-top:16px">${d.pics.map((p, i) => `<figure style="margin:0;text-align:center">${art(p, ' width="96" height="96"')}<figcaption class="d-soft">${i ? 'With the last word' : 'During the story'}</figcaption></figure>`).join('')}</div>` : ''}</div>
+    <div class="d-two" style="margin-top:0"><div>${m.removed_at ? empty('The file is no longer on the site. Its data is kept.') : `${audio ? '' : player(m)}<div class="pills" style="margin:0 0 14px">${playAs(d.joke.id, m, audio ? undefined : '▶ Play it big and rate it')}</div>${audio ? player(m) : ''}`}${audio && d.pics.length ? `<div style="display:flex;gap:20px;margin-top:16px">${d.pics.map((p, i) => `<figure style="margin:0;text-align:center">${art(p, ' width="96" height="96"')}<figcaption class="d-soft">${i ? 'With the last word' : 'During the story'}</figcaption></figure>`).join('')}</div>` : ''}</div>
       ${box('About it', plainRow(`${verb} by`, m.performer || 'unknown', m.performer && `#${audio ? 'voices' : 'characters'}`) + plainRow('Length', length(m.seconds)) + plainRow('Added', when(m.added_at)) + plainRow('File', m.file)
         + plainRow('The joke', title(j), `#joke/${j.id}`) + d.media.filter(x => x.kind !== kind && !x.removed_at).map(x => plainRow(x.kind === 'video' ? 'Its video' : 'Its recording', x.performer, `#${x.kind}/${j.id}`)).join(''))}</div>
     <div class="d-grid" style="margin-top:14px">${tile('Played', num(plays), p.people ? `by ${many(p.people, 'person', 'people')} *` : 'by visitors')}${tile('To the end', pct(ends, plays), `${num(ends)} of ${num(plays)}`)}
@@ -563,19 +563,23 @@ let onStage = null; // the joke in the window, and the play buttons of the list 
 function playJoke(btn) {
   voicePlayer.pause();
   document.querySelectorAll('video, audio').forEach(v => v.pause());
-  const line = [...document.querySelectorAll('[data-play]')].filter(b => b.offsetParent && b.closest('section') === btn.closest('section')).map(b => ({ id: +b.dataset.joke, play: b.dataset.play }))
+  const line = [...document.querySelectorAll('[data-play]')].filter(b => b.offsetParent && b.closest('section') === btn.closest('section')).map(b => ({ id: +b.dataset.joke, play: b.dataset.play, url: b.dataset.url }))
     .filter((x, i, l) => l.findIndex(y => y.id === x.id) === i);
-  stageShow(line, Math.max(0, line.findIndex(x => x.id === +btn.dataset.joke)), btn.dataset.play);
+  const n = Math.max(0, line.findIndex(x => x.id === +btn.dataset.joke));
+  line[n] = { id: +btn.dataset.joke, play: btn.dataset.play, url: btn.dataset.url }; // a joke can have both
+  stageShow(line, n);
   if (!$('stageWin').open) $('stageWin').showModal();
 }
-async function stageShow(line, n, play = line[n].play) {
-  const { id } = line[n];
+async function stageShow(line, n) {
+  const { id, play, url } = line[n], video = play === 'video';
   onStage = { line, n, id };
+  $('stageWin').classList.toggle('big', video); // a video is upright: it fills the height, with the buttons beside it
   $('stageWin').innerHTML = `<div class="st-top"><h2 id="stageName">Joke ${id}</h2><button class="pill" onclick="$('stageWin').close()">Close</button></div>
-    <iframe src="/admin/stage/${id}?play=${play}" title="The joke as visitors see it" allow="autoplay"></iframe>
-    <div class="st-rate" id="stageRate" role="group" aria-label="Your rating as admin">${Object.entries({ not: '😑', funny: '😄', really: '🤣' }).map(([k, e]) => `<button data-rate="${k}" aria-pressed="false" onclick="stageRate('${k}')"><em aria-hidden="true">${e}</em>${SAID[k]}</button>`).join('')}</div>
+    ${video ? `<video controls autoplay playsinline poster="${esc(url.replace(/\.mp4$/, '.jpg'))}" src="${esc(url)}"></video>` : `<iframe src="/admin/stage/${id}?play=audio" title="The joke as visitors see it" allow="autoplay"></iframe>`}
+    <div class="st-side">    <div class="st-rate" id="stageRate" role="group" aria-label="Your rating as admin">${Object.entries({ not: '😑', funny: '😄', really: '🤣' }).map(([k, e]) => `<button data-rate="${k}" aria-pressed="false" onclick="stageRate('${k}')"><em aria-hidden="true">${e}</em>${SAID[k]}</button>`).join('')}</div>
     <p class="d-msg" id="stageMsg" role="status"></p>
-    <div class="pills">${line.length > 1 ? `<button class="pill" onclick="stageGo(-1)"${n ? '' : ' disabled'}>‹ Previous</button><button class="pill" onclick="stageGo(1)"${n < line.length - 1 ? '' : ' disabled'}>Next ›</button>` : ''}<a class="pill" href="#joke/${id}" onclick="$('stageWin').close()">Everything about it</a></div>`;
+    <div class="pills">${line.length > 1 ? `<button class="pill" onclick="stageGo(-1)"${n ? '' : ' disabled'}>‹ Previous</button><button class="pill" onclick="stageGo(1)"${n < line.length - 1 ? '' : ' disabled'}>Next ›</button>` : ''}<a class="pill" href="#joke/${id}" onclick="$('stageWin').close()">Everything about it</a></div></div>`;
+  $('stageWin').querySelector('video')?.play().catch(() => {}); // it has a play button of its own
   const [r, d] = await Promise.all([api('GET', `/api/admin/jokes/${id}/rating`), api('GET', `/api/admin/jokes/${id}`)]).catch(e => [{ error: e.message }, {}]);
   if (onStage?.id !== id) return;
   if (d.title) $('stageName').textContent = d.title;

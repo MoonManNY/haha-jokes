@@ -180,7 +180,7 @@ const jokesPage = (() => {
     const button = (what, name, on) => `<button class="pill${on ? ' on' : ''}" data-do="${what}">${name}</button>`;
     box.innerHTML = `<div class="d-box jb-see">${top}<h3>${esc(j.title || 'No title')}</h3><p><span class="d-tag ${tone}">${state}</span></p>
       <div class="joke-text">${esc(j.story)}</div><p class="joke-last">${esc(j.punchline)}</p>
-      ${media.map(m => `<div style="margin-top:12px"><p class="d-soft">${m.kind === 'video' ? 'Acted' : 'Read'} by ${esc(m.performer || 'somebody')}, ${length(m.seconds)}</p>${playAs(j.id, m.kind, m.kind === 'video' ? '▶ Play the video' : '▶ Play the recording')}</div>`).join('')}
+      ${media.map(m => `<div style="margin-top:12px"><p class="d-soft">${m.kind === 'video' ? 'Acted' : 'Read'} by ${esc(m.performer || 'somebody')}, ${length(m.seconds)}</p>${playAs(j.id, m, m.kind === 'video' ? '▶ Play the video' : '▶ Play the recording')}</div>`).join('')}
       <div style="margin:14px 0">${plainRow('Category', j.category)}${plainRow("Claude's rating", j.quality == null ? 'not rated' : Number(j.quality).toFixed(1))}${plainRow('Visitors', n ? `${pct(v.really + v.funny, n)} of ${many(n, 'vote')} funny` : 'no votes yet')}${plainRow('Seen', many(d.seen.shown + d.seen.in_lists, 'time'))}${plainRow('Came from', j.source)}
       ${j.similar_to ? plainRow(`Looks like joke ${j.similar_to}`, `${Math.round(j.similarity * 100)}% the same`, `#joke/${j.similar_to}`) : ''}${d.reports.some(r => !r.resolved) ? plainRow('Reported', d.reports.filter(r => !r.resolved).map(r => r.reason || 'no reason given').join(', '), '#reports') : ''}</div>
       <div class="pills"><a class="pill on" href="#joke/${j.id}">Everything about it</a>${button('edit', 'Edit')}
