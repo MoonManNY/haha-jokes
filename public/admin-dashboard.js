@@ -173,6 +173,8 @@ async function showItem(kind, id) {
   if (kind === 'joke') at.innerHTML = jokePage(d); else at.innerHTML = mediaPage(d, kind);
 }
 const refresh = () => { const [kind, id] = location.hash.slice(1).split('/'); if (['joke', 'recording', 'video'].includes(kind)) showItem(kind, id); loadReports(); };
+// How far up the gauge of the dad jokes page people went, 1 (Funny) to 5 (Peak dad)
+const groanRow = votes => { const sum = k => votes.reduce((n, v) => n + (v[k] || 0), 0), n = sum('groans'); return n ? plainRow('Groan gauge', `${(sum('groan_sum') / n).toFixed(1)} of 5, from ${num(n)} on the dad jokes page`) : ''; };
 const votesOf = d => Object.fromEntries(['really', 'funny', 'not', 'skip'].map(k => [k, d.votes.find(v => v.name === k)?.n || 0]));
 const tile = (name, value, sub) => `<div class="d-num" style="cursor:default"><i>${name}</i><b>${value}</b><small>${sub}</small></div>`;
 const title = j => j.safe_title || j.title || j.category;
@@ -264,7 +266,7 @@ function jokePage(d) {
       ${j.details ? secondLook(j.details) : ''}
       ${j.age_scores ? box('How funny for each age', ['8 to 12', '13 to 17', '18 to 34', '35 to 54', '55 and over'].map((n, i) => j.age_scores[i] == null ? plainRow(n, 'not suitable') : `<div class="meter"><span>${n}</span><i style="--w:${10 * j.age_scores[i]}%"></i><b>${Number(j.age_scores[i])}</b></div>`).join('')
         + fact('Size of the laugh', { 1: 'a smile', 2: 'a laugh', 3: 'a big laugh' }[j.laugh]) + fact('You need to know', j.refs || 'nothing special') + fact('Fine for the emails', j.email_ok == null ? null : j.email_ok ? 'yes' : 'no')) : ''}
-      ${box('What visitors said', [['Really funny', v.really], ['Funny', v.funny], ['Not funny', v.not], ['Skipped', v.skip]].map(([n, x]) => plainRow(n, num(x))).join(''))}
+      ${box('What visitors said', [['Really funny', v.really], ['Funny', v.funny], ['Not funny', v.not], ['Skipped', v.skip]].map(([n, x]) => plainRow(n, num(x))).join('') + groanRow(d.votes))}
       ${box('How people read it', (seen.shown || seen.in_lists ? fact('Looked at it for (middle)', seen.on_screen == null ? null : length(seen.on_screen / 1000)) + fact('Time to the punchline (middle)', seen.to_punchline == null ? null : length(seen.to_punchline / 1000))
         + fact('Reached the punchline', seen.on_play ? pct(seen.punchlines, seen.on_play) : null) + fact('Stopped for a while', num(seen.pauses)) + fact('Copied the text', num(seen.copied)) + fact('Asked for more like it', num(seen.more_like)) : empty('Nobody has seen it since counting started.')))}
       ${box('What the admins said', d.admin_says.length ? d.admin_says.map(r => plainRow(r.admin, `${SAID[r.rating]}, ${when(r.at)}`)).join('') : empty('No rating yet. Press play to give yours.'))}

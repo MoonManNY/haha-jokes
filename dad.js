@@ -9,6 +9,9 @@ const { videoFor, isDadVideo } = require('./joke-video');
 const { plain } = require('./share-image');
 const { DAD, MOM, SOCKET, TOOLS } = require('./dad-drawings');
 
+// The levels of the gauge that climbs while you hold the groan button. What they count as: dad.js in dad-files
+const GROANS = ['Funny', 'Pretty funny', 'Really funny', 'Super funny', 'Peak dad'];
+
 const esc = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const jsonForScript = o => JSON.stringify(o).replace(/</g, '\\u003c');
 
@@ -54,6 +57,15 @@ function todaysJoke(jokes, now = new Date()) {
   return best[(day * 7) % best.length]; // 7 steps at a time, so two days in a row are not neighbors on the page
 }
 
+// A note for the lunch box. Folded in half, Dad is on the front and the punchline on the back, which is why
+// that half is upside down. The page shows one, and dad-files/dad.js makes the printed sheet out of copies of it.
+const LOGO = '<b class="logo"><span>😂</span> HaHa.com</b>';
+const noteDad = DAD.replaceAll('flannel', 'flannel-note').replace('viewBox="0 0 320 420"', 'viewBox="62 42 196 236"');
+const lunchNote = (story, punch) => `<div class="slip">
+<div class="half front"><i class="plaid"></i><div class="peek">${noteDad}</div><p class="ask">${story}</p>${LOGO}</div>
+<div class="half back"><i class="plaid"></i><p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${LOGO}</div>
+</div>`;
+
 // Goes in a lunch box without a second look
 const forKids = j => j.scan.age === 'all' && j.scan.tone === 'clean' && j.scan.edge <= 1 && !j.scan.sensitive.length && !j.scan.needs;
 
@@ -68,7 +80,6 @@ const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke
 // dad: the jokes, best first. all: every checked joke, for the videos. wanted: the joke somebody was sent.
 function dadPage({ dad, all, site, explained = () => false, wanted = null, now = new Date() }) {
   const jokes = dad.map(asShown);
-  const n = jokes.length;
   const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
   const first = sent || todaysJoke(jokes, now);
@@ -76,8 +87,8 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
   const videos = videosFor(all.filter(j => j.scan.edge <= 2));
   const sounds = Object.fromEntries(dad.map(j => [j.id, audioFor(j)]).filter(([, a]) => a)
     .map(([id, a]) => [id, toldByMom(a) ? { ...a, woman: true } : a]));
-  const title = `${n} Best Dad Jokes, Told by Dad | HaHa.com`;
-  const about = `The ${n} best dad jokes on the internet, and a dad to tell them. Press for the punchline, hold to groan, hear them read aloud, or print a few for a lunch box.`;
+  const title = 'The Best Dad Jokes, Told by Dad | HaHa.com';
+  const about = `The best dad jokes on the internet, and a dad to tell them. Press for the punchline, groan as long as it deserves, hear them read aloud, or print a few for a lunch box.`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -89,7 +100,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <link rel="icon" href="/icon.svg" type="image/svg+xml"/>
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
 <meta property="og:title" content="${sent ? 'Somebody sent you a dad joke. Sorry.' : 'The best dad jokes, told by Dad'}"/>
-<meta property="og:description" content="${sent ? 'Dad has the punchline. Tap to hear him out.' : `${n} of them. He knows them all by heart.`}"/>
+<meta property="og:description" content="${sent ? 'Dad has the punchline. Tap to hear him out.' : 'He knows them all by heart.'}"/>
 <meta property="og:url" content="${site}/dad${sent ? `?joke=${sent.id}` : ''}"/>
 <meta property="og:site_name" content="HaHa.com"/>
 <meta property="og:type" content="website"/>
@@ -114,7 +125,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="wall" aria-hidden="true">${TOOLS}${SOCKET}</div>
 <div class="sign">
 <h1>The best dad jokes</h1>
-<p>${n} of them. He knows them all by heart.</p>
+<p>He knows them all by heart.</p>
 </div>
 <div class="bubble">
 <span class="label" id="tag">${sent ? 'Somebody sent you this' : "Today's dad joke"}</span>
@@ -123,8 +134,9 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 </div>
 <div class="dad" id="dad" data-mood="tell" aria-hidden="true">${DAD}${MOM}<p class="mutter" id="mutter"></p></div>
 <div class="controls">
-<div class="row setup-row"><button id="reply" class="big">Go on...</button><button id="listen" class="plain" hidden>Say it out loud</button></div>
-<div class="row punch-row"><button class="stone plain">Not funny</button><button class="groan big"><span class="fill"></span><span class="word">Hold to groan</span></button></div>
+<div class="row setup-row"><button id="reply" class="big"><span id="answer">Go on...</span> Show the punchline</button><button id="listen" class="plain" hidden>Say it out loud</button></div>
+<div class="gauge" role="group" aria-label="How funny was it?">${GROANS.map((name, i) => `<button data-level="${i + 1}"><i></i><span>${name}</span></button>`).join('')}</div>
+<div class="row punch-row"><button class="stone plain">Not funny</button><button class="groan big"><small>Longer means funnier</small><span class="word">Hold if it's funny</span></button></div>
 <div class="row done-row"><button id="again" class="big">Tell me another</button></div>
 <div class="row small-row"><button id="send">Send it to your dad</button><button id="why">I don't get it</button></div>
 </div>
@@ -144,11 +156,11 @@ ${videos.map(({ joke, video }) => `<li data-joke="${joke.id}"><video src="${esc(
 </ul>
 </section>` : ''}
 <section class="chest-wrap" aria-labelledby="chestTitle">
-<h2 id="chestTitle"><span class="label red">All ${n} dad jokes</span></h2>
+<h2 id="chestTitle"><span class="label red">All the dad jokes</span></h2>
 <p class="lead">Sorted by subject, in the one tool chest nobody else may open. Go ahead.</p>
 <div class="chest">
 ${drawers.map((d, i) => `<details class="drawer" id="${d.id}"${i ? '' : ' open'}>
-<summary><span class="label">${esc(d.name)}</span><span class="count">${d.jokes.length}</span><span class="handle" aria-hidden="true"></span></summary>
+<summary><span class="label">${esc(d.name)}</span><span class="handle" aria-hidden="true"></span></summary>
 <h3>${esc(d.title)}</h3>
 <ol class="notes">
 ${d.jokes.map(note(explained, rank)).join('\n')}
@@ -159,10 +171,10 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 <section class="lunch" aria-labelledby="lunchTitle">
 <div>
 <h2 id="lunchTitle"><span class="label red">Lunch box notes</span></h2>
-<p class="lead">Eight jokes on one sheet, with the punchline upside down at the bottom. Cut, fold, pack, and deny everything.</p>
-<button id="print" class="big">Print 8 notes</button>
+<p class="lead">Six jokes on one sheet: one for every school day, and a spare. Cut them out, fold them in half, and the punchline ends up on the back. Pack, and deny everything.</p>
+<button id="print" class="big">Print 6 notes</button>
 </div>
-<div class="paper" aria-hidden="true"><p>Your child reads this part out loud.</p><p class="flip">And the whole table groans here.</p></div>
+<div class="sample" aria-hidden="true">${lunchNote('Your child reads this part out loud...', '...and the whole table groans here.')}</div>
 </section>
 <section class="manual" aria-labelledby="manualTitle">
 <h2 id="manualTitle"><span class="label red">How to tell a dad joke</span></h2>

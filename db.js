@@ -8,6 +8,7 @@ const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown } = require('./whole');
 const keptChuckNorris  = require('./chuck-norris');
 const handEdits        = require('./hand-edits');
+const putBackJokes     = require('./put-back');
 const jokeScans = require('./joke-scans.json');
 const dadJokes = require('./dad-jokes.json'); // the 200 John chose from icanhazdadjoke.com, with their scans
 const pickedJokes = require('./picked-jokes.json'); // widely told jokes for subjects that had too few, the same way
@@ -99,6 +100,8 @@ async function initDb() {
     )
   `);
 
+  // How far somebody held the groan button on /dad, 1 to 5. Empty for a rating made anywhere else.
+  await pool.query(`ALTER TABLE user_ratings ADD COLUMN IF NOT EXISTS groan SMALLINT`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_session ON user_ratings(session_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_joke    ON user_ratings(joke_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_j_hash     ON jokes(content_hash)`);
@@ -451,6 +454,10 @@ async function initDb() {
     const n = await applyFixes();
     if (n) console.log(`[DB] Stored ${n} answers to notes for AI`);
   } catch (e) { console.warn('[DB] Could not store the answers to notes for AI:', e.message); }
+  try {
+    const n = await applyPutBack();
+    if (n) console.log(`[DB] Put ${n} jokes back on the site`);
+  } catch (e) { console.warn('[DB] Could not put jokes back:', e.message); }
   try { await applyQuality(); }
   catch (e) { console.warn('[DB] Could not apply the quality bar:', e.message); }
 
@@ -640,14 +647,14 @@ const RATING_COLUMN = { not: 'not_count', funny: 'funny_count', really: 'really_
 
 // Each session counts once per joke. Rating again moves the vote instead of adding another,
 // and keeps the first date so that old jokes don't count again for the week or the streak.
-async function rateJoke(sessionId, jokeId, rating) {
+async function rateJoke(sessionId, jokeId, rating, groan = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rowCount: isNew } = await client.query(`
-      INSERT INTO user_ratings (session_id, joke_id, rating) VALUES ($1,$2,$3)
+      INSERT INTO user_ratings (session_id, joke_id, rating, groan) VALUES ($1,$2,$3,$4)
       ON CONFLICT (session_id, joke_id) DO NOTHING
-    `, [sessionId, jokeId, rating]);
+    `, [sessionId, jokeId, rating, groan]);
     let previous = null;
     if (!isNew) {
       const { rows } = await client.query(
@@ -656,10 +663,10 @@ async function rateJoke(sessionId, jokeId, rating) {
       );
       previous = rows[0]?.rating;
       await client.query(
-        `UPDATE user_ratings SET rating = $3,
+        `UPDATE user_ratings SET rating = $3, groan = $4,
            rated_at = CASE WHEN rating = 'skip' THEN CURRENT_TIMESTAMP ELSE rated_at END
          WHERE session_id = $1 AND joke_id = $2`,
-        [sessionId, jokeId, rating]
+        [sessionId, jokeId, rating, groan]
       );
     }
     const sets = [];
@@ -1619,8 +1626,8 @@ async function redeemLoginLink(token, browserSid) {
       sid = crypto.randomUUID();
       if (claimed && claimed !== browserSid) {
         await client.query(`
-          INSERT INTO user_ratings (session_id, joke_id, rating, rated_at)
-          SELECT $2, joke_id, rating, rated_at FROM user_ratings WHERE session_id = $1
+          INSERT INTO user_ratings (session_id, joke_id, rating, rated_at, groan)
+          SELECT $2, joke_id, rating, rated_at, groan FROM user_ratings WHERE session_id = $1
         `, [claimed, sid]);
       }
       await client.query(
@@ -1952,6 +1959,20 @@ async function getChuckNorrisStatus() {
 
 // ── Jokes hidden or translated by hand ────────────────────────
 // Each joke in hand-edits.js is changed once. Its row stays after an undo, so a restart doesn't change it again.
+// Shows the jokes in put-back.js again, also when a better telling was taken off (see lowQuality)
+async function applyPutBack(list = putBackJokes) {
+  const { rowCount } = await pool.query(`
+    WITH back AS (
+      UPDATE jokes j SET is_archived = 0, removed_at = NULL
+      FROM unnest($1::text[], $2::text[], $3::timestamptz[]) AS p(external_id, source, at)
+      WHERE j.external_id = p.external_id AND j.source = p.source AND j.is_archived = 1 AND j.removed_at < p.at
+      RETURNING j.id
+    )
+    UPDATE joke_scans s SET visible = 'shown', pending = FALSE FROM back WHERE s.joke_id = back.id
+  `, [list.map(p => p.id), list.map(p => p.source), list.map(p => p.at)]);
+  return rowCount;
+}
+
 async function applyHandEdits() {
   const col = f => handEdits.map(f);
   return inTransaction(async client => {
