@@ -195,6 +195,9 @@ h2 .label{font-size:clamp(1rem,4.6vw,1.35rem);padding:12px 14px 11px}
 .reel{list-style:none;display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 calc(-1*var(--pad));padding:4px var(--pad) 14px}
 .reel li{flex:0 0 min(62vw,236px);scroll-snap-align:center}
 .reel video{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#000;border:7px solid #16191a;border-radius:22px}
+/* On a full computer screen the whole picture shows, in its own shape, with black beside it */
+.reel video:fullscreen{object-fit:contain;aspect-ratio:auto;border:0;border-radius:0}
+.reel video:-webkit-full-screen{object-fit:contain;aspect-ratio:auto;border:0;border-radius:0}
 .reel p{margin-top:8px;font-weight:700}
 
 .chest{background:var(--red2);padding:12px;border-radius:14px 14px 6px 6px;box-shadow:0 6px 0 #5f1014;display:grid;gap:10px}
