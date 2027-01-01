@@ -207,6 +207,15 @@ async function initDb() {
       PRIMARY KEY (owner_id, email)
     )
   `);
+  // The dad jokes a logged in visitor has heard on /dad. Without a login that stays in the browser.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS dad_heard (
+      session_id TEXT NOT NULL,
+      joke_id    INTEGER NOT NULL REFERENCES jokes(id) ON DELETE CASCADE,
+      heard_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (session_id, joke_id)
+    )
+  `);
   // What the friend thought of it ('funny' or 'not'), and whether the sender has heard about a laugh
   await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS rating TEXT`);
   await pool.query(`ALTER TABLE joke_emails ADD COLUMN IF NOT EXISTS told   INTEGER NOT NULL DEFAULT 0`);
@@ -572,6 +581,15 @@ async function insertJoke(joke) {
     if (e.code === '23505') return null; // unique violation
     throw e;
   }
+}
+
+// The joke on the site that insertJoke found too much like a new one, or null if that one isn't shown
+async function sameJoke(story, punchline) {
+  const like = (await loadKnownJokes()).closest(`${story} ${punchline}`, SAME_JOKE);
+  const { rows } = await pool.query(`
+    SELECT id FROM jokes WHERE (content_hash = $1 OR id = $2) AND ${LIVE} AND ${inSection(false)} ORDER BY id LIMIT 1
+  `, [contentHash(story, punchline), like?.id ?? null]);
+  return rows[0]?.id ?? null;
 }
 
 // ── Get next joke (with simple recommendation) ────────────────
@@ -1704,6 +1722,36 @@ async function getAccount(sessionId) {
   return rows[0] || null;
 }
 
+// ── The Dad Joke Club (/dad) ──────────────────────────────────
+// Anybody who is logged in is a member. Rating a dad joke anywhere on the site counts as having heard it.
+async function getDadMember(sessionId) {
+  const account = await getAccount(sessionId);
+  if (!account) return null;
+  const [{ rows: [since] }, { rows: [n] }, player] = await Promise.all([
+    pool.query('SELECT logged_in_at FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL', [sessionId]),
+    pool.query(`
+      WITH rated AS (
+        SELECT r.joke_id, r.rating, r.groan FROM user_ratings r JOIN jokes j ON j.id = r.joke_id
+        WHERE r.session_id = $1 AND r.rating <> 'skip' AND j.category = 'Dad Jokes'
+      )
+      SELECT (COUNT(*) FILTER (WHERE rating <> 'not'))::int AS groans, (COUNT(*) FILTER (WHERE groan = 5))::int AS peak,
+             ARRAY(SELECT joke_id FROM rated UNION SELECT joke_id FROM dad_heard WHERE session_id = $1) AS heard
+      FROM rated
+    `, [sessionId]),
+    getPlayer(sessionId)
+  ]);
+  return { name: player.name, hasNickname: player.hasNickname, since: since.logged_in_at, ...n };
+}
+
+// False if nobody is logged in
+async function hearDadJokes(sessionId, ids) {
+  if (!await getAccount(sessionId)) return false;
+  await pool.query(`
+    INSERT INTO dad_heard (session_id, joke_id) SELECT $1, id FROM jokes WHERE id = ANY($2::int[]) ON CONFLICT DO NOTHING
+  `, [sessionId, ids]);
+  return true;
+}
+
 // Turns the weekly email on or off for a logged in person. The login link already proved that the
 // address is theirs, so there is no welcome email to confirm. False if nobody is logged in.
 async function setWeeklyEmail(sessionId, on, db = pool) {
@@ -1743,6 +1791,17 @@ async function getCheckedJokes() {
     WHERE ${LIVE} AND ${inSection(false)} AND ${FINISHED}
     ORDER BY j.quality DESC, j.id
   `);
+  // A dad joke that a visitor sent in was approved on the admin page, but nobody has made a scan of it. It goes
+  // last, and with these notes it stays in Dad's tool chest: not the joke of the day, and not in a lunch box.
+  const { rows: sentIn } = await pool.query(`
+    SELECT j.id, j.external_id, j.category, j.title, j.safe_title, j.story, j.punchline, j.no_punch
+    FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id
+    WHERE ${LIVE} AND ${inSection(false)} AND j.source = 'community' AND j.category = 'Dad Jokes'
+      AND (s.data ? 'ratings') IS NOT TRUE AND s.repair IS DISTINCT FROM 'waiting' AND s.visible IS DISTINCT FROM 'ask'
+    ORDER BY j.id
+  `);
+  for (const joke of sentIn) rows.push({ ...joke, scan: { categories: [], format: '', tone: '', age: '', sensitive: [], needs: '',
+    words: `${joke.story} ${joke.punchline}`.split(/\s+/).length, ratings: { edge: 3 } } });
   return rows.map(({ scan: { categories, format, tone, age, words, sensitive, needs, ratings }, ...joke }) =>
     ({ ...joke, scan: { categories, format, tone, age, words, sensitive, needs, edge: ratings.edge } }));
 }
@@ -2791,7 +2850,7 @@ module.exports = {
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
-  saveFriend, getFriends, forgetFriend,
+  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, sameJoke,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getWaitingLogin, approveWaitingLogin, collectWaitingLogin, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,

@@ -117,7 +117,8 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <body>
 <header class="top">
 <a class="home" href="/">HaHa.com</a>
-<button id="drum" class="switch" aria-pressed="false">Ba-dum-tss: <b>off</b></button>
+<div class="top-right"><button id="drum" class="switch" aria-pressed="false" aria-label="Ba-dum-tss after the punchline"><span>Ba-dum-tss: </span><i aria-hidden="true">🥁 </i><b>off</b></button>
+<button id="club" class="club">Join the club</button></div>
 </header>
 <main>
 <section id="stage" data-joke="${first.id}" data-first="${first.id}" data-phase="setup" aria-label="Dad tells a joke">
@@ -143,6 +144,8 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="case" aria-hidden="true"><b id="heard">0</b></div>
 <div class="track" aria-hidden="true"><div class="tape" id="tape"></div></div>
 <p id="level" role="status"></p>
+<p id="keep"><button id="keepBtn">Join the Dad Joke Club</button> <span>and Dad remembers which ones you've heard, on any device.</span></p>
+<p id="know">Know one he doesn't? <a href="#yoursTitle">Tell Dad a joke</a></p>
 </div>
 </section>
 ${videos.length ? `
@@ -174,6 +177,16 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 </div>
 <div class="sample" aria-hidden="true">${lunchNote('Your child reads this part out loud...', '...and the whole table groans here.')}</div>
 </section>
+<section class="yours" aria-labelledby="yoursTitle">
+<h2 id="yoursTitle"><span class="label red">Tell Dad a joke</span></h2>
+<p class="lead">Got one he doesn't know? He'll say he does. New ones go on the site once we've read them.</p>
+<form id="yours" novalidate>
+<label>How it starts<textarea id="yourStory" rows="2" maxlength="600" placeholder="Dad, why did the..."></textarea></label>
+<label>The punchline<textarea id="yourPunch" rows="1" maxlength="300" placeholder="Don't laugh while you type it"></textarea></label>
+<button class="big">Tell Dad</button>
+</form>
+<div id="verdict" role="status"></div>
+</section>
 <section class="manual" aria-labelledby="manualTitle">
 <h2 id="manualTitle"><span class="label red">How to tell a dad joke</span></h2>
 <ol>
@@ -191,6 +204,50 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 <p><a href="/jokes/puns">Puns</a> <a href="/jokes/jokes-for-kids">Jokes for kids</a> <a href="/jokes/one-liners">One-liners</a> <a href="/privacy">Privacy</a></p>
 </footer>
 <div id="sheet" aria-hidden="true"></div>
+<dialog id="box" aria-labelledby="boxTitle">
+<button class="shut" aria-label="Close">✕</button>
+<h2 id="boxTitle" tabindex="-1"></h2>
+<div data-part="pick">
+<button class="way" id="byEmail"><b>Email it</b> A proper email, with Dad in it</button>
+<button class="way" id="byApp"><b>Text it</b> Or use another app</button>
+<button class="way" id="byLink"><b>Copy the link</b> And paste it where he'll see it</button>
+</div>
+<form data-part="mail" novalidate>
+<label>Dad's email, or anybody's<textarea id="mailTo" rows="1" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" autocomplete="off"></textarea></label>
+<div class="friends" id="friends" hidden></div>
+<label>Your name on HaHa.com<input id="mailName" maxlength="20" autocomplete="off"/></label>
+<p class="small">They see this name, never your email address. We remember their address for you only, and don't sign them up for anything.</p>
+<button class="big">Send the joke</button>
+<p class="say" role="status"></p>
+</form>
+<form data-part="login" novalidate>
+<p id="loginWhy"></p>
+<label>Your email<textarea id="loginEmail" rows="1" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" autocomplete="email"></textarea></label>
+<button class="big">Email me a link</button>
+<p class="say" role="status"></p>
+<p class="small">It's free, and it's the same login as on the rest of HaHa.com. There's no password. Dad would only forget it.</p>
+</form>
+<div data-part="sent">
+<p>We sent a link to <b id="sentTo"></b>. Click it on this device and you're in.</p>
+<p>Dad is holding the door, and letting all the heat out.</p>
+</div>
+<div data-part="card">
+<div class="card">
+<p class="label red">Dad Joke Club</p>
+<div class="face" aria-hidden="true">${DAD.replaceAll('flannel', 'flannel-card').replace('viewBox="0 0 320 420"', 'viewBox="62 42 196 236"')}</div>
+<p class="who" id="cardName"></p>
+<p id="cardLevel"></p>
+<p class="small" id="cardSince"></p>
+<dl><div><dd id="cardHeard"></dd><dt>heard</dt></div><div><dd id="cardGroans"></dd><dt>groans</dt></div><div><dd id="cardPeak"></dd><dt>peak dad</dt></div></dl>
+</div>
+<form id="nameForm" novalidate>
+<label>What should Dad call you?<input id="nickname" maxlength="20" autocomplete="off"/></label>
+<button class="plain">Save</button>
+<p class="say" role="status"></p>
+</form>
+<p class="ends"><button id="rename">Change my name</button><button id="logout">Log out</button></p>
+</div>
+</dialog>
 <div id="toast" role="status"></div>
 <script type="application/json" id="sounds">${jsonForScript(sounds)}</script>
 <script src="/dad-files/dad.js"></script>

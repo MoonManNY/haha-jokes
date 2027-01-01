@@ -6,7 +6,7 @@
   const stage = $('stage'), dad = $('dad'), said = stage.querySelector('.said');
   const sounds = JSON.parse($('sounds').textContent);
   const notes = new Map([...document.querySelectorAll('.note')].map(el => [Number(el.dataset.joke), el]));
-  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, drop: k => { try { localStorage.removeItem(k); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'dad', ...more }] }));
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; };
@@ -15,9 +15,12 @@
   if (!sid) store.set('haha_sid', sid = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
   const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-ID': sid }, body: JSON.stringify(body) })
     .then(r => { if (!r.ok) throw 0; });
+  // The same, but with the answer: { error } says what went wrong
+  const ask = (url, body) => fetch(url, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Session-ID': sid }, body: body && JSON.stringify(body) })
+    .then(r => r.json()).catch(() => ({ error: 'There\'s no signal in the garage. Please try again.' }));
 
   let toastOff;
-  function toast(text) { $('toast').textContent = text; clearTimeout(toastOff); toastOff = setTimeout(() => { $('toast').textContent = ''; }, 4000); }
+  function toast(text, ms = 4000) { $('toast').textContent = text; clearTimeout(toastOff); toastOff = setTimeout(() => { $('toast').textContent = ''; }, ms); }
 
   // ── How much of a dad you are ───────────────────────────────
   const LEVELS = [
@@ -47,6 +50,7 @@
     const n = heard.size;
     heard.add(id);
     store.set('haha_dad', [...heard].join());
+    if (member && heard.size !== n) post('/api/dad/heard', { jokes: [id] }).catch(() => {}); // the next visit sends it again
     tell('punchline', { joke: id, item: place });
     if (heard.size !== n) showLevel(n);
   }
@@ -288,13 +292,169 @@
   $('drum').onclick = () => { drums = !drums; store.set('haha_drum', drums ? '1' : '0'); showDrums(); drumRoll(); };
   showDrums();
 
+  // ── The pop-up: sending a joke, logging in, and the club card ──
+  const box = $('box'), part = name => box.querySelector(`[data-part="${name}"]`);
+  const TITLES = { pick: 'Send it to your dad', mail: 'Email it to your dad', login: 'Join the Dad Joke Club', sent: 'Check your email', card: 'You\'re in the club' };
+  let sending = null, member = null;
+  function open(name, title) {
+    box.querySelectorAll('[data-part]').forEach(el => { el.hidden = el.dataset.part !== name; });
+    box.querySelectorAll('.say').forEach(el => { el.textContent = ''; });
+    $('boxTitle').textContent = title || TITLES[name];
+    if (!box.open) box.showModal();
+    box.scrollTop = 0;
+    $('boxTitle').focus();
+  }
+  box.querySelector('.shut').onclick = () => box.close();
+  let pressedOutside = false; // a click counts as outside only if it also began there
+  box.addEventListener('pointerdown', e => { pressedOutside = e.target === box; });
+  box.addEventListener('click', e => { if (e.target === box && pressedOutside) box.close(); });
+  // Sends a form once, and says under it what went wrong
+  async function submit(form, url, body) {
+    const btn = form.querySelector('button:not([type=button])'), say = form.querySelector('.say');
+    btn.disabled = true;
+    say.textContent = 'One moment...';
+    const r = await ask(url, body);
+    btn.disabled = false;
+    say.textContent = r.ok ? '' : r.error || 'That didn\'t work. Please try again.';
+    return r.ok ? r : null;
+  }
+  // Email boxes grow, so that a long address can be read in full
+  const fit = el => { el.style.height = 'auto'; if (el.scrollHeight) el.style.height = el.scrollHeight + 4 + 'px'; };
+  for (const el of [$('mailTo'), $('loginEmail')]) {
+    el.addEventListener('input', () => { if (/\s/.test(el.value)) el.value = el.value.replace(/\s+/g, ''); fit(el); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); el.form.requestSubmit(); } });
+  }
+  const looksRight = email => /^[^@]+@[^@]+\.[^@]+$/.test(email);
+
+  function askLogin(toSend) {
+    // An icon on an iPhone is a browser of its own, and the main page knows how to log that one in
+    if (navigator.standalone === true) { location.href = '/?join=1'; return; }
+    if (!toSend) store.drop('haha_dad_send');
+    $('loginWhy').textContent = toSend
+      ? 'To send emails you log in once, which keeps the spammers out of the garage. Your joke will be waiting here.'
+      : 'Members get a card with their name on it, and Dad remembers every joke you\'ve heard, on any device. That\'s the whole club. There is no handshake. He\'s working on one.';
+    open('login', toSend && 'First, tell Dad who you are');
+  }
+  part('login').onsubmit = async e => {
+    e.preventDefault();
+    const email = $('loginEmail').value.trim();
+    if (!looksRight(email)) { part('login').querySelector('.say').textContent = 'That email address doesn\'t look right.'; return; }
+    if (!await submit(part('login'), '/api/login', { email, dad: true })) return;
+    store.set('haha_login_asked', Date.now()); // lets the link log this browser in without another tap
+    $('sentTo').textContent = email;
+    open('sent');
+    tell('dad_club', { item: 'asked' });
+  };
+
+  function showMember() {
+    $('club').textContent = member ? member.name : 'Join the club';
+    $('club').classList.toggle('in', !!member);
+    $('club').setAttribute('aria-label', member ? `Logged in as ${member.name}. Show my club card` : 'Join the Dad Joke Club, or log in');
+    $('keepBtn').textContent = member ? 'Your club card' : 'Join the Dad Joke Club';
+    $('keep').querySelector('span').textContent = member ? `keeps count, ${member.name}.` : 'and Dad remembers which ones you\'ve heard, on any device.';
+  }
+  // Who is logged in. What this browser and the account have heard is put together, in both places.
+  async function checkMember() {
+    const r = await ask('/api/dad/me');
+    if (r.error) return;
+    member = r.member;
+    if (member) {
+      const theirs = new Set(member.heard), missing = [...heard].filter(id => !theirs.has(id));
+      if (missing.length) post('/api/dad/heard', { jokes: missing }).catch(() => {});
+      member.heard.filter(id => notes.has(id)).forEach(id => heard.add(id));
+      store.set('haha_dad', [...heard].join());
+      showLevel();
+    }
+    showMember();
+  }
+  async function openCard(title) {
+    await checkMember(); // the newest numbers
+    if (!member) return askLogin();
+    $('cardName').textContent = member.name;
+    $('cardLevel').textContent = LEVELS.findLast(l => heard.size >= l[0])[1];
+    $('cardSince').textContent = 'Member since ' + new Date(member.since).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    $('cardHeard').textContent = heard.size;
+    $('cardGroans').textContent = member.groans;
+    $('cardPeak').textContent = member.peak;
+    $('nameForm').hidden = member.hasNickname;
+    $('rename').hidden = !member.hasNickname;
+    $('nickname').value = member.hasNickname ? member.name : '';
+    open('card', title);
+  }
+  $('club').onclick = $('keepBtn').onclick = () => member ? openCard() : askLogin();
+  $('rename').onclick = () => { $('nameForm').hidden = false; $('rename').hidden = true; $('nickname').focus(); };
+  $('nameForm').onsubmit = async e => {
+    e.preventDefault();
+    if (await submit($('nameForm'), '/api/nickname', { nickname: $('nickname').value })) openCard('Nice to meet you');
+  };
+  $('logout').onclick = () => {
+    ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_dad_send', 'haha_login_asked', 'haha_waiting', 'haha_sid'].forEach(store.drop);
+    document.cookie = 'haha_sid=; path=/; max-age=0';
+    store.set('haha_club_asked', 'member'); // no invitation for somebody who already was in
+    location.replace('/dad');
+  };
+  // Logged in or out in another tab, for example by the link in the email
+  addEventListener('storage', e => {
+    if (e.key !== 'haha_sid' || !e.newValue || e.newValue === sid) return;
+    sid = e.newValue;
+    if (box.open && !part('sent').hidden) box.close();
+    checkMember();
+  });
+
   // ── Sending and explaining ──────────────────────────────────
-  async function send(id) {
-    const url = `${location.origin}/dad?joke=${id}`, text = textOf(id).story.trim();
-    try {
-      if (navigator.share) { await navigator.share({ text, url }); tell('share', { joke: id, item: 'app' }); }
-      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copied. Paste it in a message to your dad.'); tell('share', { joke: id, item: 'copy' }); }
-    } catch (e) { if (e.name !== 'AbortError') toast('That didn\'t work. Call him instead, he\'d like that.'); }
+  function send(id) {
+    sending = id;
+    $('byApp').hidden = !navigator.share;
+    open('pick');
+  }
+  const linkTo = id => ({ url: `${location.origin}/dad?joke=${id}`, text: textOf(id).story.trim() });
+  const sent = item => { box.close(); tell('share', { joke: sending, item }); };
+  const noLuck = e => { if (e.name !== 'AbortError') { box.close(); toast('That didn\'t work. Call him instead, he\'d like that.'); } };
+  $('byApp').onclick = () => navigator.share(linkTo(sending)).then(() => sent('app'), noLuck);
+  $('byLink').onclick = () => {
+    const { url, text } = linkTo(sending);
+    Promise.resolve().then(() => navigator.clipboard.writeText(`${text}\n${url}`)).then(() => { sent('copy'); toast('Copied. Paste it in a message to your dad.'); }, noLuck);
+  };
+  $('byEmail').onclick = openMail;
+  async function openMail() {
+    await checkMember();
+    if (!member) { store.set('haha_dad_send', sending); return askLogin(true); } // the login link opens in a new tab
+    $('mailTo').value = '';
+    $('mailName').value = member.hasNickname ? member.name : '';
+    $('friends').hidden = true;
+    open('mail');
+    fit($('mailTo'));
+    const list = await ask('/api/me/friends');
+    if (!Array.isArray(list) || !list.length) return;
+    $('friends').replaceChildren(make('span', '', 'Or somebody you\'ve emailed:'), ...list.slice(0, 5).map(email => {
+      const b = make('button', '', email);
+      b.type = 'button';
+      b.onclick = () => { $('mailTo').value = email; fit($('mailTo')); };
+      return b;
+    }));
+    $('friends').hidden = false;
+  }
+  part('mail').onsubmit = async e => {
+    e.preventDefault();
+    const id = sending;
+    if (!await submit(part('mail'), `/api/jokes/${id}/email`, { email: $('mailTo').value, name: $('mailName').value.trim(), dad: true })) return;
+    sent('email');
+    toast('Sent. Now wait for the groan.');
+    checkMember();
+  };
+  // Back from an email with a dad joke. The answer counts at the first touch, key or mouse movement: mail
+  // scanners open every link too, and must not laugh.
+  async function answerFriend(token, rating) {
+    const url = '/api/joke-emails/' + encodeURIComponent(token), { sender } = await ask(url);
+    if (!sender) return;
+    toast(rating === 'funny' ? `${sender} will hear that you laughed. Here's another one.` : 'Fair enough. Dad has a better one.', 9000);
+    const signs = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+    const save = e => {
+      if (!e.isTrusted) return;
+      signs.forEach(s => removeEventListener(s, save, true));
+      post(url + '/answer', { rating }).catch(() => {});
+    };
+    signs.forEach(s => addEventListener(s, save, { capture: true, passive: true }));
   }
   $('send').onclick = () => send(joke.id);
   $('why').onclick = async () => {
@@ -346,6 +506,26 @@
   const openDrawer = () => { const d = $(location.hash.slice(1)); if (d?.matches('.drawer')) { d.open = true; d.scrollIntoView(); } };
   addEventListener('hashchange', openDrawer);
 
+  // ── A joke from a visitor ───────────────────────────────────
+  const KNOWN = ['That\'s mine. I told it at your cousin\'s wedding.', 'I know that one. I was telling it before you were born.', 'Heard it. Told it. Got asked to leave.', 'That\'s one of my best. You did it almost as well.'];
+  const FRESH = ['Hmm. I don\'t know that one. I\'ll say I made it up.', 'New to me. Don\'t tell your mother I said that.', 'Well, I\'ll be. I\'m writing that on my hand.'];
+  $('yours').onsubmit = async e => {
+    e.preventDefault();
+    const btn = $('yours').querySelector('button'), out = $('verdict');
+    btn.disabled = true;
+    out.replaceChildren(make('p', '', 'Dad is thinking...'));
+    const r = await ask('/api/dad/joke', { story: $('yourStory').value, punchline: $('yourPunch').value });
+    btn.disabled = false;
+    if (r.ok || r.known) { $('yours').reset(); tell('dad_joke', { item: r.ok ? 'new' : 'known' }); }
+    if (r.ok) return out.replaceChildren(make('p', 'quote', pick(FRESH)), make('p', '', 'Thank you! We read every joke before it goes on the site.')), out.scrollIntoView({ block: 'nearest' });
+    if (!r.known) return out.replaceChildren(make('p', '', r.error || 'That didn\'t work. Please try again.'));
+    out.replaceChildren(make('p', 'quote', pick(KNOWN)), make('p', '', 'We already have this one. Got another?'));
+    if (!notes.has(r.joke)) return;
+    const b = make('button', 'plain', 'Let Dad tell his version');
+    b.onclick = () => { load(r.joke, 'The way Dad tells it'); stage.scrollIntoView(); };
+    out.append(b);
+  };
+
   // ── Videos and notes for the lunch box ──────────────────────
   const videos = [...document.querySelectorAll('.reel video')];
   for (const v of videos) {
@@ -372,8 +552,20 @@
   };
   addEventListener('afterprint', () => document.body.classList.remove('notes-only'));
 
-  const first = Number(stage.dataset.first);
+  // What brought somebody here: an answer to a joke by email, or the link in the login email
+  const from = new URLSearchParams(location.search);
+  if (from.has('from') && ['funny', 'not'].includes(from.get('felt'))) {
+    answerFriend(from.get('from'), from.get('felt'));
+    history.replaceState(null, '', '/dad'); // reloading must not answer again
+  }
+  let justIn = false;
+  try { justIn = !!sessionStorage.getItem('haha_just_logged_in'); sessionStorage.removeItem('haha_just_logged_in'); } catch (e) {}
+  const toSend = justIn && Number(store.get('haha_dad_send'));
+  if (justIn) store.drop('haha_dad_send');
+
+  const first = notes.has(toSend) ? toSend : Number(stage.dataset.first);
   load(notes.has(first) ? first : order[0], $('tag').textContent);
   showLevel();
   openDrawer();
+  if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn) openCard('Welcome to the club'); else checkMember();
 })();

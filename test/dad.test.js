@@ -89,3 +89,23 @@ test('the gauge has five levels, and the page does not say how many jokes there 
   assert.deepEqual([...html.matchAll(/data-level="(\d)"><i><\/i><span>([^<]+)</g)].map(m => m[1] + m[2]), ['1Funny', '2Pretty funny', '3Really funny', '4Super funny', '5Peak dad']);
   assert.doesNotMatch(html, /\b37 (of|best|dad)|class=\"count\"/i);
 });
+
+test('the dad joke email has Dad, the joke, links back, and keeps the punchline out of the inbox', () => {
+  const { dadEmail } = require('../dad-email');
+  const { subject, html, text } = dadEmail('Sam', joke(7, {}, { story: 'He said &quot;hi&quot; <b>', punchline: 'Bye & out' }), 'https://x.test', 'tok');
+  assert.strictEqual(subject, 'Sam sent you a dad joke');
+  assert.match(html, /He said &quot;hi&quot; &lt;b&gt;/);
+  assert.ok(html.indexOf('He said') < html.indexOf('/email/dad.png') && html.indexOf('/email/dad.png') < html.indexOf('Bye &amp; out'));
+  assert.ok(fs.existsSync(path.join(__dirname, '../public/email/dad.png')));
+  assert.ok((html.split('</div>')[0].match(/&nbsp;/g) || []).length >= 100);
+  for (const link of ['/dad?felt=funny', '/dad?felt=not', '/dad', '/unsubscribe/friend/tok']) {
+    assert.ok(html.includes(`"https://x.test${link}`) && text.includes(`https://x.test${link}`), link);
+  }
+});
+
+test('the login link asked for on /dad leads back there', () => {
+  const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+  assert.match(server, /get\('to'\) === 'dad' \? '\/dad' : '\/'/); // never to an address from the link itself
+  const html = page(many(25));
+  for (const id of ['club', 'box', 'yours', 'logout']) assert.match(html, new RegExp(`id="${id}"`));
+});

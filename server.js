@@ -18,7 +18,7 @@ const {
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
-  saveFriend, getFriends, forgetFriend,
+  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, sameJoke,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getWaitingLogin, approveWaitingLogin, collectWaitingLogin, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
@@ -38,7 +38,7 @@ const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
 const { videoFor, videoIds, mayWatch } = require('./joke-video');
-const { sendWelcome, sendLoginLink, sendJokeToFriend, sendTestDigest, isEmailConfigured } = require('./mailer');
+const { sendWelcome, sendLoginLink, sendJokeToFriend, sendDadJoke, sendTestDigest, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
 const weekly = require('./weekly');
 const emailRating = require('./email-rating');
@@ -150,6 +150,7 @@ function adminOnly(req, res, next) {
 
 // ── Rate limiters ─────────────────────────────────────────────
 const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many submissions — try again later' } });
+const dadJokeLimiter   = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'That is a lot of jokes. Dad needs to sit down. Try again in an hour.' } });
 const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
 const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const loginLimiter     = rateLimit({ windowMs: 60*60*1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
@@ -446,6 +447,36 @@ app.post('/api/jokes/submit', submitLimiter, async (req, res) => {
     });
     if (!id) return res.status(409).json({ error: 'We already know this joke. Got another one?' });
     res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The same from /dad, where many people send in a joke that Dad already knows. Dad jokes can be very short.
+app.post('/api/dad/joke', dadJokeLimiter, async (req, res) => {
+  try {
+    const story     = String(req.body.story     || '').trim();
+    const punchline = String(req.body.punchline || '').trim();
+    if (story.length < 8 || punchline.length < 2) return res.status(400).json({ error: 'Dad needs both parts: how it starts, and the punchline.' });
+    if (story.length > 600 || punchline.length > 300) return res.status(400).json({ error: "That's a speech. Dad jokes are short." });
+    const id = await insertJoke({
+      external_id: `submit_${uuid()}`, source: 'community', category: 'Dad Jokes',
+      title: story.split(/\s+/).slice(0, 9).join(' '), story, punchline, is_pending: true
+    });
+    res.json(id ? { ok: true } : { known: true, joke: await sameJoke(story, punchline) });
+  } catch (e) { res.locals.error = e; res.status(500).json({ error: 'Something went wrong. Please try again.' }); }
+});
+
+// The Dad Joke Club: what its members have heard is kept with their login
+app.get('/api/dad/me', async (req, res) => {
+  try {
+    keepSid(req, res, req.headers['x-session-id']);
+    res.set('Cache-Control', 'no-store').json({ member: await getDadMember(req.sid) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/dad/heard', seenLimiter, async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body.jokes) ? req.body.jokes.filter(n => Number.isInteger(n) && n > 0 && n < 2 ** 31).slice(0, 1000) : [];
+    res.json({ ok: ids.length > 0 && await hearDadJokes(req.sid, ids) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -748,7 +779,8 @@ app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
     const { token, refused } = await bookJokeEmail(account.email, friend, joke.id);
     if (refused) return res.status(429).json({ error: NOT_SENT[refused] });
     try {
-      await sendJokeToFriend(friend, name, joke, siteUrl(req), token, page && `${siteUrl(req)}/likes/${page}`);
+      if (req.body.dad === true) await sendDadJoke(friend, name, joke, siteUrl(req), token);
+      else await sendJokeToFriend(friend, name, joke, siteUrl(req), token, page && `${siteUrl(req)}/likes/${page}`);
     } catch (e) {
       console.error('[Share] Could not send email:', e.message);
       res.locals.error = e;
@@ -955,7 +987,7 @@ app.post('/api/login', loginLimiter, async (req, res) => {
     const token = await createLoginLink(email, req.body.weekly === true, waiting || {});
     if (!token) return res.status(429).json({ error: 'We already sent you a link. Check your inbox and spam, or try again in a minute.' });
     try {
-      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal]);
+      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal], req.body.dad === true);
     } catch (e) {
       console.error('[Login] Could not send email:', e.message);
       res.locals.error = e;
@@ -1047,7 +1079,7 @@ async function logIn() {
       localStorage.removeItem('haha_login_asked');
       sessionStorage.setItem('haha_just_logged_in', '1'); // this tab only, not others that reload
       localStorage.setItem('haha_sid', d.session_id);
-      location.replace('/');
+      location.replace(new URLSearchParams(location.search).get('to') === 'dad' ? '/dad' : '/');
       return;
     }
     if (r.status === 404) {

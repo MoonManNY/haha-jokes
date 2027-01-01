@@ -7,6 +7,7 @@
 const { plain } = require('./share-image');
 const { weeklyEmail } = require('./weekly-email');
 const { asShown } = require('./whole');
+const { dadEmail } = require('./dad-email');
 
 const DEFAULT_FROM = 'HaHa.com <jokes@mail.haha.com>';
 
@@ -118,8 +119,9 @@ async function sendWelcome(email, base, token, joke) {
 }
 
 // animal: what an icon on an iPhone shows while it waits. It isn't in the email: only the icon knows it.
-async function sendLoginLink(email, base, token, animal) {
-  const url = `${base}/login/${token}`;
+// dad: asked for on /dad, so the link leads back there.
+async function sendLoginLink(email, base, token, animal, dad) {
+  const url = `${base}/login/${token}${dad ? '?to=dad' : ''}`;
   const where = animal ? 'Then tap the animal your HaHa.com icon is showing.' : 'Open it on the device you want to use.';
   await sendEmail({
     to:      [email],
@@ -134,7 +136,7 @@ async function sendLoginLink(email, base, token, animal) {
     <div style="font-size:52px">&#x1F602;</div>
     <h1 style="color:#fff;font-size:26px;margin:8px 0 16px">Log in to HaHa.com</h1>
     <p style="color:#b8b8cc;font-size:16px;line-height:1.6;margin:0 0 28px">
-      Your jokes and streak are waiting.
+      ${dad ? 'Dad is holding the garage door open for you.' : 'Your jokes and streak are waiting.'}
     </p>
     <a href="${url}" style="display:inline-block;background:#ff3c6e;color:#fff;text-decoration:none;padding:14px 40px;border-radius:50px;font-weight:800;font-size:16px">Log in</a>
     <p style="color:#8888a8;font-size:13px;line-height:1.6;margin:32px 0 0">
@@ -215,4 +217,7 @@ async function sendJokeToFriend(to, sender, joke, base, token, pageUrl) {
   });
 }
 
-module.exports = { sendJokeToFriend, sendDigestEmail, sendTestDigest, sendWelcome, sendLoginLink, isEmailConfigured };
+// The same from /dad, with Dad in it
+const sendDadJoke = (to, sender, joke, base, token) => sendEmail({ to: [to], ...dadEmail(sender, joke, base, token) });
+
+module.exports = { sendJokeToFriend, sendDadJoke, sendDigestEmail, sendTestDigest, sendWelcome, sendLoginLink, isEmailConfigured };

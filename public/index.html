@@ -3218,7 +3218,7 @@ async function sendLogin() {
 }
 
 function logOut() {
-  ['haha_streak', 'haha_streak_date', 'haha_login_asked', 'haha_waiting', SID_KEY].forEach(k => localStorage.removeItem(k));
+  ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_login_asked', 'haha_waiting', SID_KEY].forEach(k => localStorage.removeItem(k));
   document.cookie = `${SID_KEY}=; path=/; max-age=0`;
   localStorage.setItem('haha_club_asked', 'member'); // no invitation for somebody who already was in
   location.reload();
