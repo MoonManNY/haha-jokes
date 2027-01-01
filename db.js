@@ -103,6 +103,8 @@ async function initDb() {
 
   // How far somebody held the groan button on /dad, 1 to 5. Empty for a rating made anywhere else.
   await pool.query(`ALTER TABLE user_ratings ADD COLUMN IF NOT EXISTS groan SMALLINT`);
+  // False for a vote that looks like a program's (limits.js): it stays with the visitor and counts for nothing else
+  await pool.query(`ALTER TABLE user_ratings ADD COLUMN IF NOT EXISTS counted BOOLEAN NOT NULL DEFAULT TRUE`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_session ON user_ratings(session_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_joke    ON user_ratings(joke_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_j_hash     ON jokes(content_hash)`);
@@ -670,31 +672,33 @@ const RATING_COLUMN = { not: 'not_count', funny: 'funny_count', really: 'really_
 
 // Each session counts once per joke. Rating again moves the vote instead of adding another,
 // and keeps the first date so that old jokes don't count again for the week or the streak.
-async function rateJoke(sessionId, jokeId, rating, groan = null) {
+// counts: whether this vote counts for the joke. Changing a vote doesn't change that.
+async function rateJoke(sessionId, jokeId, rating, groan = null, counts = true) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rowCount: isNew } = await client.query(`
-      INSERT INTO user_ratings (session_id, joke_id, rating, groan) VALUES ($1,$2,$3,$4)
+      INSERT INTO user_ratings (session_id, joke_id, rating, groan, counted) VALUES ($1,$2,$3,$4,$5)
       ON CONFLICT (session_id, joke_id) DO NOTHING
-    `, [sessionId, jokeId, rating, groan]);
+    `, [sessionId, jokeId, rating, groan, counts]);
     let previous = null;
     if (!isNew) {
       const { rows } = await client.query(
-        'SELECT rating FROM user_ratings WHERE session_id = $1 AND joke_id = $2 FOR UPDATE',
+        'SELECT rating, counted FROM user_ratings WHERE session_id = $1 AND joke_id = $2 FOR UPDATE',
         [sessionId, jokeId]
       );
       previous = rows[0]?.rating;
+      if (previous !== 'skip') counts = rows[0]?.counted ?? counts;
       await client.query(
-        `UPDATE user_ratings SET rating = $3, groan = $4,
+        `UPDATE user_ratings SET rating = $3, groan = $4, counted = $5,
            rated_at = CASE WHEN rating = 'skip' THEN CURRENT_TIMESTAMP ELSE rated_at END
          WHERE session_id = $1 AND joke_id = $2`,
-        [sessionId, jokeId, rating, groan]
+        [sessionId, jokeId, rating, groan, counts]
       );
     }
     const sets = [];
     if (isNew) sets.push('times_shown = times_shown + 1');
-    if (previous !== rating) {
+    if (previous !== rating && counts) {
       const from = RATING_COLUMN[previous], to = RATING_COLUMN[rating];
       if (from) sets.push(`${from} = GREATEST(${from} - 1, 0)`);
       if (to)   sets.push(`${to} = ${to} + 1`);
@@ -1073,7 +1077,7 @@ async function getTrendingJokes(hours = 48, limit = 20, adult = false) {
     FROM jokes j
     JOIN user_ratings ur ON ur.joke_id = j.id
     WHERE ur.rated_at > NOW() - ($1 * INTERVAL '1 hour')
-      AND ur.rating IN ('funny','really')
+      AND ur.rating IN ('funny','really') AND ur.counted
       AND ${LIVE} AND ${inSection(adult)}
     GROUP BY j.id
     ORDER BY recent_ratings DESC, score DESC
@@ -1302,7 +1306,7 @@ async function isLeaderboardOpen() {
   if (leaderboardOpen) return true;
   const { rows: [r] } = await pool.query(`
     SELECT EXISTS (SELECT 1 FROM app_settings WHERE key = 'leaderboard_open') AS saved,
-      (SELECT COUNT(DISTINCT session_id) FROM user_ratings WHERE rating <> 'skip')::int AS people
+      (SELECT COUNT(DISTINCT session_id) FROM user_ratings WHERE rating <> 'skip' AND counted)::int AS people
   `);
   if (!r.saved && r.people >= LEADERBOARD_GOAL) {
     await pool.query("INSERT INTO app_settings (key, value) VALUES ('leaderboard_open', NOW()::text) ON CONFLICT DO NOTHING");
@@ -1325,7 +1329,7 @@ async function getLeaderboard(sessionId, period, limit = 20) {
   const { rows } = await pool.query(`
     WITH counts AS (
       SELECT session_id, COUNT(*)::int AS n FROM user_ratings
-      WHERE rating <> 'skip' ${period === 'week' ? "AND rated_at > NOW() - INTERVAL '7 days'" : ''}
+      WHERE rating <> 'skip' AND counted ${period === 'week' ? "AND rated_at > NOW() - INTERVAL '7 days'" : ''}
       GROUP BY session_id
     ), ranked AS (${RANKED})
     SELECT r.*, p.nickname, CASE WHEN p.page_on = 1 THEN p.page_id END AS page FROM ranked r LEFT JOIN players p ON p.session_id = r.session_id
@@ -1354,7 +1358,7 @@ async function getLeaderboard(sessionId, period, limit = 20) {
 async function getStandings(sessionIds) {
   const { rows } = await pool.query(`
     WITH counts AS (
-      SELECT session_id, COUNT(*)::int AS n FROM user_ratings WHERE rating <> 'skip' GROUP BY session_id
+      SELECT session_id, COUNT(*)::int AS n FROM user_ratings WHERE rating <> 'skip' AND counted GROUP BY session_id
     ), ranked AS (${RANKED})
     SELECT session_id, rank, n FROM ranked WHERE session_id = ANY($1)
   `, [sessionIds]);
@@ -1649,8 +1653,8 @@ async function redeemLoginLink(token, browserSid) {
       sid = crypto.randomUUID();
       if (claimed && claimed !== browserSid) {
         await client.query(`
-          INSERT INTO user_ratings (session_id, joke_id, rating, rated_at, groan)
-          SELECT $2, joke_id, rating, rated_at, groan FROM user_ratings WHERE session_id = $1
+          INSERT INTO user_ratings (session_id, joke_id, rating, rated_at, groan, counted)
+          SELECT $2, joke_id, rating, rated_at, groan, counted FROM user_ratings WHERE session_id = $1
         `, [claimed, sid]);
       }
       await client.query(
@@ -2745,9 +2749,9 @@ async function getMatchStatus() {
 async function moveRatings(client, rows, params) {
   await client.query(`
     WITH mv AS (${rows}),
-    old AS (SELECT r.id, r.joke_id AS from_id, r.rating, mv.to_id FROM user_ratings r JOIN mv ON mv.id = r.id),
+    old AS (SELECT r.id, r.joke_id AS from_id, r.rating, r.counted, mv.to_id FROM user_ratings r JOIN mv ON mv.id = r.id),
     up AS (UPDATE user_ratings r SET joke_id = mv.to_id, moved_from = mv.moved_from FROM mv WHERE r.id = mv.id),
-    d AS (SELECT to_id AS id, rating, 1 AS n FROM old UNION ALL SELECT from_id, rating, -1 FROM old),
+    d AS (SELECT to_id AS id, rating, 1 AS n FROM old WHERE counted UNION ALL SELECT from_id, rating, -1 FROM old WHERE counted),
     s AS (SELECT id, COALESCE(SUM(n) FILTER (WHERE rating = 'not'), 0) AS no, COALESCE(SUM(n) FILTER (WHERE rating = 'funny'), 0) AS funny,
                  COALESCE(SUM(n) FILTER (WHERE rating = 'really'), 0) AS really FROM d GROUP BY id)
     UPDATE jokes j SET not_count = GREATEST(j.not_count + s.no, 0), funny_count = GREATEST(j.funny_count + s.funny, 0),

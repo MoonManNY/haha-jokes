@@ -314,9 +314,9 @@
 
     // Search: the words once somebody stops typing, and how many jokes they got
     let typed;
-    around('renderSearchResults', { after: (_, [jokes, words]) => {
+    around('renderSearchResults', { after: (_, [jokes, words, total]) => {
       clearTimeout(typed);
-      typed = setTimeout(() => note('search', { place: 'search', q: words || undefined, results: jokes.length, only: searchKind() || undefined }), 1200);
+      typed = setTimeout(() => note('search', { place: 'search', q: words || undefined, results: total ?? jokes.length, only: searchKind() || undefined }), 1200);
     } });
 
     // ── Recordings ────────────────────────────────────────────

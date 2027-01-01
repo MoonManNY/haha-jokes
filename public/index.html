@@ -1070,7 +1070,7 @@ mark{background:rgba(123,97,255,.28);color:#d0c4ff;border-radius:3px;padding:0 2
         </div>
         <div class="sub-msg" id="subMsg"></div>
       </div>
-      <p style="text-align:center"><a class="modal-link" href="/privacy" style="display:inline-block;padding:14px">Privacy, but fun</a></p>
+      <p style="text-align:center"><a class="modal-link" href="/privacy" style="display:inline-block;padding:14px">Privacy, but fun</a> <a class="modal-link" href="/privacy#fine-print" style="display:inline-block;padding:14px">The fine print</a></p>
     </div>
 
   </div><!-- /views -->
@@ -1476,7 +1476,10 @@ async function loadNextJoke() {
     }
     const joke = await nextJoke();
     if (turn !== loadTurn) return;
-    if (!joke.done && !joke.story) throw new Error(joke.error); // the server had a hiccup: no empty card
+    if (joke.error) {
+      showPlayMsg(`<div style="font-size:3rem">😵</div><p>${esc(joke.error)}</p><button class="done-btn" onclick="loadNextJoke()">Try again</button>`);
+      return;
+    }
     if (joke.done && (currentAudio || currentVideo) && !likeOf) {
       const part = currentCategory || currentHumor, kind = currentVideo ? 'video' : 'audio';
       showPlayMsg(`<div style="font-size:3rem">${currentVideo ? '🎬' : '🎧'}</div>
@@ -1715,14 +1718,14 @@ function setFilter(btn, f) {
 async function refreshLaughs() {
   try {
     const jokes = await GET('/api/jokes/rated?not=1');
-    if (!Array.isArray(jokes)) throw new Error(jokes.error);
+    if (!Array.isArray(jokes)) throw { say: jokes.error };
     laughsData = jokes;
     renderLaughs();
-  } catch(e) { if (!laughsData.length) document.getElementById('laughsList').innerHTML = noLuck('refreshLaughs'); }
+  } catch(e) { if (!laughsData.length) document.getElementById('laughsList').innerHTML = noLuck('refreshLaughs', e); }
 }
 
 // In place of a list that could not be loaded
-const noLuck = again => `<div class="laughs-empty"><p>${navigator.onLine ? 'The jokes are stuck in traffic.' : 'You seem to be offline, and the jokes are on the other side.'}</p><button class="done-btn" onclick="${again}()">Try again</button></div>`;
+const noLuck = (again, e) => `<div class="laughs-empty"><p>${e.say ? esc(e.say) : navigator.onLine ? 'The jokes are stuck in traffic.' : 'You seem to be offline, and the jokes are on the other side.'}</p><button class="done-btn" onclick="${again}()">Try again</button></div>`;
 
 const RATINGS = { not: '😑 Not Funny', funny: '😄 Funny', really: '🤣 Really Funny' };
 
@@ -2004,7 +2007,7 @@ function onSearchInput() {
     return;
   }
   document.getElementById('searchStatus').textContent = 'Searching…';
-  searchTimer = setTimeout(() => doSearch(q.trim()), 300);
+  searchTimer = setTimeout(() => doSearch(q.trim()), 600);
 }
 
 function clearSearch() {
@@ -2013,16 +2016,17 @@ function clearSearch() {
   document.getElementById('searchInput').focus();
 }
 
-async function doSearch(q) {
+async function doSearch(q, page = 1) {
   try {
     const adult = adultMode, kind = searchKind();
-    const jokes = await GET(inSection(`/api/jokes/search?q=${encodeURIComponent(q)}${kind ? `&${kind}=1` : ''}`));
-    if (!Array.isArray(jokes)) throw new Error(jokes.error);
+    const found = await GET(inSection(`/api/jokes/search?page=${page}&q=${encodeURIComponent(q)}${kind ? `&${kind}=1` : ''}`));
     // ignore answers for a search that has changed since
     if (adult !== adultMode || kind !== searchKind() || q !== document.getElementById('searchInput').value.trim()) return;
-    searchCache = {};
-    jokes.forEach(j => { searchCache[j.id] = j; });
-    renderSearchResults(jokes, q);
+    if (found.error) { document.getElementById('searchStatus').textContent = found.error; if (page > 1) showToast(found.error); return; }
+    if (page === 1) searchCache = {};
+    found.jokes.forEach(j => { searchCache[j.id] = j; });
+    if (page === 1) renderSearchResults(found.jokes, q, found.total);
+    else showSearchPage(found.jokes, q, found.total, page);
   } catch(e) {
     document.getElementById('searchStatus').textContent = 'That search got lost. Please try again in a moment.';
   }
@@ -2036,7 +2040,7 @@ function highlight(text, q) {
     .map((part, i) => i % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
 }
 
-function renderSearchResults(jokes, q) {
+function renderSearchResults(jokes, q, total) {
   const status = document.getElementById('searchStatus');
   const list   = document.getElementById('searchResults');
 
@@ -2051,16 +2055,15 @@ function renderSearchResults(jokes, q) {
   }
 
   // The server stops at 100 jokes, or 1,000 with audio or video
-  const count = jokes.length.toLocaleString() + ([100, 1000].includes(jokes.length) ? '+' : '');
-  status.textContent = q ? `${count} result${jokes.length !== 1 ? 's' : ''} for "${q}"${searchKind() && ' with ' + searchKind()}` : `${count} jokes with ${searchKind()}`;
-  showSearchPage(jokes, q);
+  const count = total.toLocaleString() + ([100, 1000].includes(total) ? '+' : '');
+  status.textContent = q ? `${count} result${total !== 1 ? 's' : ''} for "${q}"${searchKind() && ' with ' + searchKind()}` : `${count} jokes with ${searchKind()}`;
+  showSearchPage(jokes, q, total, 1);
 }
 
-// A few at a time: a thousand cards at once are too much for a phone
-const SEARCH_PAGE = 30;
-function showSearchPage(jokes, q, shown = SEARCH_PAGE) {
+// The server sends ten at a time, and the button asks for the next ten
+function showSearchPage(jokes, q, total, page) {
   const list = document.getElementById('searchResults');
-  const html = jokes.slice(shown - SEARCH_PAGE, shown).map(j => {
+  const html = jokes.map(j => {
     const ur = j.user_rating;
     const ratingBadge = ur === 'really'
       ? '<span class="rating-badge rb-really">🤣 Really Funny</span>'
@@ -2094,15 +2097,15 @@ function showSearchPage(jokes, q, shown = SEARCH_PAGE) {
     </div>`;
   }).join('');
   document.getElementById('searchMore')?.remove();
-  if (shown === SEARCH_PAGE) list.innerHTML = html;
+  if (page === 1) list.innerHTML = html;
   else list.insertAdjacentHTML('beforeend', html);
-  if (jokes.length > shown) {
+  if (total > page * 10) {
     const more = document.createElement('button');
     more.id = 'searchMore';
     more.className = 'done-btn';
     more.style.cssText = 'display:block;margin:4px auto 20px';
     more.textContent = 'Show more jokes';
-    more.onclick = () => showSearchPage(jokes, q, shown + SEARCH_PAGE);
+    more.onclick = async () => { more.disabled = true; await doSearch(q, page + 1); more.disabled = false; };
     list.append(more);
   }
   addOwnerButtons();
@@ -3038,7 +3041,7 @@ async function refreshTop() {
   const tab  = topTab, adult = adultMode;
   // ignore answers for a tab or section that was left
   const show = jokes => {
-    if (!Array.isArray(jokes)) throw new Error(jokes.error);
+    if (!Array.isArray(jokes)) throw { say: jokes.error };
     if (tab === topTab && adult === adultMode) renderTop(jokes);
   };
   try {
@@ -3058,7 +3061,7 @@ async function refreshTop() {
     } else {
       show(await GET(inSection('/api/jokes/top?limit=50')));
     }
-  } catch(e) { if (tab === topTab) document.getElementById('topList').innerHTML = noLuck('refreshTop'); }
+  } catch(e) { if (tab === topTab) document.getElementById('topList').innerHTML = noLuck('refreshTop', e); }
 }
 
 // ═══════════════════════════════════════════════════════════
