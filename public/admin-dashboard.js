@@ -66,8 +66,8 @@ function numbers() {
       live: { name: 'Jokes on the site', value: num(t.jokes_live), sub: `${num(t.jokes_live_adult)} of them 18+`, history: 'jokes_live', what: 'Jokes that visitors can get, 18+ included. Hidden, removed and unchecked ones are left out.', boxes: [['By category', list(d.tops.collection)], ['Where they came from', list(d.tops.origins)]], to: ['jokes', 'Jokes'] },
       read: { name: 'Read and rated by Claude', value: num(d.read), sub: `${num(Math.max(0, t.jokes_total - d.read))} not read`, history: 'jokes_read', what: 'Claude reads each joke once, rates it from 1 to 10 and fixes the text if needed. Some are left out on purpose, such as the removed Chuck Norris jokes.', to: ['repairs', 'Repairs and ratings'] },
       low: { name: 'Hidden, not funny enough', value: num(t.jokes_low), sub: d.bar ? `under your ${d.bar} line` : 'no line is set', history: 'jokes_low', what: 'Jokes rated under your quality line. They are hidden, not deleted, and you can move the line.', to: ['repairs', 'Repairs and ratings'] },
-      waiting: { name: 'Imported, not checked', value: num(t.jokes_waiting), sub: 'not on the site', history: 'jokes_waiting', what: 'Imported jokes that nobody sees until they are checked.', to: ['jokes', 'Jokes'] },
-      removed: { name: 'Taken off by you', value: num(t.jokes_removed), sub: 'you can put them back', history: 'jokes_removed', what: 'Jokes you took off the site by hand.', to: ['jokes', 'Jokes'] }
+      waiting: { name: 'Imported, not checked', value: num(t.jokes_waiting), sub: 'not on the site', history: 'jokes_waiting', what: 'Imported jokes that nobody sees until they are checked.', to: ['jokes/where=waiting', 'Jokes'] },
+      removed: { name: 'Taken off by you', value: num(t.jokes_removed), sub: 'you can put them back', history: 'jokes_removed', what: 'Jokes you took off the site by hand.', to: ['jokes/where=mine', 'Jokes'] }
     },
     health: {
       speed: { name: 'Time until the page shows', value: p.speed == null ? '–' : `${(p.speed / 1000).toFixed(1)} s`, sub: p.speed == null ? 'not measured yet' : p.speed < 2500 ? 'fast (good is under 2.5)' : 'slow (good is under 2.5)', counted: 1, what: 'Measured on the visitors\' own phones and computers. Half of them wait longer, half shorter.' },
@@ -83,11 +83,10 @@ const NEEDS = [
   ['duplicates', 'Possible duplicates', 'Pairs that look the same', '#duplicates'],
   ['ask', 'Keep or hide?', 'Claude was not sure', '#repairs', () => loadScans('ask')],
   ['reports', 'Reports from visitors', 'Somebody flagged a joke', '#reports'],
-  ['sent_in', 'Jokes sent in by visitors', 'Waiting for your yes', '#jokes', () => showJokes('pending')],
-  ['held', 'Held back', 'A child and sexual words in one joke', '#jokes', () => showJokes('held')],
+  ['sent_in', 'Jokes sent in by visitors', 'Waiting for your yes', '#jokes/where=pending'],
+  ['held', 'Held back', 'A child and sexual words in one joke', '#jokes/where=held'],
   ['later', 'Decide later', 'You put these aside', '#repairs', () => loadScans('pending')]
 ];
-const showJokes = f => setFilter(document.querySelector(`.filt[data-f=${f}]`), f);
 
 const card = (key, n) => `<a class="d-num" href="${n.href || '#number/' + key}"><i>${esc(n.name)}</i><b>${esc(n.value)}</b><small>${esc(n.sub)}</small></a>`;
 const periodPills = () => `<div class="pills">${[[1, 'Today'], [7, '7 days'], [30, '30 days']].map(([n, t]) =>
@@ -152,6 +151,7 @@ const ENDS = { really: 'Rated Really funny', funny: 'Rated Funny', not: 'Rated N
 const FIXES = ['Fix spelling and grammar', 'Make it shorter', 'Make it funnier', 'Better punchline', 'Better title', 'Make it cleaner', 'Update old words'];
 const player = m => m.kind === 'video' ? `<video class="big-video" controls playsinline preload="none" poster="/video/${esc(m.file.replace(/\.mp4$/, '.jpg'))}" src="/video/${esc(m.file)}"></video>`
   : `<audio controls preload="none" src="/audio/${esc(m.file)}" style="width:100%"></audio>`;
+const playAs = (joke, kind, name = '▶ Play it as visitors see it') => `<button class="pill on" data-joke="${joke}" data-play="${kind}" onclick="playJoke(this)">${name}</button>`;
 
 function stateOf(j) {
   if (j.is_pending) return ['Sent in, waiting for you', ''];
@@ -233,6 +233,7 @@ function jokePage(d) {
           <button class="pill on" onclick="openEdit(${j.id})">Edit the text</button>
           ${d.can_tidy ? `<button class="pill" onclick="tidy(${j.id})">Fix the spacing now</button>` : ''}
           ${j.is_archived ? `<button class="pill" onclick="onSite(${j.id}, true)">Put it on the site</button>` : `<button class="pill red" onclick="onSite(${j.id}, false)">Take it off the site</button>`}
+          ${live.length ? playAs(j.id, live.some(m => m.kind === 'recording') ? 'recording' : 'video') : ''}
           <a class="pill" href="/share/${j.id}" target="_blank" rel="noopener">See it as a visitor</a>
         </div><p class="d-msg" id="itemMsg" role="status"></p></div>
       ${askBox({ ...j, talk: d.asks.filter(a => !a.taken_back).reverse() })}
@@ -257,6 +258,7 @@ function jokePage(d) {
       ${box('What visitors said', [['Really funny', v.really], ['Funny', v.funny], ['Not funny', v.not], ['Skipped', v.skip]].map(([n, x]) => plainRow(n, num(x))).join(''))}
       ${box('How people read it', (seen.shown || seen.in_lists ? fact('Looked at it for (middle)', seen.on_screen == null ? null : length(seen.on_screen / 1000)) + fact('Time to the punchline (middle)', seen.to_punchline == null ? null : length(seen.to_punchline / 1000))
         + fact('Reached the punchline', seen.on_play ? pct(seen.punchlines, seen.on_play) : null) + fact('Stopped for a while', num(seen.pauses)) + fact('Copied the text', num(seen.copied)) + fact('Asked for more like it', num(seen.more_like)) : empty('Nobody has seen it since counting started.')))}
+      ${box('What the admins said', d.admin_says.length ? d.admin_says.map(r => plainRow(r.admin, `${SAID[r.rating]}, ${when(r.at)}`)).join('') : empty('No rating yet. Press play to give yours.'))}
       ${d.ends.length ? box('What they did next', d.ends.map(e => plainRow(ENDS[e.name] || e.name, num(e.n))).join('')) : ''}
       ${d.places.length ? box('Where they saw it', d.places.map(e => plainRow(placeName(e.name), num(e.n))).join('')) : ''}
       ${box('About this joke', fact('Category', j.category) + fact('Claude\'s categories', s.categories) + fact('Where it came from', j.source) + fact('Its number there', j.external_id) + fact('Added', when(j.created))
@@ -360,7 +362,7 @@ function mediaPage(d, kind) {
   const [w, s, n] = m.words ? compare(`${j.story}\n\n${j.punchline}`, m.words) : [], verb = audio ? 'Read' : 'Acted';
   return `${back()}<p class="d-soft">${audio ? 'Recording' : 'Video'} of joke number ${j.id}</p>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:4px 0 16px"><h2 class="d-big">${esc(title(j))}</h2>${m.removed_at ? `<span class="d-tag bad">Taken off ${when(m.removed_at)}</span>` : ''}</div>
-    <div class="d-two" style="margin-top:0"><div>${m.removed_at ? empty('The file is no longer on the site. Its data is kept.') : player(m)}${audio && d.pics.length ? `<div style="display:flex;gap:20px;margin-top:16px">${d.pics.map((p, i) => `<figure style="margin:0;text-align:center">${art(p, ' width="96" height="96"')}<figcaption class="d-soft">${i ? 'With the last word' : 'During the story'}</figcaption></figure>`).join('')}</div>` : ''}</div>
+    <div class="d-two" style="margin-top:0"><div>${m.removed_at ? empty('The file is no longer on the site. Its data is kept.') : `${audio ? '' : player(m)}<div class="pills" style="margin:0 0 14px">${playAs(d.joke.id, m.kind)}</div>${audio ? player(m) : ''}`}${audio && d.pics.length ? `<div style="display:flex;gap:20px;margin-top:16px">${d.pics.map((p, i) => `<figure style="margin:0;text-align:center">${art(p, ' width="96" height="96"')}<figcaption class="d-soft">${i ? 'With the last word' : 'During the story'}</figcaption></figure>`).join('')}</div>` : ''}</div>
       ${box('About it', plainRow(`${verb} by`, m.performer || 'unknown', m.performer && `#${audio ? 'voices' : 'characters'}`) + plainRow('Length', length(m.seconds)) + plainRow('Added', when(m.added_at)) + plainRow('File', m.file)
         + plainRow('The joke', title(j), `#joke/${j.id}`) + d.media.filter(x => x.kind !== kind && !x.removed_at).map(x => plainRow(x.kind === 'video' ? 'Its video' : 'Its recording', x.performer, `#${x.kind}/${j.id}`)).join(''))}</div>
     <div class="d-grid" style="margin-top:14px">${tile('Played', num(plays), p.people ? `by ${many(p.people, 'person', 'people')} *` : 'by visitors')}${tile('To the end', pct(ends, plays), `${num(ends)} of ${num(plays)}`)}
@@ -398,7 +400,7 @@ function watch(btn) {
 }
 const still = f => `/video/${f.replace(/\.mp4$/, '.jpg')}`;
 const art = (name, size = '') => `<img class="art" src="/pics/${esc(name)}.webp" alt="" loading="lazy"${size}/>`; // the picture visitors see while the recording plays
-const playButton = (i, pic) => i.removed_at ? `<div class="m-pic">${esc((i.performer || '?')[0])}</div>` : `<button class="m-pic" data-url="/${i.kind === 'video' ? 'video' : 'audio'}/${esc(i.file)}" onclick="${i.kind === 'video' ? 'watch' : 'hear'}(this)" aria-label="Play ${esc(i.title || i.file)}">
+const playButton = (i, pic) => i.removed_at ? `<div class="m-pic">${esc((i.performer || '?')[0])}</div>` : `<button class="m-pic" data-url="/${i.kind === 'video' ? 'video' : 'audio'}/${esc(i.file)}" ${i.joke ? `data-joke="${i.joke}" data-play="${i.kind}"` : ''} onclick="${i.joke ? 'playJoke' : i.kind === 'video' ? 'watch' : 'hear'}(this)" aria-label="Play ${esc(i.title || i.file)}">
   ${i.art ? art(i.art) : pic || i.kind === 'video' ? `<img src="${esc(pic || still(i.file))}" alt="" loading="lazy"/>` : esc((i.performer || '?')[0])}<span class="go" aria-hidden="true">▶</span></button>`;
 const mediaCard = i => `<div class="m-card${i.removed_at ? ' off' : ''}">${playButton(i)}<div class="m-info"><strong><a href="#${i.kind}/${i.joke}">${esc(i.title || i.file)}</a></strong>${esc(i.about || '')}
   <small><span class="m-who">${esc(i.performer || '')}</span> · ${length(i.seconds)}${i.written ? ` · ${many(i.written, 'word')} written` : ''}</small><small>Played ${many(i.presses, 'time')}${i.presses ? `, ${pct(i.finished, i.presses)} to the end` : ''}${i.removed_at ? ' · taken off' : i.on_site ? '' : ' · joke not on the site'}</small></div></div>`;
@@ -438,7 +440,7 @@ async function showMedia(kind, who = '') {
   if (!GROUPINGS[view.group]) view.group = '';
   const one = kind === 'recordings' ? 'recording' : 'video', all = media.items.filter(i => i.kind === one), names = [...new Set(all.map(i => i.performer).filter(Boolean))].sort();
   at.innerHTML = `${one === 'recording' ? `<div class="pills" style="margin-bottom:12px"><a class="pill${who ? '' : ' on'}" href="#recordings">All</a>${names.map(n => `<a class="pill${n === who ? ' on' : ''}" href="#recordings/${encodeURIComponent(n)}">${esc(n)}</a>`).join('')}</div>` : ''}
-    <div class="toolbar"><input class="search-box" type="search" placeholder="Search title, description or ${one === 'video' ? 'character' : 'voice'}" aria-label="Search" value="${esc(view.q)}" oninput="setView({ q: this.value })"/>
+    <div class="toolbar"><input class="search-box" type="search" placeholder="Search title, joke number or ${one === 'video' ? 'character' : 'voice'}" aria-label="Search" value="${esc(view.q)}" oninput="setView({ q: this.value })"/>
       <label class="m-pick">Sort <select onchange="setView({ sort: this.value })">${options(SORTS, view.sort)}</select></label>
       <label class="m-pick">Group by <select onchange="setView({ group: this.value })"><option value="">No groups</option>${options(GROUPINGS, view.group)}</select></label></div>
     <div class="m-found"><p class="d-soft" id="${kind}Found" role="status"></p><div class="pills" id="${kind}Fold"></div></div><div id="${kind}List"></div>`;
@@ -449,7 +451,7 @@ const cards = (items, key) => { const n = view.shown[key] || 60; return `<div cl
 let sections = [];
 function drawMedia() {
   const kind = view.kind, one = kind === 'recordings' ? 'recording' : 'video', q = view.q.trim().toLowerCase();
-  const found = media.items.filter(i => i.kind === one && (!view.who || i.performer === view.who) && (!q || `${i.title} ${i.about} ${i.performer}`.toLowerCase().includes(q))).sort(SORTS[view.sort][1]);
+  const found = media.items.filter(i => i.kind === one && (!view.who || i.performer === view.who) && (!q || (/^(joke )?#?\d+$/.test(q) && i.joke === Number(q.replace(/\D/g, ''))) || `${i.title} ${i.about} ${i.performer}`.toLowerCase().includes(q))).sort(SORTS[view.sort][1]);
   voicePlayer.pause();
   $(kind + 'Found').textContent = `${many(found.length, one)}, ${length(found.reduce((a, i) => a + i.seconds, 0))} in all`;
   const named = new Map();
@@ -512,7 +514,7 @@ function changeText(became, fields = Object.keys(became)) {
   const words = [...new Set(fields.map(f => FIELD[f]).filter(Boolean))], states = fields.filter(f => STATE[f]).map(f => became[f] === undefined ? null : STATE[f][became[f] ? 1 : 0]).filter(Boolean);
   return [words.length && `${words.join(', ').replace(/, ([^,]*)$/, ' and $1')} changed`, ...states].filter(Boolean).join('; ') || (fields.includes('removed_at') ? became.removed_at ? 'taken off by you' : 'put back by you' : 'changed');
 }
-const ACTIONS = [[/jokes\/:id\/wish/, 'You changed what to record or film for a joke'], [/jokes\/:id\/archive/, 'You put a joke on or off the site'], [/jokes\/:id\/adult/, 'You changed whether a joke is 18+'], [/jokes\/:id\/tidy/, 'You pressed Fix the spacing on a joke'], [/scans\/:id\/ask|owner\/jokes\/:id/, 'You wrote or decided something about a joke'],
+const ACTIONS = [[/jokes\/:id\/rating/, 'You rated a joke'], [/jokes-many\/:id\/undo/, 'You undid a change to many jokes'], [/jokes-many/, 'You changed many jokes at once'], [/joke-lists/, 'You saved or removed a list of jokes'], [/jokes\/:id\/wish/, 'You changed what to record or film for a joke'], [/jokes\/:id\/archive/, 'You put a joke on or off the site'], [/jokes\/:id\/adult/, 'You changed whether a joke is 18+'], [/jokes\/:id\/tidy/, 'You pressed Fix the spacing on a joke'], [/scans\/:id\/ask|owner\/jokes\/:id/, 'You wrote or decided something about a joke'],
   [/scans\/bulk/, 'You decided about a whole list'], [/scans\/undo-all/, 'You undid all repairs'], [/scans\/:id/, 'You decided about a repair or rating'], [/duplicates/, 'You worked on duplicates'], [/reports/, 'You dealt with a report'], [/quality/, 'You moved the quality line'],
   [/auto-digest|weekly\/mode/, 'You switched the Monday email'], [/digest|weekly\/send/, 'You sent the weekly email'], [/weekly\/test/, 'You sent yourself a test of the weekly email'], [/admin\/weekly/, 'You changed the next weekly email'], [/looks/, 'You switched a look'], [/admin\/club/, "You changed the members' club"], [/categories/, 'You combined or split categories'], [/line-breaks/, 'You ran the clean-up'], [/nicknames/, 'You removed a nickname'], [/performers/, 'You switched a voice or character'],
   [/backup/, 'You made a backup script'], [/scrape/, 'You looked for new jokes'], [/^DELETE/, 'You deleted a joke'], [/hand-edits/, 'You undid a hidden or translated joke']];
@@ -554,11 +556,52 @@ function itemHistory(d) {
   return lines.map(l => `<div class="d-line"><time>${l.day ? shortDay(l.at.slice(0, 10)) : when(l.at)}</time><div>${l.html}</div></div>`).join('') + '<p class="d-soft" style="margin-top:10px">Changes to the text have been noted since Dec 31, 2026.</p>';
 }
 
+// ── The play window ───────────────────────────────────────────
+// Shows the joke as visitors see it, in a frame (/admin/stage/ID), with rating buttons for the admin under it
+const SAID = { really: 'Really funny', funny: 'Funny', not: 'Not funny' };
+let onStage = null; // the joke in the window, and the play buttons of the list it came from
+function playJoke(btn) {
+  voicePlayer.pause();
+  document.querySelectorAll('video, audio').forEach(v => v.pause());
+  const line = [...document.querySelectorAll('[data-play]')].filter(b => b.offsetParent && b.closest('section') === btn.closest('section')).map(b => ({ id: +b.dataset.joke, play: b.dataset.play }))
+    .filter((x, i, l) => l.findIndex(y => y.id === x.id) === i);
+  stageShow(line, Math.max(0, line.findIndex(x => x.id === +btn.dataset.joke)), btn.dataset.play);
+  if (!$('stageWin').open) $('stageWin').showModal();
+}
+async function stageShow(line, n, play = line[n].play) {
+  const { id } = line[n];
+  onStage = { line, n, id };
+  $('stageWin').innerHTML = `<div class="st-top"><h2 id="stageName">Joke ${id}</h2><button class="pill" onclick="$('stageWin').close()">Close</button></div>
+    <iframe src="/admin/stage/${id}?play=${play}" title="The joke as visitors see it" allow="autoplay"></iframe>
+    <div class="st-rate" id="stageRate" role="group" aria-label="Your rating as admin">${Object.entries({ not: '😑', funny: '😄', really: '🤣' }).map(([k, e]) => `<button data-rate="${k}" aria-pressed="false" onclick="stageRate('${k}')"><em aria-hidden="true">${e}</em>${SAID[k]}</button>`).join('')}</div>
+    <p class="d-msg" id="stageMsg" role="status"></p>
+    <div class="pills">${line.length > 1 ? `<button class="pill" onclick="stageGo(-1)"${n ? '' : ' disabled'}>‹ Previous</button><button class="pill" onclick="stageGo(1)"${n < line.length - 1 ? '' : ' disabled'}>Next ›</button>` : ''}<a class="pill" href="#joke/${id}" onclick="$('stageWin').close()">Everything about it</a></div>`;
+  const [r, d] = await Promise.all([api('GET', `/api/admin/jokes/${id}/rating`), api('GET', `/api/admin/jokes/${id}`)]).catch(e => [{ error: e.message }, {}]);
+  if (onStage?.id !== id) return;
+  if (d.title) $('stageName').textContent = d.title;
+  stageSaid(r);
+}
+const stageGo = by => stageShow(onStage.line, onStage.n + by);
+function stageSaid(r) {
+  $('stageMsg').style.color = r.error ? '#ff9b9b' : '';
+  if (r.error) { $('stageMsg').textContent = `That did not work. ${r.error}`; return; }
+  onStage.mine = r.mine;
+  $('stageRate').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.rate === r.mine); b.setAttribute('aria-pressed', b.dataset.rate === r.mine); });
+  $('stageMsg').textContent = `${r.mine ? `Your rating, saved as "${r.admin}".` : `Rate it as "${r.admin}".`} Visitors' votes are not changed.${r.others.length ? ` ${r.others.map(o => `${o.admin}: ${SAID[o.rating]}`).join('. ')}.` : ''}`;
+}
+// Pressing the same one again takes it back
+async function stageRate(rating) {
+  const id = onStage.id, r = await api('POST', `/api/admin/jokes/${id}/rating`, { rating: rating === onStage.mine ? null : rating }).catch(e => ({ error: e.message }));
+  if (onStage?.id === id) stageSaid(r);
+  if (!r.error) onStage.rated = true;
+}
+$('stageWin').addEventListener('close', () => { $('stageWin').innerHTML = ''; onStage = null; if (/^#joke\//.test(location.hash)) refresh(); loadJokes(); }); // an empty window is a silent one
+
 // ── Pages and menu ────────────────────────────────────────────
 // Every element with data-menu starts a page and gets a line in the menu, so a new section only needs an id
 // and data-menu. What follows it belongs to its page, up to the next one.
 const pages = {};
-const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), 'to-make': () => showToMake(), voices: showVoices, characters: showCharacters, history: () => showHistory() };
+const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, jokes: arg => jokesPage.show(arg), recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), 'to-make': () => showToMake(), voices: showVoices, characters: showCharacters, history: () => showHistory() };
 const UNDER = { joke: 'jokes', recording: 'recordings', video: 'videos', number: 'overview' };
 (() => {
   const menu = $('menu'), btn = $('menuBtn');

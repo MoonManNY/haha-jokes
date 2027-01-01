@@ -26,7 +26,7 @@ test('the admin page and its dashboard script do not use the same name twice', (
   const html = read('admin.html');
   const main = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
   // One scope, as in the browser: a name declared twice stops the whole dashboard.
-  new vm.Script(`${main}\n${read('admin-weekly.js')}\n${read('admin-dashboard.js')}`);
+  new vm.Script(`${main}\n${read('admin-weekly.js')}\n${read('admin-jokes.js')}\n${read('admin-dashboard.js')}`);
 });
 
 test('the comparison marks only words that differ', () => {

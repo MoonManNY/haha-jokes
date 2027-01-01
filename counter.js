@@ -6,6 +6,7 @@
 //
 // Never stored: names, email addresses, IP addresses, or what somebody types in a box (only search words).
 const { pool } = require('./db');
+const { adminName } = require('./admin-ratings');
 
 const MAX_EVENTS = 200; // in one message
 const NY_DAY = "(NOW() AT TIME ZONE 'America/New_York')::date";
@@ -153,7 +154,7 @@ function watchActions(req, res, next) {
     const isJoke = /jokes\/:id|scans\/:id|^\/rate\//.test(path);
     // Only the admin's own choices are kept in full. Emails are taken out by text()
     const said = kind === 'admin' && req.body && Object.keys(req.body).length ? { body: text(JSON.stringify(req.body), 2000) } : {};
-    const extra = { ...params, ...(!isJoke && joke && { id: joke }), ...said };
+    const extra = { ...(kind === 'admin' && { by: adminName(req) }), ...params, ...(!isJoke && joke && { id: joke }), ...said };
     note(kind, { joke: isJoke ? Number(joke) : null, item: `${req.method} ${path}`, extra: Object.keys(extra).length ? extra : null })
       .catch(e => console.warn('[Counter]', e.message));
   });

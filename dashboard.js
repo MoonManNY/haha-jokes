@@ -3,6 +3,7 @@
 const { pool } = require('./db');
 const { NUMBERS } = require('./counter');
 const { voices, characters, switchedOff, wishes } = require('./performers');
+const { ratingsOf } = require('./admin-ratings');
 const pics = require('./joke-pics.json'); // the two pictures visitors see while a recording plays
 const { cleanJoke } = require('./cleanup');
 
@@ -122,7 +123,7 @@ async function getItem(id) {
       s.ai_ask, s.ai_asked, s.ai_answer, n.explainer, n.age_scores, n.laugh, n.refs, n.email_ok
     FROM jokes j LEFT JOIN joke_scans s ON s.joke_id = j.id LEFT JOIN joke_notes n ON n.joke_id = j.id WHERE j.id = $1`, [id]);
   if (!joke) return null;
-  const [votes, [seen], ends, places, media, listens, plays, stops, shares, reports, changes, actions, liked, asks, wanted] = await Promise.all([
+  const [votes, [seen], ends, places, media, listens, plays, stops, shares, reports, changes, actions, liked, asks, wanted, adminSays] = await Promise.all([
     rowsOf('SELECT rating AS name, COUNT(*)::int AS n FROM user_ratings WHERE joke_id = $1 GROUP BY 1', [id]),
     rowsOf(`
       SELECT COUNT(*) FILTER (WHERE kind = 'joke')::int AS shown, COUNT(*) FILTER (WHERE kind = 'seen')::int AS in_lists,
@@ -154,14 +155,15 @@ async function getItem(id) {
     rowsOf("SELECT at, item, extra FROM events WHERE joke_id = $1 AND kind = 'admin' ORDER BY at DESC LIMIT 50", [id]),
     rowsOf("SELECT COUNT(*)::int AS n FROM events WHERE kind = 'page' AND joke_id = $1 AND (extra ? 'share' OR extra ? 'friend')", [id]),
     rowsOf('SELECT asked, note, answer, repaired, answered, taken_back, verdict FROM joke_asks WHERE joke_id = $1 ORDER BY asked DESC LIMIT 50', [id]),
-    wishes(id)
+    wishes(id),
+    ratingsOf(id)
   ]);
   // Compared with the other jokes that enough people rated
   const [rank] = await rowsOf(`
     SELECT COUNT(*) FILTER (WHERE quality > $1)::int + 1 AS place, COUNT(*)::int AS of FROM jokes WHERE quality IS NOT NULL AND is_archived = 0 AND is_low = 0`, [joke.quality]);
   const tidy = cleanJoke(joke);
   return {
-    joke, pics: pics[joke.external_id] || [], votes, seen, ends, places, media, listens, plays, stops, shares, reports, changes, actions, asks, wishes: wanted, brought: liked[0].n, rank: joke.quality === null ? null : rank,
+    joke, pics: pics[joke.external_id] || [], votes, seen, ends, places, media, listens, plays, stops, shares, reports, changes, actions, asks, wishes: wanted, admin_says: adminSays, brought: liked[0].n, rank: joke.quality === null ? null : rank,
     can_tidy: ['title', 'story', 'punchline'].some(k => (tidy[k] ?? '') !== (joke[k] ?? ''))
   };
 }
