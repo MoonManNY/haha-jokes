@@ -32,10 +32,13 @@ const DRAWERS = [
 ];
 const REST = { id: 'misc', name: 'Misc. screws', title: 'More dad jokes' };
 
+// The jokes that greet everybody: nothing about death and the like there. Those wait in their drawers.
+const mild = j => j.scan.edge <= 2;
+
 // jokes come best first and keep that order in every drawer
 function fillDrawers(jokes) {
-  const favorites = { id: 'favorites', name: "Dad's favorites", title: `The ${FAVORITES} best dad jokes`, jokes: jokes.slice(0, FAVORITES) };
-  const rest = jokes.slice(FAVORITES);
+  const favorites = { id: 'favorites', name: "Dad's favorites", title: `The ${FAVORITES} best dad jokes`, jokes: jokes.filter(mild).slice(0, FAVORITES) };
+  const rest = jokes.filter(j => !favorites.jokes.includes(j));
   const first = j => DRAWERS.find(d => d.of.some(c => j.scan.categories.includes(c)));
   const drawers = DRAWERS.map(d => ({ ...d, jokes: rest.filter(j => first(j) === d) })).filter(d => d.jokes.length >= MIN_DRAWER);
   const placed = new Set(drawers.flatMap(d => d.jokes));
@@ -46,7 +49,7 @@ function fillDrawers(jokes) {
 // A new one every day in New York, the same one for everybody
 function todaysJoke(jokes, now = new Date()) {
   const day = Date.parse(now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' })) / 864e5;
-  const best = jokes.slice(0, 60);
+  const best = jokes.filter(mild).slice(0, 60);
   return best[(day * 7) % best.length]; // 7 steps at a time, so two days in a row are not neighbors on the page
 }
 
@@ -56,7 +59,7 @@ const forKids = j => j.scan.age === 'all' && j.scan.tone === 'clean' && j.scan.e
 const videosFor = jokes => jokes.filter(j => j.category === 'Dad Jokes' || isDadVideo(j))
   .map(j => ({ joke: j, video: videoFor(j) })).filter(v => v.video);
 
-const note = explained => j => `<li class="note" id="j${j.id}" data-joke="${j.id}"${forKids(j) ? ' data-kid' : ''}${explained(j.id) ? ' data-why' : ''}>
+const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke="${j.id}" data-rank="${rank.get(j)}"${forKids(j) ? ' data-kid' : ''}${explained(j.id) ? ' data-why' : ''}>
 <p class="story">${esc(j.story)}</p>${j.punchline ? `
 <details class="reveal"><summary>Punchline</summary><p class="punch">${esc(j.punchline)}</p></details>` : ''}
 </li>`;
@@ -65,6 +68,7 @@ const note = explained => j => `<li class="note" id="j${j.id}" data-joke="${j.id
 function dadPage({ dad, all, site, explained = () => false, wanted = null, now = new Date() }) {
   const jokes = dad.map(asShown);
   const n = jokes.length;
+  const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
   const first = sent || todaysJoke(jokes, now);
   const drawers = fillDrawers(jokes);
@@ -145,7 +149,7 @@ ${drawers.map((d, i) => `<details class="drawer" id="${d.id}"${i ? '' : ' open'}
 <summary><span class="label">${esc(d.name)}</span><span class="count">${d.jokes.length}</span><span class="handle" aria-hidden="true"></span></summary>
 <h3>${esc(d.title)}</h3>
 <ol class="notes">
-${d.jokes.map(note(explained)).join('\n')}
+${d.jokes.map(note(explained, rank)).join('\n')}
 </ol>
 </details>`).join('\n')}
 </div>

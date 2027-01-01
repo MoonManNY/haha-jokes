@@ -74,3 +74,11 @@ test('the tap that ends a groan does not also ask for the next joke', () => {
   const js = fs.readFileSync(path.join(__dirname, '../public/dad-files/dad.js'), 'utf8');
   assert.match(js, /\$\('again'\)\.onclick = \(\) => \{ if \(performance\.now\(\) - groaned < 400\) return;/);
 });
+
+test('a joke about death is on the page, but is not a favorite or the joke of the day', () => {
+  const jokes = [joke(1, { edge: 3, sensitive: ['death'] }), ...many(70).map(j => ({ ...j, id: j.id + 10 }))];
+  const [favorites, ...rest] = fillDrawers(jokes);
+  assert.ok(!favorites.jokes.includes(jokes[0]));
+  assert.ok(rest.some(d => d.jokes.includes(jokes[0])));
+  for (let d = 1; d < 29; d++) assert.notStrictEqual(todaysJoke(jokes, new Date(Date.UTC(2027, 1, d, 17))).id, 1);
+});

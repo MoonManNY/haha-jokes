@@ -20,7 +20,7 @@ const kids  = j => !dad(j) && j.scan.age === 'all' && j.scan.tone === 'clean' &&
 // name is what people type into Google. The intro is the text under the heading.
 const TOPICS = [
   // This one has a site of its own (dad.js)
-  { slug: 'dad-jokes', path: '/dad', name: 'Dad Jokes', emoji: '👨', max: 300, fits: dad,
+  { slug: 'dad-jokes', path: '/dad', name: 'Dad Jokes', emoji: '👨', max: 600, fits: dad,
     intro: 'Clean, short and proudly terrible. Every one was picked by hand, so you get the groans without the duds.' },
   { slug: 'jokes-for-kids', name: 'Jokes for Kids', emoji: '🧒', fits: kids,
     intro: 'Short, clean jokes that are easy to remember and safe to repeat at the dinner table, in class or in the car.' },

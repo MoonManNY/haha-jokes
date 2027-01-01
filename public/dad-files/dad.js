@@ -31,7 +31,8 @@
     [75, 'Backs into parking spots', 'One try. He looks around to see who noticed.'],
     [100, 'Four hours early', 'The airport isn\'t open yet. Good.'],
     [150, 'Makes friends in line', 'The whole family is waiting in the car.'],
-    [200, 'Grand dad', 'Same jokes, new audience.']
+    [200, 'Tells it at the wedding', 'Somebody gave him the microphone.'],
+    [400, 'Grand dad', 'Same jokes, new audience.']
   ];
   const heard = new Set((store.get('haha_dad') || '').split(',').map(Number).filter(n => notes.has(n)));
   function showLevel(before) {
@@ -112,7 +113,7 @@
     mood('grin');
   }
   $('reply').onclick = () => { stopSound(); showPunch(); stage.querySelector('.groan').focus({ preventScroll: true }); };
-  const order = [...notes.keys()]; // the best first, drawer by drawer
+  const order = [...notes.keys()].sort((a, b) => notes.get(a).dataset.rank - notes.get(b).dataset.rank); // the best first, from all drawers
   function nextJoke() {
     let left = order.filter(id => !heard.has(id) && id !== joke.id);
     const again = !left.length;
