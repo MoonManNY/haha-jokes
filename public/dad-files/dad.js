@@ -1,6 +1,6 @@
 // Dad's side of /dad (the page is made by dad.js on the server). Every joke is already in the page, in the
 // tool chest, so the stage takes its jokes from there. What you heard stays in this browser only; a groan is
-// saved as an ordinary rating: a groan is Funny, a long one Really Funny.
+// saved as an ordinary rating, Funny or Really Funny, with the level it reached on the gauge.
 (() => {
   const $ = id => document.getElementById(id);
   const stage = $('stage'), dad = $('dad'), said = stage.querySelector('.said');
@@ -87,12 +87,13 @@
     $('tag').textContent = tag || '';
     $('tag').hidden = !tag;
     $('whyBox').hidden = true;
-    $('reply').textContent = answerTo(joke.story);
+    $('answer').textContent = answerTo(joke.story);
     const sound = sounds[id], mom = sound && MOMS.has(id);
     dad.dataset.who = 'dad';
     $('listen').hidden = !sound;
     $('listen').textContent = mom ? 'Let Mom tell it' : 'Say it out loud';
     $('why').hidden = !notes.get(id).hasAttribute('data-why');
+    fill(gaugeOf(stage), 0);
     phase('setup');
     mood('tell');
     clearTimeout(asked);
@@ -112,7 +113,7 @@
     phase('punch');
     mood('grin');
   }
-  $('reply').onclick = () => { stopSound(); showPunch(); stage.querySelector('.groan').focus({ preventScroll: true }); };
+  $('reply').onclick = () => { stopSound(); showPunch(); stage.querySelector('.groan').focus({ preventScroll: true }); stage.querySelector('.punch-row').scrollIntoView({ block: 'nearest' }); };
   const order = [...notes.keys()].sort((a, b) => notes.get(a).dataset.rank - notes.get(b).dataset.rank); // the best first, from all drawers
   function nextJoke() {
     let left = order.filter(id => !heard.has(id) && id !== joke.id);
@@ -124,30 +125,41 @@
   $('again').onclick = () => { if (performance.now() - groaned < 400) return; nextJoke(); $('reply').focus({ preventScroll: true }); };
 
   // ── Groans ──────────────────────────────────────────────────
-  const LONG = 900; // milliseconds
-  const LABEL = 'Hold to groan';
+  // Hold the button and the gauge climbs, from Funny to Peak dad. Where you let go is your rating: from
+  // Really funny up it counts as Really Funny on the rest of the site, and the level is saved with it.
+  const STEP = 500; // milliseconds for each level
+  const LABEL = stage.querySelector('.groan .word').textContent, REALLY = 3;
   let groan = null, groaned = -1000;
+  const gaugeOf = el => [...el.closest('[data-joke]').querySelectorAll('.gauge button')];
+  // How far the gauge is: 2.5 is the second level full and the third half full
+  const fill = (marks, to, level) => marks.forEach((m, i) => {
+    m.style.setProperty('--f', Math.max(0, Math.min(1, to - i)));
+    m.classList.toggle('at', i + 1 === level);
+  });
   function startGroan(btn, pointer) {
     if (groan) return;
-    groan = { btn, pointer, at: performance.now() };
+    const marks = gaugeOf(btn), top = marks.length;
+    groan = { btn, pointer, marks, level: 1, at: performance.now() };
     const draw = () => {
       if (!groan) return;
-      const ms = performance.now() - groan.at;
-      btn.style.setProperty('--g', Math.min(1, ms / LONG));
-      btn.querySelector('.word').textContent = ms < 120 ? 'Ugh' : 'U' + 'u'.repeat(Math.min(14, 1 + Math.floor(ms / 110))) + 'gh' + (ms >= LONG ? '!' : '');
+      const steps = (performance.now() - groan.at) / STEP, level = Math.min(top, 1 + Math.floor(steps));
+      if (level !== groan.level) navigator.vibrate?.(level === top ? 40 : 12);
+      groan.level = level;
+      fill(marks, 1 + steps, level);
+      btn.querySelector('.word').textContent = 'U' + 'u'.repeat(Math.min(12, Math.floor(steps * 3))) + 'gh' + '!'.repeat(Math.max(0, level - REALLY));
       groan.frame = requestAnimationFrame(draw);
     };
     draw();
   }
   function endGroan(count) {
     if (!groan) return;
-    const { btn, at, frame } = groan, ms = performance.now() - at;
+    const { btn, marks, level, frame } = groan;
     cancelAnimationFrame(frame);
     groan = null;
     groaned = performance.now();
-    btn.style.removeProperty('--g');
     btn.querySelector('.word').textContent = LABEL;
-    if (count) rate(btn, ms >= LONG ? 'really' : 'funny');
+    fill(marks, 0);
+    if (count) rate(btn, level);
   }
   document.addEventListener('pointerdown', e => {
     const btn = e.button === 0 && e.target.closest('.groan');
@@ -166,17 +178,19 @@
   document.addEventListener('keyup', e => { if (groan?.pointer === 'key' && [' ', 'Enter'].includes(e.key)) { e.preventDefault(); endGroan(true); } });
   addEventListener('blur', () => endGroan(false));
 
-  function rate(el, rating) {
+  function rate(el, level) { // 0 is Not funny
     const box = el.closest('[data-joke]'), id = Number(box.dataset.joke);
-    const kind = { not: 'stone', funny: 'groan', really: 'big' }[rating], words = pick(MUTTER[kind]);
+    const rating = !level ? 'not' : level < REALLY ? 'funny' : 'really';
+    const words = pick(MUTTER[{ not: 'stone', funny: 'groan', really: 'big' }[rating]]);
     if (box === stage) {
       stopSound();
+      fill(gaugeOf(el), level, level);
       mood(rating === 'not' ? 'flat' : 'proud', words);
       phase('done');
       $('again').focus({ preventScroll: true });
     } else el.closest('.acts').replaceChildren(make('p', '', 'Dad: ' + words));
-    tell('rate', { joke: id, item: rating, how: 'button' });
-    post(`/api/jokes/${id}/rate`, { rating }).catch(() => toast('There\'s no signal in the garage. That one wasn\'t saved.'));
+    tell('rate', { joke: id, item: rating, how: 'button', groan: level || undefined });
+    post(`/api/jokes/${id}/rate`, { rating, groan: level || undefined }).catch(() => toast('There\'s no signal in the garage. That one wasn\'t saved.'));
   }
 
   // ── Out loud ────────────────────────────────────────────────
@@ -312,19 +326,21 @@
     hear(Number(el.dataset.joke), 'chest');
     drumRoll();
     if (el.querySelector('.acts')) return;
-    const acts = make('div', 'acts'), groanBtn = make('button', 'groan');
-    groanBtn.append(make('span', 'fill'), make('span', 'word', LABEL));
+    const acts = make('div', 'acts'), [gauge, groanBtn] = ['.gauge', '.groan'].map(c => stage.querySelector(c).cloneNode(true));
+    fill([...gauge.children], 0);
+    groanBtn.classList.remove('big');
     const sendBtn = make('button', 'send', 'Send it');
     sendBtn.onclick = () => send(Number(el.dataset.joke));
-    acts.append(make('button', 'stone', 'Not funny'), groanBtn, sendBtn);
+    acts.append(gauge, make('button', 'stone', 'Not funny'), groanBtn, sendBtn);
     el.append(acts);
     groanBtn.focus({ preventScroll: true }); // the button they pressed is gone
   }, true);
   document.addEventListener('click', e => {
-    const stone = e.target.closest?.('.stone'), btn = e.target.closest?.('.groan');
-    if (stone) rate(stone, 'not');
+    const stone = e.target.closest?.('.stone'), btn = e.target.closest?.('.groan'), mark = e.target.closest?.('.gauge button');
+    if (stone) rate(stone, 0);
+    else if (mark) rate(mark, Number(mark.dataset.level)); // the gauge can be tapped too
     // A screen reader presses without a finger or a key. Everybody else was heard already.
-    else if (btn && performance.now() - groaned > 400 && e.detail === 0) rate(btn, 'funny');
+    else if (btn && performance.now() - groaned > 400 && e.detail === 0) rate(btn, 1);
   });
   // A link to /dad#animals opens that drawer
   const openDrawer = () => { const d = $(location.hash.slice(1)); if (d?.matches('.drawer')) { d.open = true; d.scrollIntoView(); } };
@@ -338,11 +354,17 @@
     v.onended = () => tell('video_end', info());
   }
   $('print').onclick = () => {
-    const ids = order.filter(id => notes.get(id).hasAttribute('data-kid')).map(id => [Math.random(), id]).sort((a, b) => a[0] - b[0]).slice(0, 8);
-    $('sheet').replaceChildren(...ids.map(([, id]) => {
-      const t = textOf(id), box = make('div');
-      box.append(make('p', '', t.story), make('p', 'flip', t.punch), make('small', '', 'HaHa.com/dad'));
-      return box;
+    const jokes = order.filter(id => notes.get(id).hasAttribute('data-kid')).map(textOf).filter(t => t.punch && t.story.length <= 120 && t.punch.length <= 70);
+    const picked = jokes.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+    $('sheet').replaceChildren(...picked.map(([, t], i) => {
+      const slip = document.querySelector('.sample .slip').cloneNode(true), ask = slip.querySelector('.ask'), answer = slip.querySelector('.answer');
+      // His shirt needs its own pattern on each note: the one on the page is hidden while printing
+      slip.querySelector('svg').innerHTML = slip.querySelector('svg').innerHTML.replaceAll('flannel-note', 'flannel-' + i);
+      ask.textContent = t.story;
+      answer.textContent = t.punch;
+      ask.classList.toggle('small', t.story.length > 75);
+      answer.classList.toggle('small', t.punch.length > 38);
+      return slip;
     }));
     document.body.classList.add('notes-only');
     tell('lunch_notes');

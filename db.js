@@ -100,6 +100,8 @@ async function initDb() {
     )
   `);
 
+  // How far somebody held the groan button on /dad, 1 to 5. Empty for a rating made anywhere else.
+  await pool.query(`ALTER TABLE user_ratings ADD COLUMN IF NOT EXISTS groan SMALLINT`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_session ON user_ratings(session_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ur_joke    ON user_ratings(joke_id)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_j_hash     ON jokes(content_hash)`);
@@ -645,14 +647,14 @@ const RATING_COLUMN = { not: 'not_count', funny: 'funny_count', really: 'really_
 
 // Each session counts once per joke. Rating again moves the vote instead of adding another,
 // and keeps the first date so that old jokes don't count again for the week or the streak.
-async function rateJoke(sessionId, jokeId, rating) {
+async function rateJoke(sessionId, jokeId, rating, groan = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rowCount: isNew } = await client.query(`
-      INSERT INTO user_ratings (session_id, joke_id, rating) VALUES ($1,$2,$3)
+      INSERT INTO user_ratings (session_id, joke_id, rating, groan) VALUES ($1,$2,$3,$4)
       ON CONFLICT (session_id, joke_id) DO NOTHING
-    `, [sessionId, jokeId, rating]);
+    `, [sessionId, jokeId, rating, groan]);
     let previous = null;
     if (!isNew) {
       const { rows } = await client.query(
@@ -661,10 +663,10 @@ async function rateJoke(sessionId, jokeId, rating) {
       );
       previous = rows[0]?.rating;
       await client.query(
-        `UPDATE user_ratings SET rating = $3,
+        `UPDATE user_ratings SET rating = $3, groan = $4,
            rated_at = CASE WHEN rating = 'skip' THEN CURRENT_TIMESTAMP ELSE rated_at END
          WHERE session_id = $1 AND joke_id = $2`,
-        [sessionId, jokeId, rating]
+        [sessionId, jokeId, rating, groan]
       );
     }
     const sets = [];
@@ -1624,8 +1626,8 @@ async function redeemLoginLink(token, browserSid) {
       sid = crypto.randomUUID();
       if (claimed && claimed !== browserSid) {
         await client.query(`
-          INSERT INTO user_ratings (session_id, joke_id, rating, rated_at)
-          SELECT $2, joke_id, rating, rated_at FROM user_ratings WHERE session_id = $1
+          INSERT INTO user_ratings (session_id, joke_id, rating, rated_at, groan)
+          SELECT $2, joke_id, rating, rated_at, groan FROM user_ratings WHERE session_id = $1
         `, [claimed, sid]);
       }
       await client.query(

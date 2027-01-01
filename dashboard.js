@@ -125,7 +125,7 @@ async function getItem(id) {
       LEFT JOIN joke_details d ON d.joke_id = j.id WHERE j.id = $1`, [id]);
   if (!joke) return null;
   const [votes, [seen], ends, places, media, listens, plays, stops, shares, reports, changes, actions, liked, asks, wanted, adminSays] = await Promise.all([
-    rowsOf('SELECT rating AS name, COUNT(*)::int AS n FROM user_ratings WHERE joke_id = $1 GROUP BY 1', [id]),
+    rowsOf('SELECT rating AS name, COUNT(*)::int AS n, COUNT(groan)::int AS groans, SUM(groan)::int AS groan_sum FROM user_ratings WHERE joke_id = $1 GROUP BY 1', [id]),
     rowsOf(`
       SELECT COUNT(*) FILTER (WHERE kind = 'joke')::int AS shown, COUNT(*) FILTER (WHERE kind = 'seen')::int AS in_lists,
         COUNT(DISTINCT session_id) FILTER (WHERE kind IN ('joke', 'seen'))::int AS people, COUNT(*) FILTER (WHERE kind = 'punchline')::int AS punchlines,

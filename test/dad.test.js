@@ -24,6 +24,7 @@ test('no punchline shows before somebody asks for it', () => {
   const visible = html.replace(/<details class="reveal">[\s\S]*?<\/details>/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
   assert.match(html, /Answer 7\./);
   assert.ok(!visible.includes('Answer '));
+  assert.match(html, /<button id="reply"[^>]*>.*Show the punchline<\/button>/); // and the way to ask for it is plain to see
 });
 
 test('a joke somebody was sent comes first, and its text is safe', () => {
@@ -81,4 +82,10 @@ test('a joke about death is on the page, but is not a favorite or the joke of th
   assert.ok(!favorites.jokes.includes(jokes[0]));
   assert.ok(rest.some(d => d.jokes.includes(jokes[0])));
   for (let d = 1; d < 29; d++) assert.notStrictEqual(todaysJoke(jokes, new Date(Date.UTC(2027, 1, d, 17))).id, 1);
+});
+
+test('the gauge has five levels, and the page does not say how many jokes there are', () => {
+  const html = page(many(37));
+  assert.deepEqual([...html.matchAll(/data-level="(\d)"><i><\/i><span>([^<]+)</g)].map(m => m[1] + m[2]), ['1Funny', '2Pretty funny', '3Really funny', '4Super funny', '5Peak dad']);
+  assert.doesNotMatch(html, /\b37 (of|best|dad)|class=\"count\"/i);
 });

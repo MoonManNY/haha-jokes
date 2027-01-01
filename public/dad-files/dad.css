@@ -69,6 +69,8 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .row{display:flex;gap:10px}
 .big,.plain{min-height:58px;border-radius:12px;padding:8px 18px;font-weight:700;font-size:1.2rem;line-height:1.15}
 .big{flex:1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00}
+#answer{display:block;font-size:.95rem;font-weight:400;margin-bottom:2px}
+.setup-row button{padding:8px 10px;font-size:1.12rem}
 .big:active{transform:translateY(4px);box-shadow:0 1px 0 #b38e00}
 .plain{flex:0 1 auto;background:#fff;color:var(--ink);box-shadow:0 5px 0 #aab6b5}
 .plain:active{transform:translateY(4px);box-shadow:0 1px 0 #aab6b5}
@@ -76,9 +78,22 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .small-row{margin-top:8px;justify-content:center;gap:4px 26px;flex-wrap:wrap}
 .small-row button{min-height:44px;text-decoration:underline;text-underline-offset:4px}
 #stage[data-phase=setup] #why{display:none}
-.groan{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
-.groan .fill{position:absolute;inset:0;background:#ef7d1a;transform-origin:0 50%;transform:scaleX(var(--g,0))}
-.groan .word{position:relative;white-space:nowrap}
+.groan{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+.groan small{display:block;font-size:.95rem;font-weight:400;margin-bottom:2px}
+.groan .word{white-space:nowrap}
+.punch-row button{padding:8px 10px;font-size:1.12rem}
+
+/* The gauge that climbs while you hold */
+.gauge{display:flex;align-items:flex-end;gap:6px;margin-bottom:10px;--off:#3b6c71}
+#stage[data-phase=setup] .gauge{display:none}
+@media (max-width:639px){#stage:not([data-phase=setup]) .controls{margin-top:-22px}}
+.gauge button{flex:1 1 0;min-width:0;min-height:0;padding:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.9rem;line-height:1.1;text-align:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.gauge span{min-height:2.2em}
+.gauge i{display:block;position:relative;height:8px;border-radius:5px;background:var(--off);overflow:hidden}
+.gauge i::after{content:"";position:absolute;inset:0;background:var(--c);transform-origin:0 50%;transform:scaleX(var(--f,0))}
+.gauge .at{font-weight:700}
+.gauge>:nth-child(1){--c:#f6ca16}.gauge>:nth-child(2){--c:#f8b218}.gauge>:nth-child(3){--c:#f5951d}.gauge>:nth-child(4){--c:#ef7420}.gauge>:nth-child(5){--c:#e8503a}
+.gauge>:nth-child(2) i{height:13px}.gauge>:nth-child(3) i{height:18px}.gauge>:nth-child(4) i{height:23px}.gauge>:nth-child(5) i{height:28px}
 
 /* The tape measure: how far into fatherhood you are */
 .measure{display:grid;grid-template-columns:auto 1fr;align-items:center;margin-top:18px}
@@ -106,7 +121,6 @@ h2 .label{font-size:clamp(1rem,4.6vw,1.35rem);padding:12px 14px 11px}
 .drawer>summary{position:relative;display:flex;align-items:center;gap:12px;min-height:72px;padding:10px 14px 24px;list-style:none;cursor:pointer;
   background:linear-gradient(#cf3338,var(--red));border-radius:6px;box-shadow:inset 0 2px rgba(255,255,255,.25),0 3px 5px rgba(0,0,0,.35)}
 summary::-webkit-details-marker{display:none}
-.count{font-weight:700;margin-left:auto}
 .handle{position:absolute;left:14px;right:14px;bottom:8px;height:9px;border-radius:5px;background:linear-gradient(#f3f6f6,#93a1a3 60%,#5e6c6e)}
 .drawer[open]>summary{margin-bottom:10px}
 .drawer h3{font:400 1.3rem/1.2 'Alfa Slab One',serif;margin:18px 6px 14px}
@@ -119,14 +133,36 @@ summary::-webkit-details-marker{display:none}
 .reveal[open]>summary{display:none}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .acts button{flex:1 1 auto;min-height:44px;padding:6px 12px;border-radius:8px;background:#e9e3d0;font-weight:700;box-shadow:none}
-.acts .groan{flex:2 1 150px;background:var(--tape)}
+.acts .groan{flex:2 1 170px;background:var(--tape)}
+.acts .gauge{flex:1 1 100%;margin:0;--off:#ddd5bd}
+.acts .gauge button{flex:1 1 0;min-height:0;padding:0;border-radius:0;background:none;font-weight:400}
+.acts .gauge .at{font-weight:700}
 .acts p{flex:1 1 100%;min-height:44px;display:flex;align-items:center}
 .hear{display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
 
 .lunch{display:grid;gap:24px}
 .lunch .big{flex:none;min-width:200px}
-.paper{background:var(--paper);color:var(--ink);padding:22px 20px;display:grid;gap:34px;max-width:340px;transform:rotate(-2deg);box-shadow:0 5px 0 rgba(0,0,0,.25);border:2px dashed #b9b19a;font-size:1.2rem}
-.flip{transform:rotate(180deg);font-weight:700;color:var(--red);font-size:1rem}
+.sample{font-size:clamp(10.5px,3.3vw,14px);width:24.5em;transform:rotate(-2deg);box-shadow:0 5px 0 rgba(0,0,0,.25)}
+/* One lunch box note. Everything is in em, so it is the same on the page and on paper */
+.slip{--a:#b8262b;--b:#8f1a20;position:relative;width:24.5em;height:21.5em;background:#fff;color:#1f2a2c;border:1px dashed #9aa5a5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.half{position:relative;height:50%;overflow:hidden;padding:1.7em 1em 1em}
+.front{border-bottom:1px dotted #9aa5a5}
+.back{transform:rotate(180deg);display:flex;flex-direction:column;justify-content:center;text-align:center;padding-bottom:2.6em}
+.plaid{position:absolute;inset:0 0 auto;height:1.1em;background:repeating-linear-gradient(90deg,transparent 0 .62em,#fff6 .62em .7em,transparent .7em 1.1em),repeating-linear-gradient(90deg,var(--b) 0 .5em,transparent .5em 1.1em),linear-gradient(var(--a) 0 50%,var(--b) 50%)}
+.peek{position:absolute;left:.7em;bottom:0;width:6.9em;height:8.3em}
+.peek svg{display:block;width:100%;height:100%}
+.peek :is(.m-tell,.m-flat,.arm-left,.arm-right){display:none}
+.peek .eyes{animation:none}
+.ask{position:absolute;left:7.75em;right:.87em;top:1.65em;height:5.15em;display:flex;align-items:center;border:.16em solid var(--a);border-radius:1em;padding:.3em .8em;font-size:1.15em;line-height:1.2;font-weight:700}
+.ask::before{content:'';position:absolute;left:-.8em;top:50%;margin-top:-.5em;width:1.2em;height:1.2em;background:#fff;border:solid var(--a);border-width:0 0 .16em .16em;transform:rotate(45deg) skew(12deg,12deg)}
+.ask.small{font-size:.86em;left:10.35em;right:1.16em;top:2.2em;height:6.86em}
+.answer{color:var(--a);font:400 1.5em/1.15 'Alfa Slab One',serif;text-wrap:balance}
+.answer.small{font-size:1.12em}
+.from{font-size:.8em;margin-top:.5em}
+.logo{position:absolute;right:.9em;bottom:.55em;font:400 1.15em/1 'Alfa Slab One',serif;color:var(--a);white-space:nowrap}
+.back .logo{right:0;left:0;bottom:.7em}
+.logo span{font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
+.slip:nth-child(6n+2){--a:#1f6a73;--b:#154b52}.slip:nth-child(6n+3){--a:#22508a;--b:#173862}.slip:nth-child(6n+4){--a:#a3500c;--b:#743806}.slip:nth-child(6n+5){--a:#2f6b34;--b:#1f4a24}.slip:nth-child(6n+6){--a:#7a3274;--b:#54204f}
 .manual{background:var(--paper);color:var(--ink);padding:28px clamp(18px,4vw,40px);border-radius:8px}
 .manual ol{margin:22px 0 30px 1.3em;display:grid;gap:14px;max-width:38em}
 .manual li::marker{font-weight:700;color:var(--red)}
@@ -139,8 +175,9 @@ footer p+p a{display:inline-block;padding:10px 18px 10px 0}
 #toast:empty{display:none}
 #sheet{display:none}
 
-@media (min-width:700px){.notes{grid-template-columns:1fr 1fr}.lunch{grid-template-columns:1fr auto;align-items:center}.lunch .paper{width:340px}}
+@media (min-width:700px){.notes{grid-template-columns:1fr 1fr}.lunch{grid-template-columns:1fr auto;align-items:center}}
 @media (min-width:760px){
+  .gauge span{min-height:1.1em}
   #stage{grid-template:"sign wall" auto "dad bubble" 1fr "dad controls" auto "measure measure" auto/minmax(240px,330px) minmax(0,1fr)}
   .sign{grid-area:sign;grid-column:1/-1;margin:14px 0 46px;max-width:620px}
   .tools{width:220px}.missing{display:grid;justify-items:center;gap:6px;margin-top:10px}.missing svg{width:52px}.missing .label{font-size:.6rem;padding:6px 7px 5px}
@@ -172,8 +209,6 @@ footer p+p a{display:inline-block;padding:10px 18px 10px 0}
   @page{margin:10mm}
   body{background:none;color:#000}
   body.notes-only>*:not(#sheet){display:none!important}
-  body.notes-only #sheet{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:64mm}
-  #sheet div{border:1px dashed #888;padding:6mm;display:flex;flex-direction:column;justify-content:space-between;font-size:13pt;line-height:1.3;break-inside:avoid}
-  #sheet .flip{color:#000;font-size:11.5pt}
-  #sheet small{font-size:8pt}
+  body.notes-only #sheet{display:grid;grid-template-columns:98mm 98mm;justify-content:center;font-size:4mm}
+  #sheet .slip{break-inside:avoid;margin:0 -1px -1px 0}
 }
