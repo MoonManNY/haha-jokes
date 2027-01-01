@@ -2,12 +2,15 @@
 // It shows the jokes from the category Dad Jokes that were checked (see topics.js), best first, so a new dad
 // joke turns up by itself. Its looks are in public/dad-files/dad.css, and what moves is in dad-files/dad.js.
 // A video from another category joins in with "dad": true in joke-video.json.
+const fs = require('fs');
+const path = require('path');
 const { asShown } = require('./whole');
 const { safeTitle } = require('./titles');
 const { audioFor, clips } = require('./joke-audio');
 const { videoFor, isDadVideo } = require('./joke-video');
 const { plain } = require('./share-image');
 const { DAD, MOM, SOCKET, TOOLS } = require('./dad-drawings');
+const { HAHA, LAUGHDAD } = require('./brands');
 
 // The levels of the gauge that climbs while you hold the groan button. What they count as: dad.js in dad-files
 const GROANS = ['Funny', 'Pretty funny', 'Really funny', 'Super funny', 'Peak dad'];
@@ -18,6 +21,7 @@ const jsonForScript = o => JSON.stringify(o).replace(/</g, '\\u003c');
 // Mom tells these
 const WOMEN = new Set(['Quinn', 'Delia', 'Remy', 'Kayla', 'Nora']);
 const voiceOf = new Map(clips.map(c => [`/audio/${c.file}`, c.voice]));
+const toldByMom = audio => WOMEN.has(voiceOf.get(audio.url));
 
 const FAVORITES = 20;
 const MIN_DRAWER = 8; // a subject with fewer jokes goes in the last drawer
@@ -58,15 +62,25 @@ function todaysJoke(jokes, now = new Date()) {
 
 // A note for the lunch box. Folded in half, Dad is on the front and the punchline on the back, which is why
 // that half is upside down. The page shows one, and dad-files/dad.js makes the printed sheet out of copies of it.
-const LOGO = '<b class="logo"><span>😂</span> HaHa.com</b>';
+const logo = brand => `<b class="logo">${brand === HAHA ? '<span>😂</span> ' : ''}${brand.name}</b>`;
 const noteDad = DAD.replaceAll('flannel', 'flannel-note').replace('viewBox="0 0 320 420"', 'viewBox="62 42 196 236"');
-const lunchNote = (story, punch) => `<div class="slip">
-<div class="half front"><i class="plaid"></i><div class="peek">${noteDad}</div><p class="ask">${story}</p>${LOGO}</div>
-<div class="half back"><i class="plaid"></i><p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${LOGO}</div>
+const lunchNote = (story, punch, brand) => `<div class="slip">
+<div class="half front"><i class="plaid"></i><div class="peek">${noteDad}</div><p class="ask">${story}</p>${logo(brand)}</div>
+<div class="half back"><i class="plaid"></i><p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${logo(brand)}</div>
 </div>`;
 
 // Goes in a lunch box without a second look
 const forKids = j => j.scan.age === 'all' && j.scan.tone === 'clean' && j.scan.edge <= 1 && !j.scan.sensitive.length && !j.scan.needs;
+
+// Most videos end with the words "More jokes at HaHa.com". LaughDad.com shows its own copies of those (tools/laughdad.js),
+// and the ones without these words. A new video stays off LaughDad.com until it is one or the other.
+const copies = new Set(fs.readdirSync(path.join(__dirname, 'public/video/laughdad')));
+const WITHOUT_WORDS = new Set(['the-people-i-lost.mp4', 'two-fish.mp4', 'a-stranger-in-the-saloon.mp4']);
+function videoOn(brand, video) {
+  const file = path.basename(video.url.split('?')[0]);
+  if (brand === HAHA || WITHOUT_WORDS.has(file)) return video;
+  return copies.has(file) ? { ...video, url: video.url.replace('/video/', '/video/laughdad/') } : null;
+}
 
 const videosFor = jokes => jokes.filter(j => j.category === 'Dad Jokes' || isDadVideo(j))
   .map(j => ({ joke: j, video: videoFor(j) })).filter(v => v.video);
@@ -77,16 +91,16 @@ const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke
 </li>`;
 
 // dad: the jokes, best first. all: every checked joke, for the videos. wanted: the joke somebody was sent.
-function dadPage({ dad, all, site, explained = () => false, wanted = null, now = new Date() }) {
+function dadPage({ dad, all, site, explained = () => false, wanted = null, now = new Date(), brand = HAHA }) {
   const jokes = dad.map(asShown);
   const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
   const first = sent || todaysJoke(jokes, now);
   const drawers = fillDrawers(jokes);
-  const videos = videosFor(all.filter(j => j.scan.edge <= 2));
+  const videos = videosFor(all.filter(j => j.scan.edge <= 2)).map(v => ({ ...v, video: videoOn(brand, v.video) })).filter(v => v.video);
   const sounds = Object.fromEntries(dad.map(j => [j.id, audioFor(j)]).filter(([, a]) => a)
-    .map(([id, a]) => [id, WOMEN.has(voiceOf.get(a.url)) ? { ...a, woman: true } : a]));
-  const title = 'The Best Dad Jokes, Told by Dad | HaHa.com';
+    .map(([id, a]) => [id, toldByMom(a) ? { ...a, woman: true } : a]));
+  const title = `The Best Dad Jokes, Told by Dad | ${brand.name}`;
   const about = `The best dad jokes on the internet, and a dad to tell them. Press for the punchline, groan as long as it deserves, hear them read aloud, or print a few for a lunch box.`;
   return `<!DOCTYPE html>
 <html lang="en">
@@ -95,15 +109,15 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(about)}"/>
-<link rel="canonical" href="${site}/dad"/>
-<link rel="icon" href="/icon.svg" type="image/svg+xml"/>
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<link rel="canonical" href="${LAUGHDAD.site}/"/>
+<link rel="icon" href="${brand.icon}" type="image/svg+xml"/>
+<link rel="apple-touch-icon" href="${brand.touchIcon}"/>
 <meta property="og:title" content="${sent ? 'Somebody sent you a dad joke. Sorry.' : 'The best dad jokes, told by Dad'}"/>
 <meta property="og:description" content="${sent ? 'Dad has the punchline. Tap to hear him out.' : 'He knows them all by heart.'}"/>
-<meta property="og:url" content="${site}/dad${sent ? `?joke=${sent.id}` : ''}"/>
-<meta property="og:site_name" content="HaHa.com"/>
+<meta property="og:url" content="${site}${brand.dad}${sent ? `?joke=${sent.id}` : ''}"/>
+<meta property="og:site_name" content="${brand.name}"/>
 <meta property="og:type" content="website"/>
-<meta property="og:image" content="${site}${sent ? `/api/jokes/${sent.id}/og-image?v=2` : '/dad-files/share.png'}"/>
+<meta property="og:image" content="${site}${sent ? `/api/jokes/${sent.id}/og-image?v=2` : brand.sharePicture}"/>
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
 <meta name="twitter:card" content="summary_large_image"/>
@@ -114,10 +128,11 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <script src="/keep.js"></script>
 <script src="/oops.js"></script>
 </head>
-<body>
+<body data-name="${brand.name}" data-dad="${brand.dad}">
 <header class="top">
-<a class="home" href="/">HaHa.com</a>
-<button id="drum" class="switch" aria-pressed="false">Ba-dum-tss: <b>off</b></button>
+<a class="home" href="/">${brand.name}</a>
+<div class="top-right"><button id="drum" class="switch" aria-pressed="false" aria-label="Ba-dum-tss after the punchline"><span>Ba-dum-tss: </span><i aria-hidden="true">🥁 </i><b>off</b></button>
+<button id="club" class="club">Join the club</button></div>
 </header>
 <main>
 <section id="stage" data-joke="${first.id}" data-first="${first.id}" data-phase="setup" aria-label="Dad tells a joke">
@@ -143,8 +158,11 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="case" aria-hidden="true"><b id="heard">0</b></div>
 <div class="track" aria-hidden="true"><div class="tape" id="tape"></div></div>
 <p id="level" role="status"></p>
+<p id="keep"><button id="keepBtn">Join the Dad Joke Club</button> <span>and Dad remembers which ones you've heard, on any device.</span></p>
+<p id="know">Know one he doesn't? <a href="#yoursTitle">Tell Dad a joke</a></p>
 </div>
 </section>
+<p class="nonstop"><a href="${brand.nonstop}">Let him tell all of them, one after another</a> He won't stop by himself.</p>
 ${videos.length ? `
 <section class="videos" aria-labelledby="videosTitle">
 <h2 id="videosTitle"><span class="label red">Dad joke videos</span></h2>
@@ -172,7 +190,17 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 <p class="lead">Six jokes on one sheet: one for every school day, and a spare. Cut them out, fold them in half, and the punchline ends up on the back. Pack, and deny everything.</p>
 <button id="print" class="big">Print 6 notes</button>
 </div>
-<div class="sample" aria-hidden="true">${lunchNote('Your child reads this part out loud...', '...and the whole table groans here.')}</div>
+<div class="sample" aria-hidden="true">${lunchNote('Your child reads this part out loud...', '...and the whole table groans here.', brand)}</div>
+</section>
+<section class="yours" aria-labelledby="yoursTitle">
+<h2 id="yoursTitle"><span class="label red">Tell Dad a joke</span></h2>
+<p class="lead">Got one he doesn't know? He'll say he does. New ones go on the site once we've read them.</p>
+<form id="yours" novalidate>
+<label>How it starts<textarea id="yourStory" rows="2" maxlength="600" placeholder="Dad, why did the..."></textarea></label>
+<label>The punchline<textarea id="yourPunch" rows="1" maxlength="300" placeholder="Don't laugh while you type it"></textarea></label>
+<button class="big">Tell Dad</button>
+</form>
+<div id="verdict" role="status"></div>
 </section>
 <section class="manual" aria-labelledby="manualTitle">
 <h2 id="manualTitle"><span class="label red">How to tell a dad joke</span></h2>
@@ -187,10 +215,56 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 </section>
 </main>
 <footer>
-<p>Had enough of Dad? <a href="/">Every other joke on HaHa.com</a>, or <a href="/jokes">pick a subject</a>.</p>
-<p><a href="/jokes/puns">Puns</a> <a href="/jokes/jokes-for-kids">Jokes for kids</a> <a href="/jokes/one-liners">One-liners</a> <a href="/privacy">Privacy</a></p>
+${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.com</a>, or <a href="/jokes">pick a subject</a>.</p>
+<p><a href="/jokes/puns">Puns</a> <a href="/jokes/jokes-for-kids">Jokes for kids</a> <a href="/jokes/one-liners">One-liners</a> <a href="/privacy">Privacy</a></p>`
+    : `<p>Had enough of Dad? He's heard that before.</p>
+<p><a href="/privacy">Privacy</a></p>`}
 </footer>
 <div id="sheet" aria-hidden="true"></div>
+<dialog id="box" aria-labelledby="boxTitle">
+<button class="shut" aria-label="Close">✕</button>
+<h2 id="boxTitle" tabindex="-1"></h2>
+<div data-part="pick">
+<button class="way" id="byEmail"><b>Email it</b> A proper email, with Dad in it</button>
+<button class="way" id="byApp"><b>Text it</b> Or use another app</button>
+<button class="way" id="byLink"><b>Copy the link</b> And paste it where he'll see it</button>
+</div>
+<form data-part="mail" novalidate>
+<label>Dad's email, or anybody's<textarea id="mailTo" rows="1" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" autocomplete="off"></textarea></label>
+<div class="friends" id="friends" hidden></div>
+<label>Your name on ${brand.name}<input id="mailName" maxlength="20" autocomplete="off"/></label>
+<p class="small">They see this name, never your email address. We remember their address for you only, and don't sign them up for anything.</p>
+<button class="big">Send the joke</button>
+<p class="say" role="status"></p>
+</form>
+<form data-part="login" novalidate>
+<p id="loginWhy"></p>
+<label>Your email<textarea id="loginEmail" rows="1" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" autocomplete="email"></textarea></label>
+<button class="big">Email me a link</button>
+<p class="say" role="status"></p>
+<p class="small">It's free${brand === HAHA ? ", and it's the same login as on the rest of HaHa.com" : ''}. There's no password. Dad would only forget it.</p>
+</form>
+<div data-part="sent">
+<p>We sent a link to <b id="sentTo"></b>. Click it on this device and you're in.</p>
+<p>Dad is holding the door, and letting all the heat out.</p>
+</div>
+<div data-part="card">
+<div class="card">
+<p class="label red">Dad Joke Club</p>
+<div class="face" aria-hidden="true">${DAD.replaceAll('flannel', 'flannel-card').replace('viewBox="0 0 320 420"', 'viewBox="62 42 196 236"')}</div>
+<p class="who" id="cardName"></p>
+<p id="cardLevel"></p>
+<p class="small" id="cardSince"></p>
+<dl><div><dd id="cardHeard"></dd><dt>heard</dt></div><div><dd id="cardGroans"></dd><dt>groans</dt></div><div><dd id="cardPeak"></dd><dt>peak dad</dt></div></dl>
+</div>
+<form id="nameForm" novalidate>
+<label>What should Dad call you?<input id="nickname" maxlength="20" autocomplete="off"/></label>
+<button class="plain">Save</button>
+<p class="say" role="status"></p>
+</form>
+<p class="ends"><button id="rename">Change my name</button><button id="logout">Log out</button></p>
+</div>
+</dialog>
 <div id="toast" role="status"></div>
 <script type="application/json" id="sounds">${jsonForScript(sounds)}</script>
 <script src="/dad-files/dad.js"></script>
@@ -199,4 +273,4 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 </html>`;
 }
 
-module.exports = { dadPage, fillDrawers, todaysJoke, videosFor, forKids };
+module.exports = { dadPage, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };

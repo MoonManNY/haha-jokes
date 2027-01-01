@@ -16,6 +16,11 @@ main,.top,footer{max-width:1080px;margin:0 auto;padding-inline:var(--pad)}
 .home{font:400 1.35rem/1 'Alfa Slab One',serif;text-decoration:none;padding:12px 0}
 .switch{min-height:44px;padding:0 4px;font-size:1rem}
 .switch b{display:inline-block;min-width:1.9em;color:var(--tape)}
+.switch i{display:none;font-style:normal}
+.top-right{display:flex;align-items:center;gap:10px;min-width:0}
+.club{min-height:44px;max-width:190px;padding:0 14px;border-radius:10px;background:var(--tape);color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.club.in{background:#fff}.club.in::before{content:'✓ ';color:#1d6b32}
+@media (max-width:460px){.switch span{display:none}.switch i{display:inline}.club{max-width:150px}.home{font-size:min(1.35rem,5.2vw)}.top{gap:8px}.top-right{gap:6px}.switch{white-space:nowrap}.club{padding:0 11px;font-size:min(1.125rem,4.4vw)}}
 
 /* Label maker */
 .label{display:inline-block;background:#16191a;color:#fff;font:700 .8rem/1 'B612 Mono',monospace;letter-spacing:.14em;text-transform:uppercase;
@@ -106,6 +111,47 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 #level b{color:var(--tape)}
 
 .wall{display:none}
+#keep{grid-column:1/-1;margin-top:8px}
+#know{grid-column:1/-1}#know a{display:inline-block;padding:10px 0;font-weight:700;text-underline-offset:4px}
+#keep button,.ends button{min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+/* The pop-up, and the boxes to type in */
+dialog{margin:auto;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:var(--paper);color:var(--ink);border:0;border-radius:18px;padding:24px 22px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+dialog::backdrop{background:rgba(10,28,31,.72)}
+dialog h2{font:400 1.55rem/1.15 'Alfa Slab One',serif;margin:0 44px 18px 0;outline:0}
+dialog p+p{margin-top:10px}
+.shut{position:absolute;right:10px;top:12px;width:48px;height:48px;font-size:1.3rem}
+.way{display:block;width:100%;min-height:68px;margin-top:10px;padding:10px 16px;text-align:left;background:#fff;border:2px solid #c9c2ae;border-radius:12px;line-height:1.3}
+.way b{display:block;font-size:1.2rem}.way:hover{border-color:var(--ink)}
+#byEmail{background:var(--tape);border-color:var(--tape)}
+label{display:block;font-weight:700}
+form label+label,form .friends+label{margin-top:16px}
+dialog label{margin-top:14px}
+textarea,input{display:block;width:100%;min-height:52px;margin-top:6px;padding:11px 14px;font:500 1.15rem/1.35 'Zilla Slab',Rockwell,Georgia,serif;color:var(--ink);background:#fff;border:2px solid #7d8a8a;border-radius:10px;resize:none;overflow-wrap:anywhere}
+::placeholder{color:#6a7475;opacity:1}
+dialog :focus-visible,.yours form :focus-visible{outline-color:#1f6a73}
+dialog .big{display:block;width:100%;margin-top:18px}
+.big:disabled,.plain:disabled{opacity:.6}
+.small{font-size:1rem;margin-top:12px}
+.say{margin-top:14px;font-weight:700;color:var(--red)}.say:empty{display:none}
+.friends{margin-top:10px}.friends span{display:block}
+.friends button{display:block;width:100%;min-height:44px;text-align:left;text-decoration:underline;text-underline-offset:4px;overflow-wrap:anywhere}
+.card{position:relative;min-height:236px;padding:16px 18px 14px;background:#fff;border:3px solid var(--red);border-radius:14px;overflow:hidden}
+.card .face{position:absolute;right:6px;top:10px;width:116px}.card .face svg{display:block;width:100%}
+.card .face :is(.m-tell,.m-flat,.arm-left,.arm-right){display:none}
+.card .who{font:400 1.5rem/1.15 'Alfa Slab One',serif;margin:16px 116px 4px 0;overflow-wrap:anywhere}
+.card p:not(.label,.who){margin-right:116px}.card .small{margin-top:4px}
+.card dl{display:flex;gap:8px;margin-top:20px;border-top:2px dashed #c9c2ae;padding-top:12px;text-align:center}
+.card dl div{flex:1;display:flex;flex-direction:column}
+.card dd{font:400 1.6rem/1.1 'Alfa Slab One',serif;color:var(--red)}
+#nameForm{margin-top:6px}#nameForm .plain{margin-top:10px;width:100%;background:var(--tape);box-shadow:0 5px 0 #b38e00}
+.ends{display:flex;justify-content:space-between;margin-top:14px}
+#yoursTitle{scroll-margin:24px}.yours form{max-width:38em}
+.yours .big{margin-top:18px;min-width:200px}
+#verdict{max-width:38em;margin-top:18px}#verdict p+*{margin-top:8px}
+#verdict .quote{font-size:1.35rem;font-weight:700;color:var(--tape)}
+.nonstop{margin-top:28px}.nonstop a{display:inline-block;margin:0 12px 10px 0;padding:14px 20px;border-radius:12px;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00;font-weight:700;font-size:1.2rem;line-height:1.15;text-decoration:none}
+.nonstop+section{margin-top:54px}
 
 /* ── The rest of the garage ── */
 section+section{margin-top:64px}

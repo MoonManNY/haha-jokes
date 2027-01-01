@@ -7,7 +7,8 @@ const { videoFor, videoIds, early, mayWatch } = require('../joke-video');
 
 test('each video has its file and its still, and nothing else is in the folder', () => {
   assert.strictEqual(new Set(videos.map(v => v.id)).size, videos.length);
-  const files = fs.readdirSync(path.join(__dirname, '../public/video')).sort();
+  const files = fs.readdirSync(path.join(__dirname, '../public/video')).filter(f => f !== 'laughdad').sort();
+  // laughdad: copies with LaughDad.com at the end (tools/laughdad.js)
   assert.deepStrictEqual(files, videos.flatMap(v => [v.file, v.file.replace('.mp4', '.jpg')]).sort());
 });
 
