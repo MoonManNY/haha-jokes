@@ -17,7 +17,7 @@ const rowsOf = async (sql, args) => (await pool.query(sql, args)).rows;
 const RANGES = "(VALUES (1), (7), (30)) r(days)";
 const NOW_ = `d > ${TODAY} - r.days`, BEFORE = `d <= ${TODAY} - r.days AND d > ${TODAY} - 2 * r.days`;
 const both = (name, what, only = 'TRUE') => `${what} FILTER (WHERE ${NOW_} AND ${only})::float8 AS ${name}, ${what} FILTER (WHERE ${BEFORE} AND ${only})::float8 AS ${name}_before`;
-const RATED = `SELECT ${day("rated_at AT TIME ZONE 'UTC'")} AS d, session_id AS who, rating AS item, joke_id FROM user_ratings WHERE rated_at > NOW() - INTERVAL '61 days'`;
+const RATED = `SELECT ${day("rated_at AT TIME ZONE 'UTC'")} AS d, session_id AS who, rating AS item, joke_id, counted FROM user_ratings WHERE rated_at > NOW() - INTERVAL '61 days'`;
 const SEEN = kinds => `SELECT ${day('at')} AS d, session_id AS who, visit, kind, joke_id, place, item, ms, extra FROM events
   WHERE at > NOW() - INTERVAL '61 days' AND kind IN (${kinds.map(k => `'${k}'`).join(', ')})`;
 const PLAY = "kind LIKE '%\\_play' AND (extra->>'at')::float8 < 1"; // going on after a pause isn't a new play
@@ -27,7 +27,7 @@ const PERIODS = [
    FROM (SELECT v.day AS d, v.session_id AS who, v.phone, ${day('p.first_seen')} < v.day AS came_back FROM visits v LEFT JOIN visitors p USING (session_id)
      WHERE v.day > ${TODAY} - 61) t, ${RANGES} GROUP BY 1`,
   `SELECT r.days, ${both('rated', 'COUNT(*)', "item <> 'skip'")}, ${both('raters', 'COUNT(DISTINCT who)', "item <> 'skip'")}, ${both('liked', 'COUNT(*)', "item IN ('funny', 'really')")},
-     ${both('really', 'COUNT(*)', "item = 'really'")}, ${both('not_funny', 'COUNT(*)', "item = 'not'")}, ${both('skipped', 'COUNT(*)', "item = 'skip'")} FROM (${RATED}) t, ${RANGES} GROUP BY 1`,
+     ${both('really', 'COUNT(*)', "item = 'really'")}, ${both('not_funny', 'COUNT(*)', "item = 'not'")}, ${both('skipped', 'COUNT(*)', "item = 'skip'")}, ${both('left_out', 'COUNT(*)', 'NOT counted')} FROM (${RATED}) t, ${RANGES} GROUP BY 1`,
   `SELECT r.days, ${both('listens', 'SUM(presses)')},
      ${both('heard', 'SUM(finished)')} FROM (SELECT day AS d, presses, finished FROM joke_listens WHERE day > CURRENT_DATE - 62) t, ${RANGES} GROUP BY 1`,
   `SELECT r.days, ${both('links', 'SUM(shares)')} FROM (SELECT day AS d, shares FROM visits WHERE day > ${TODAY} - 61) t, ${RANGES} GROUP BY 1`,
