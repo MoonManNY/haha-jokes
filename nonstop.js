@@ -19,11 +19,11 @@ const picture = p => sharp.has(`${p}.svg`) ? `/dad-files/pics/${p}.svg` : `/pics
 const playlist = dad => [...dad.filter(j => j.scan.edge <= 2), ...dad.filter(j => j.scan.edge > 2)].map(asShown).flatMap(j => {
   const a = audioFor(j);
   return a && a.times ? [{ id: j.id, url: a.url, seconds: a.seconds, punch: a.punch, setup: a.setup, last: a.last, times: a.times,
-    ...(a.pics && { pics: a.pics.map(picture) }), ...(toldByMom(a) && { mom: true }) }] : [];
+    ...(j.scan?.edge > 2 && { late: true }), ...(a.pics && { pics: a.pics.map(picture) }), ...(toldByMom(a) && { mom: true }) }] : [];
 });
 
 // heard: the jokes this visitor heard before, as far as the server knows
-function nonstopPage({ dad, site, heard = [], brand = HAHA }) {
+function nonstopPage({ dad, site, heard = [], member = false, brand = HAHA }) {
   const jokes = playlist(dad);
   const known = new Set(jokes.map(j => j.id));
   return `<!DOCTYPE html>
@@ -64,7 +64,7 @@ function nonstopPage({ dad, site, heard = [], brand = HAHA }) {
 </div>
 <div id="groans" aria-hidden="true"></div>
 <div class="dad" id="dad" data-mood="talk" aria-hidden="true">${DAD}${MOM}</div>
-<button id="sound" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5q3.5 3.5 0 7M18 6q6 6 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Tap to hear Dad</span></button>
+<button id="sound" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5q3.5 3.5 0 7M18 6q6 6 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Dad is on mute. Tap him!</span></button>
 <nav class="bench">
 <button id="pause">Hold on, Dad</button>
 <button id="skip">Heard it</button>
@@ -75,7 +75,9 @@ function nonstopPage({ dad, site, heard = [], brand = HAHA }) {
 <div id="held" role="status" hidden><p id="heldText"></p><button id="goOn">Go on, Dad</button><a href="${brand.dad}">I'd rather read them</a></div>
 <div id="toast" role="status"></div>
 <noscript><p class="no-script">Dad can't talk without JavaScript. <a href="${brand.dad}">You can read his jokes here.</a></p></noscript>
-<script type="application/json" id="jokes">${jsonForScript({ jokes, heard: heard.filter(id => known.has(id)) })}</script>
+<script type="application/json" id="jokes">${jsonForScript({ jokes, heard: heard.filter(id => known.has(id)), member })}</script>
+<script src="/dad-files/heard.js"></script>
+<script src="/dad-files/mouth.js"></script>
 <script src="/dad-files/nonstop.js"></script>
 <script src="/counter.js"></script>
 </body>

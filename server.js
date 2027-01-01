@@ -17,7 +17,7 @@ const {
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
-  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, sameJoke,
+  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, setDailyDad, sameJoke,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getWaitingLogin, approveWaitingLogin, collectWaitingLogin, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,
@@ -32,9 +32,12 @@ const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList, pathOf } = require('./topics');
-const { dadPage } = require('./dad');
+const { dadPage, dadMore, forKids, toldByMom } = require('./dad');
+const { isDad } = require('./dad-list');
+const daily = require('./dad-daily');
 const { HAHA, LAUGHDAD, brandOf, laughDadOnly } = require('./brands');
 const { nonstopPage } = require('./nonstop');
+const { carPage, gamePage } = require('./dad-rooms');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
@@ -49,6 +52,7 @@ const looks = require('./looks');
 const members = require('./members');
 const counter = require('./counter');
 const dashboard = require('./dashboard');
+const laughdad = require('./laughdad-numbers');
 const browser = require('./joke-browser');
 const adminRatings = require('./admin-ratings');
 const performers = require('./performers');
@@ -289,6 +293,9 @@ const mainPage = (req, res) => {
       .replace('</head>', () => `${own ? `<link rel="stylesheet" href="/looks/${look}.css"/>` : ''}</head>`)
       .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`));
 };
+// LaughDad.com's own dashboard. Its numbers: /api/admin/laughdad
+app.get('/admin/laughdad', adminAuth, rememberAdmin, (_req, res) => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
+  .sendFile(path.join(__dirname, 'admin', 'laughdad.html'), { cacheControl: false }));
 // One joke as a visitor sees it, also one that is off the site, for the play window of the admin page
 app.get('/admin/stage/:id(\\d+)', adminAuth, async (req, res) => {
   const joke = await getJokeById(Number(req.params.id)).catch(() => null);
@@ -368,6 +375,7 @@ app.post('/api/seen/erase', visitLimiter, async (req, res) => {
   try {
     if (!req.headers['x-session-id']) return res.status(400).json({ error: 'Nobody to forget' });
     await members.forgetInvite(req.sid);
+    await daily.forgetDays(req.sid);
     res.json({ ok: true, erased: await counter.eraseVisitor(req.sid) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -426,12 +434,13 @@ app.post('/api/jokes/:id(\\d+)/rate', rateLimiter, async (req, res) => {
     const joke = id < 2 ** 31 && await getJokeById(id);
     if (!joke) return res.status(404).json({ error: 'Not found' });
     // A rated joke can be read in My Laughs, so it counts as read. The dad page shows all of its jokes at once anyway.
-    if (joke.category !== 'Dad Jokes') {
+    if (!isDad(joke)) {
       if (await hadEnough(req, id)) return res.status(429).json({ error: DAY_FULL });
       noteJokes(req, [id]);
     }
     await rateJoke(req.sid, id, rating, fits ? groan : null, rating === 'skip' || voteCounts(addressOf(req.ip), req.sid, id));
-    res.json({ ok: true });
+    // The dad page says something nice to people who rate a lot of them
+    res.json({ ok: true, ...(req.body.place === 'dad' && isDad(joke) && { rater: await daily.getRater(req.sid).catch(() => null) }) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -573,7 +582,9 @@ app.post('/api/dad/joke', dadJokeLimiter, async (req, res) => {
 app.get('/api/dad/me', async (req, res) => {
   try {
     keepSid(req, res, req.headers['x-session-id']);
-    res.set('Cache-Control', 'no-store').json({ member: await getDadMember(req.sid) });
+    const day = daily.isDay(req.query.day) ? req.query.day : new Date().toISOString().slice(0, 10);
+    const [member, days, on] = await Promise.all([getDadMember(req.sid), daily.getDays(req.sid, day), daily.getDaily(req.sid)]);
+    res.set('Cache-Control', 'no-store').json({ member: member && { ...member, daily: on }, days });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -581,6 +592,28 @@ app.post('/api/dad/heard', seenLimiter, async (req, res) => {
   try {
     const ids = Array.isArray(req.body.jokes) ? req.body.jokes.filter(n => Number.isInteger(n) && n > 0 && n < 2 ** 31).slice(0, 1000) : [];
     res.json({ ok: ids.length > 0 && await hearDadJokes(req.sid, ids) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Somebody heard a dad joke today. from: the email that brought them, which says whose day it is.
+app.post('/api/dad/day', seenLimiter, async (req, res) => {
+  try {
+    const { day, from } = req.body, reader = typeof from === 'string' ? await daily.dailyReader(from) : null;
+    const sid = reader || (/^[\w-]{8,64}$/.test(req.headers['x-session-id'] || '') ? req.sid : null);
+    if (!sid || !daily.isDay(day)) return res.status(400).json({ error: 'Which day?' });
+    await daily.noteDay(sid, day);
+    res.json({ days: await daily.getDays(sid, day) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The daily dad joke by email, for who is logged in. Everybody else asks for it with the login link.
+const MAILBAG_FULL = 'Dad can only write so many emails before breakfast, and today\'s list is full. Please try again in a few days.';
+app.post('/api/dad/daily', nicknameLimiter, async (req, res) => {
+  try {
+    const on = req.body.on === true;
+    if (on && !await daily.getDaily(req.sid) && await daily.isFull()) return res.status(503).json({ error: MAILBAG_FULL });
+    if (!await setDailyDad(req.sid, on ? brandOf(req).id : null)) return res.status(401).json({ error: 'Please log in first.' });
+    res.json({ ok: true, daily: on });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -744,6 +777,7 @@ dashboardApi('dashboard', async () => {
 });
 dashboardApi('item/:id(\\d+)', req => dashboard.getItem(Number(req.params.id)));
 dashboardApi('media', () => dashboard.getMedia());
+dashboardApi('laughdad', req => laughdad.getNumbers(req.query.days));
 dashboardApi('history', req => dashboard.getHistory(String(req.query.show || 'all'), req.query.before && String(req.query.before)));
 app.post('/api/admin/jokes/:id(\\d+)/tidy', async (req, res) => {
   try { res.json(await dashboard.tidyJoke(Number(req.params.id), updateJoke)); }
@@ -1070,6 +1104,19 @@ app.post('/api/me/laughs', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// The link under the daily dad joke. Mail apps with an unsubscribe button send the POST directly.
+app.get('/unsubscribe/daily/:token', (req, res) => {
+  res.send(emailLinkPage('Stop the daily joke', '<h1>Stop the daily dad joke?</h1><p>Dad will say he understands. He won\'t.</p><br/><form method="post"><button>Yes, stop it</button></form>', brandOf(req)));
+});
+
+app.post('/unsubscribe/daily/:token', async (req, res) => {
+  const brand = brandOf(req);
+  try {
+    await daily.stopDaily(req.params.token);
+    res.send(emailLinkPage('Stopped', `<h1>No more daily jokes</h1><p>Dad is telling them to the dog now. You can switch them on again any time.</p><br/><a href="${brand.dad}">Back to Dad</a>`, brand));
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>', brand)); }
+});
+
 // The link under a joke from a friend
 app.get('/unsubscribe/friend/:token', (req, res) => {
   const brand = brandOf(req);
@@ -1099,10 +1146,12 @@ app.post('/api/login', loginLimiter, async (req, res) => {
     // Asked for by an icon on an iPhone: it waits here, because the link opens in Safari
     const waiting = req.body.icon === true && req.headers['x-session-id']
       ? { code: crypto.randomBytes(24).toString('base64url'), sid: req.sid, animal: rand(Object.keys(ANIMALS)) } : null;
-    const token = await createLoginLink(email, req.body.weekly === true, waiting || {});
+    const wantsDaily = req.body.daily === true;
+    if (wantsDaily && await daily.isFull()) return res.status(503).json({ error: MAILBAG_FULL });
+    const token = await createLoginLink(email, req.body.weekly === true, waiting || {}, wantsDaily ? brandOf(req).id : null);
     if (!token) return res.status(429).json({ error: 'We already sent you a link. Check your inbox and spam, or try again in a minute.' });
     try {
-      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal], req.body.dad === true, brandOf(req));
+      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal], req.body.dad === true, brandOf(req), wantsDaily);
     } catch (e) {
       console.error('[Login] Could not send email:', e.message);
       res.locals.error = e;
@@ -1169,6 +1218,7 @@ async function moveHere(from, to) {
   await looks.moveVisitor(from, to).catch(err => console.warn('[Looks]', err.message));
   await counter.moveEvents(from, to).catch(err => console.warn('[Counter]', err.message));
   await members.moveMember(from, to).catch(err => console.warn('[Club]', err.message));
+  await daily.moveDays(from, to).catch(err => console.warn('[Daily dad joke]', err.message));
 }
 
 // Step 2: the link in the email. The browser that asked for it is logged in straight away.
@@ -1933,25 +1983,59 @@ app.get('/jokes', async (req, res) => {
 const noDad = (req, res, elsewhere) => brandOf(req) === HAHA ? res.redirect(elsewhere)
   : res.status(503).send(emailLinkPage('Dad is resting his eyes', '<h1>Dad is resting his eyes</h1><p>He says he was just about to get up. Please try again in a minute.</p>', LAUGHDAD));
 
+// The dad jokes that don't fit in the page itself (dadMore in dad.js). The address changes with the jokes, so a
+// browser keeps its copy and a second visit downloads nothing.
+let lastMore = {};
+function moreDad(jokes) {
+  if (lastMore.jokes !== jokes) {
+    const data = dadMore({ dad: jokes, explained: id => explained.has(id) }), body = data && JSON.stringify(data);
+    lastMore = { jokes, more: data && { body, version: crypto.createHash('sha256').update(body).digest('hex').slice(0, 12) } };
+  }
+  return lastMore.more;
+}
+app.get('/api/dad/more', async (req, res) => {
+  try {
+    const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), more = topic && moreDad(topic.jokes);
+    if (!more) return res.status(404).json({ error: 'Not found' });
+    res.set('Cache-Control', req.query.v === more.version ? 'public, max-age=604800, immutable' : 'no-cache').type('json').send(more.body);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Today's joke: in the email and the first one on the page. Recorded by Dad himself, and fine for anybody's inbox.
+async function dailyJoke() {
+  const { topics } = await checkedJokes(), jokes = topics.find(t => t.path === '/dad')?.jokes || [];
+  if (!jokes.length) return null;
+  const id = await daily.todaysDaily(id => jokes.some(j => j.id === id), async () => {
+    const mild = await daily.mayBeEmailed();
+    return jokes.filter(j => mild.has(j.id) && forKids(j) && j.punchline && audioFor(j) && !toldByMom(audioFor(j)));
+  });
+  return jokes.find(j => j.id === id) || null;
+}
+
 // The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
 app.get('/dad', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
     const topic = topics.find(t => t.path === '/dad');
     if (!topic) return noDad(req, res, '/jokes');
+    const more = moreDad(topic.jokes);
     res.set('Cache-Control', 'no-cache').send(dadPage({ brand: brandOf(req),
-      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null }));
+      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null, byEmail: !!req.query.daily,
+      today: (await dailyJoke().catch(err => console.warn('[Daily dad joke]', err.message)))?.id,
+      more: more && `/api/dad/more?v=${more.version}` }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
-// Dad jokes without end (nonstop.js). The browser remembers what it heard; the counter's list is for Safari,
-// which forgets everything after a week without a visit.
-app.get('/dad/nonstop', async (req, res) => {
+// Dad jokes without end (nonstop.js). The browser remembers what it heard (dad-files/heard.js); the counter's list is
+// for Safari, which forgets everything after a week without a visit, and the account's list is for another device.
+// The car ride and the game are in dad-rooms.js.
+for (const [address, page] of [['/dad/nonstop', nonstopPage], ['/dad/car', carPage], ['/dad/game', gamePage]]) app.get(address, async (req, res) => {
   try {
     const topic = (await checkedJokes()).topics.find(t => t.path === '/dad');
     if (!topic) return noDad(req, res, '/jokes');
     const sid = (/(?:^|;\s*)haha_sid=([\w-]{8,64})(?:;|$)/.exec(req.headers.cookie || '') || [])[1];
-    const heard = sid ? await counter.dadJokesHeard(sid).catch(() => []) : [];
-    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(nonstopPage({ dad: topic.jokes, site: siteUrl(req), heard, brand: brandOf(req) }));
+    const [counted, club] = sid ? await Promise.all([counter.dadJokesHeard(sid).catch(() => []), getDadMember(sid).catch(() => null)]) : [[], null];
+    const heard = [...new Set([...counted, ...(club ? club.heard : [])])];
+    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, member: !!club, brand: brandOf(req) }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));
@@ -1972,7 +2056,7 @@ app.get('/sitemap.xml', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
     // Google gets the dad page from LaughDad.com only: the same page at two addresses would compete with itself
-    const pages = brandOf(req) === LAUGHDAD ? ['/'] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
+    const pages = brandOf(req) === LAUGHDAD ? ['/', '/car', '/game'] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
@@ -2017,6 +2101,7 @@ initDb()
   .then(() => members.initMembers().catch(err => console.warn('[Club] Could not start:', err.message)))
   // The site must work without the counter
   .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
+  .then(() => daily.initDaily().catch(err => console.warn('[Daily dad joke] Could not start:', err.message)))
   .then(() => performers.initPerformers().catch(err => console.warn('[Performers] Could not start:', err.message)))
   .then(() => browser.initJokeBrowser().catch(err => console.warn('[Jokes] Could not start:', err.message)))
   .then(() => adminRatings.initAdminRatings().catch(err => console.warn('[Admin ratings] Could not start:', err.message)))
@@ -2028,6 +2113,7 @@ initDb()
     setTimeout(keepNumbers, 60 * 1000);
     setInterval(keepNumbers, 60 * 60 * 1000);
     setInterval(() => heavyReaders.saveHeavy(reading.heavy()).catch(err => console.warn('[Heavy readers]', err.message)), 10 * 60 * 1000);
+    if (siteUrl()) daily.startDaily(dailyJoke, siteUrl());
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);

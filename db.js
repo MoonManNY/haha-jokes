@@ -32,6 +32,7 @@ const SCAN_SOURCES = {
 };
 const { findSimilarPairs, KnownJokes } = require('./similar');
 const { lowQuality, MIN_VOTES } = require('./quality');
+const { picks: dadPicks } = require('./dad-list');
 const { recommend } = require('./recommend');
 const { isMild, emailScore, MIN_QUALITY } = require('./mild');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
@@ -182,6 +183,17 @@ async function initDb() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_ll_email ON login_links(email)`);
   // Ticked "also email me the 5 funniest jokes" when asking for the link
   await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS weekly BOOLEAN NOT NULL DEFAULT FALSE`);
+  // Asked for the daily dad joke along with the link: on which of our two sites (dad-daily.js)
+  await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS daily TEXT`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS dad_daily (
+      subscriber_id INTEGER PRIMARY KEY REFERENCES email_subscribers(id) ON DELETE CASCADE,
+      brand    TEXT NOT NULL,
+      token    TEXT NOT NULL UNIQUE DEFAULT gen_random_uuid()::text,
+      since    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_day DATE NOT NULL
+    )
+  `);
   // For logins asked for by an icon on an iPhone (see approveWaitingLogin)
   await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS wait_hash   TEXT`);
   await pool.query(`ALTER TABLE login_links ADD COLUMN IF NOT EXISTS wait_sid    TEXT`);
@@ -1607,17 +1619,17 @@ async function inTransaction(work) {
 
 // Returns a token for the login email, or null if this address got one in the last minute or
 // 10 in the last day, so nobody can be flooded. Earlier links keep working until they expire.
-async function createLoginLink(email, weekly = false, waiting = {}) {
+async function createLoginLink(email, weekly = false, waiting = {}, daily = null) {
   const token = crypto.randomBytes(24).toString('base64url');
   return inTransaction(async client => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [email]);
     await client.query(`DELETE FROM login_links WHERE created_at < NOW() - INTERVAL '1 day'`);
     const { rowCount } = await client.query(`
-      INSERT INTO login_links (token_hash, email, weekly, wait_hash, wait_sid, wait_animal)
-      SELECT $1, $2, $3, $4, $5, $6
+      INSERT INTO login_links (token_hash, email, weekly, wait_hash, wait_sid, wait_animal, daily)
+      SELECT $1, $2, $3, $4, $5, $6, $7
       WHERE (SELECT COUNT(*) FROM login_links WHERE email = $2) < 10
         AND NOT EXISTS (SELECT 1 FROM login_links WHERE email = $2 AND created_at > NOW() - INTERVAL '1 minute')
-    `, [hashToken(token), email, weekly, waiting.code ? hashToken(waiting.code) : null, waiting.sid || null, waiting.animal || null]);
+    `, [hashToken(token), email, weekly, waiting.code ? hashToken(waiting.code) : null, waiting.sid || null, waiting.animal || null, daily]);
     return rowCount ? token : null;
   });
 }
@@ -1634,7 +1646,7 @@ async function redeemLoginLink(token, browserSid) {
     const { rows: [link] } = await client.query(`
       UPDATE login_links SET used_at = NOW()
       WHERE token_hash = $1 AND used_at IS NULL AND created_at > NOW() - INTERVAL '1 hour'
-      RETURNING email, weekly
+      RETURNING email, weekly, daily
     `, [hashToken(token)]);
     if (!link) return null;
 
@@ -1685,6 +1697,7 @@ async function redeemLoginLink(token, browserSid) {
     }
     // Clicking the link proves the address, so this needs no confirmation email. It never switches the email off.
     if (link.weekly) await setWeeklyEmail(sid, true, client);
+    if (link.daily) await setDailyDad(sid, link.daily, client);
     return sid;
   });
 }
@@ -1741,12 +1754,12 @@ async function getDadMember(sessionId) {
     pool.query(`
       WITH rated AS (
         SELECT r.joke_id, r.rating, r.groan FROM user_ratings r JOIN jokes j ON j.id = r.joke_id
-        WHERE r.session_id = $1 AND r.rating <> 'skip' AND j.category = 'Dad Jokes'
+        WHERE r.session_id = $1 AND r.rating <> 'skip' AND (j.category = 'Dad Jokes' OR j.external_id = ANY($2))
       )
       SELECT (COUNT(*) FILTER (WHERE rating <> 'not'))::int AS groans, (COUNT(*) FILTER (WHERE groan = 5))::int AS peak,
              ARRAY(SELECT joke_id FROM rated UNION SELECT joke_id FROM dad_heard WHERE session_id = $1) AS heard
       FROM rated
-    `, [sessionId]),
+    `, [sessionId, dadPicks]),
     getPlayer(sessionId)
   ]);
   return { name: player.name, hasNickname: player.hasNickname, since: since.logged_in_at, ...n };
@@ -1775,6 +1788,17 @@ async function setWeeklyEmail(sessionId, on, db = pool) {
   return rowCount > 0;
 }
 
+// The daily dad joke, on with the name of the site it comes from, or off with null. The first one comes tomorrow.
+// False if nobody is logged in.
+async function setDailyDad(sessionId, brand, db = pool) {
+  const { rows: [who] } = await db.query('SELECT id FROM email_subscribers WHERE session_id = $1 AND logged_in_at IS NOT NULL', [sessionId]);
+  if (!who) return false;
+  if (!brand) await db.query('DELETE FROM dad_daily WHERE subscriber_id = $1', [who.id]);
+  else await db.query(`INSERT INTO dad_daily (subscriber_id, brand, last_day) VALUES ($1, $2, (NOW() AT TIME ZONE 'America/New_York')::date)
+    ON CONFLICT (subscriber_id) DO UPDATE SET brand = EXCLUDED.brand`, [who.id, brand]);
+  return true;
+}
+
 // Days in a row with a rating, up to today or yesterday in the visitor's time zone
 async function getStreak(sessionId, timeZone) {
   const { rows } = await pool.query(`
@@ -1797,9 +1821,9 @@ async function getCheckedJokes() {
   const { rows } = await pool.query(`
     SELECT j.id, j.external_id, j.category, j.title, j.safe_title, j.story, j.punchline, j.no_punch, s.data AS scan
     FROM jokes j JOIN joke_scans s ON s.joke_id = j.id
-    WHERE ${LIVE} AND ${inSection(false)} AND ${FINISHED}
+    WHERE ${LIVE} AND ${inSection(false)} AND (${FINISHED} OR (${READY} AND j.external_id = ANY($1))) -- the picked dad jokes: John said keep
     ORDER BY j.quality DESC, j.id
-  `);
+  `, [dadPicks]);
   // A dad joke that a visitor sent in was approved on the admin page, but nobody has made a scan of it. It goes
   // last, and with these notes it stays in Dad's tool chest: not the joke of the day, and not in a lunch box.
   const { rows: sentIn } = await pool.query(`
@@ -1814,6 +1838,7 @@ async function getCheckedJokes() {
   return rows.map(({ scan: { categories, format, tone, age, words, sensitive, needs, ratings }, ...joke }) =>
     ({ ...joke, scan: { categories, format, tone, age, words, sensitive, needs, edge: ratings.edge } }));
 }
+const READY = "s.data ? 'ratings' AND s.repair IS DISTINCT FROM 'waiting' AND s.visible IS DISTINCT FROM 'hidden'";
 const FINISHED = "s.data ? 'ratings' AND s.repair IS DISTINCT FROM 'waiting' AND s.visible IS DISTINCT FROM 'ask'";
 
 async function isChecked(jokeId) {
@@ -2865,7 +2890,7 @@ module.exports = {
   LEADERBOARD_GOAL, isLeaderboardOpen, getPlayer, getLeaderboard, getStandings, setNickname, getNicknames, removeNickname,
   countListen, getListens,
   setPage, getPage, getPageJokes, getPageCounts, isFollowing, setFollow, getFollowing,
-  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, sameJoke,
+  saveFriend, getFriends, forgetFriend, getDadMember, hearDadJokes, setDailyDad, sameJoke,
   bookJokeEmail, getJokeSender, answerJokeEmail, takeNewLaughs, unbookJokeEmail, stopJokeEmails,
   createLoginLink, deleteLoginLink, redeemLoginLink, getWaitingLogin, approveWaitingLogin, collectWaitingLogin, getAccount, setWeeklyEmail, getStreak,
   getCheckedJokes, isChecked, purgeHatefulJokes,

@@ -3,8 +3,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { dadPage, fillDrawers, todaysJoke, videosFor, forKids } = require('../dad');
+const { IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids } = require('../dad');
 const { openTopics, pathOf } = require('../topics');
+const { picks } = require('../dad-list');
 const { clips } = require('../joke-audio');
 
 const joke = (id, scan = {}, more = {}) => ({ id, external_id: 'x' + id, category: 'Dad Jokes', title: 'T', story: `Setup ${id}?`, punchline: `Answer ${id}.`, ...more,
@@ -108,4 +109,26 @@ test('the login link asked for on /dad leads back there', () => {
   assert.match(server, /get\('to'\) === 'dad' \? '\$\{brand\.dad\}' : '\/'/); // never to an address from the link itself
   const html = page(many(25));
   for (const id of ['club', 'box', 'yours', 'logout']) assert.match(html, new RegExp(`id="${id}"`));
+});
+
+test('the page holds the best jokes, and the rest come right after', () => {
+  const jokes = many(700);
+  const html = page(jokes, { more: '/api/dad/more?v=1', wanted: 650 }), rest = dadMore({ dad: jokes });
+  const ids = text => [...text.matchAll(/<li class="note" id="j(\d+)"/g)].map(m => Number(m[1]));
+  assert.match(html, /data-more="\/api\/dad\/more\?v=1"/);
+  assert.deepStrictEqual(ids(html).sort((a, b) => a - b), [...Array.from({ length: IN_PAGE }, (_, i) => i + 1), 650]); // with the one somebody was sent
+  const late = ids(Object.values(rest.drawers).join(''));
+  assert.deepStrictEqual(late.sort((a, b) => a - b), Array.from({ length: 700 - IN_PAGE }, (_, i) => IN_PAGE + 1 + i));
+  for (const id of Object.keys(rest.drawers)) assert.ok(html.includes(`id="${id}"`), id);
+  assert.strictEqual(dadMore({ dad: many(IN_PAGE) }), null);
+});
+
+test('a pick from another category is on the dad page, and stays in its own category', () => {
+  const pick = { external_id: picks[0], category: 'Puns' };
+  const text = i => ((i + 2) ** 9).toString(36) + ' ' + ((i + 3) ** 8).toString(36);
+  const topics = openTopics(Array.from({ length: 30 }, (_, i) => joke(i + 1, { words: 12 }, { story: text(i), ...(i ? {} : pick) })).concat(
+    Array.from({ length: 30 }, (_, i) => joke(i + 101, {}, { story: text(i + 40), category: 'Puns' }))));
+  const has = slug => topics.find(t => t.slug === slug).jokes.some(j => j.id === 1);
+  assert.ok(has('dad-jokes') && has('puns'));
+  assert.strictEqual(new Set(picks).size, picks.length);
 });

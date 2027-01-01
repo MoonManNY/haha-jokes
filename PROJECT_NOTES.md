@@ -37,9 +37,14 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] PWA (service worker registered, installable)
 - [x] Joke topics for Google, `/jokes` and `/jokes/dad-jokes` and so on (`topics.js`): only checked jokes with
       finished text, no NSFW. A topic opens by itself at 20 jokes
+- [x] One memory of heard dad jokes for all dad pages (`public/dad-files/heard.js`), also with the login, and a random pick from the whole list where better jokes come more often.
+- [x] Dad's mouth follows each recording (`public/dad-files/mouth.js`): the browser measures the loudness, so new recordings need nothing extra.
+- [x] A car ride, `/dad/car`, and First to laugh loses, `/dad/game` (`dad-rooms.js`, `public/dad-files/{car,game}.js`, `rooms.css`): only recorded jokes fit for children. The front page leads there under "What do you need a joke for?"
 - [x] The dad jokes site, `/dad` (`dad.js`, `dad-drawings.js`, `public/dad-files/`): Dad tells a joke, people hold a button to groan
       (short = Funny, long = Really Funny), recordings, videos, every dad joke in a tool chest, lunch box notes to print.
       New checked jokes in the category Dad Jokes show up by themselves. A video of another category joins with `"dad": true` in `joke-video.json`. `/jokes/dad-jokes` leads here
+      (`dad-list.js`). Dad jokes from other categories are listed in `dad-picks.json`: they show in both places, also under the quality bar.
+      The best 300 are in the page, the rest come from `/api/dad/more` right after.
 - [x] Sitemap — `/sitemap.xml`: topics and checked jokes. Unchecked jokes, and everything on a railway.app
       address, tell Google not to list them. Once `APP_URL` is https://haha.com the links name that address
 - [x] PNG og:image generated server-side via `@resvg/resvg-js` (no native deps)
@@ -48,6 +53,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] HTTP Basic Auth (set `ADMIN_PASSWORD` in Railway)
 - [x] Dashboard (`dashboard.js`, `public/admin-dashboard.js`): key numbers, a page for every joke, recording and video, history. Every section with `data-menu` gets its own page
 - [x] Voices and characters (`performers.js`, `characters.json`) can be switched off. Read `/api/performers/off` before making a new recording or video. A new video in `joke-video.json` needs `character`, `voice` and `words`
+- [x] LaughDad.com has its own dashboard at /admin/laughdad (`laughdad-numbers.js`, `admin/laughdad.html`): only what happens at laughdad.com, read from `events`. Kept apart from the HaHa admin page, so that it can move to an admin of its own
 - [x] Stats dashboard (total jokes, ratings, subscribers, open reports)
 - [x] Joke management — edit, delete, approve
 - [x] Reports section — view, resolve, edit/delete reported jokes
@@ -197,3 +203,8 @@ To pull a copy of the production DB:
 railway db export > backup.sql   # from inside the project dir with Railway CLI
 psql your_local_db < backup.sql
 ```
+
+### The daily dad joke (dad-daily.js)
+- One joke a day for everybody (table dad_daily_jokes), also the first one on /dad. Emailed from 7 AM New York time to who asked (dad_daily). The email (dailyEmail in dad-email.js) never holds the punchline. `DAD_DAILY_LIMIT` is the most people a day (40, because Resend's free plan sends 100 emails a day in total); 0 switches it off.
+- Days in a row: table dad_days, by the visitor's own calendar. Links in the email carry a token, so a mail app's own browser counts for the right person. It doesn't log anybody in.
+- "Top X%" is only shown with at least 20 people to compare with, and only for the better half.

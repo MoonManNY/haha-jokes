@@ -4,7 +4,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const show = $('show'), dad = $('dad'), cover = $('cover'), pic = $('pic');
-  const { jokes, heard: known } = JSON.parse($('jokes').textContent);
+  const { jokes, heard: known, member } = JSON.parse($('jokes').textContent);
   const byId = new Map(jokes.map(j => [j.id, j]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'nonstop', ...more }] }));
@@ -17,18 +17,19 @@
   function toast(text) { $('toast').textContent = text; clearTimeout(toastOff); toastOff = setTimeout(() => { $('toast').textContent = ''; }, 3500); }
 
   // ── What you heard ──────────────────────────────────────────
-  // haha_nonstop: how often you heard them all, and what you heard since. What you heard on /dad (haha_dad) and what
-  // the server knows count the first time around.
+  // haha_nonstop: how often you heard them all, and what you heard since. What you heard on the other
+  // dad pages (heard.js) and what the server knows count the first time around.
   const numbers = s => (s || '').split(',').map(Number);
   const [round, mine] = (store.get('haha_nonstop') || '0:').split(':');
   let rounds = Number(round) || 0;
-  const heard = new Set([...numbers(mine), ...(rounds ? [] : [...known, ...numbers(store.get('haha_dad'))])].filter(id => byId.has(id)));
+  const before = dadHeard.start(known, member);
+  const heard = new Set([...numbers(mine), ...(rounds ? [] : [...before])].filter(id => byId.has(id)));
   const keep = () => store.set('haha_nonstop', `${rounds}:${[...heard].join()}`);
   function hear(id) {
     if (heard.has(id)) return;
     heard.add(id);
     keep();
-    store.set('haha_dad', [...new Set([...numbers(store.get('haha_dad')), id])].filter(Boolean).join());
+    dadHeard.add(id);
     tell('punchline', { joke: id, item: out ? 'sound' : 'silent' });
   }
 
@@ -43,11 +44,18 @@
   const MOMS = bag(['Your mother has one, too.', 'Mom wants a turn.', 'Honey, tell them yours.', 'Move over, says Mom.']);
   const COUNTS = { 10: 'That\'s ten. You\'re still here?', 25: 'Twenty-five. I\'m so proud.', 50: 'Fifty! I\'m putting you in the will.', 100: 'One hundred. You\'re a dad now.', 200: 'Two hundred. Call somebody.', 300: 'Three hundred. I\'m running low on coffee.' };
   const GROANS = bag(['Ugh.', 'Daaad!', 'Oh no.', 'Noooo.', 'Make it stop.', 'Really?', 'Boooo.', 'Why?', 'Groan.', 'I can\'t.', 'Ha. No.', 'Dad, please.', 'Not again.', 'Who let him in?', 'Okay, good one.', 'Help.']);
-  const HELD = ['Fine. I\'ll hold it in.', 'Okay. But it\'s a good one.', 'I\'ll just stand here, then.', 'I forgot nothing. I\'ll wait.'];
+  const HELD = bag(['Paws? The dog has four. Now let me finish.', 'You put your father on hold. I\'ll hum.', 'You can pause the joke. You can\'t pause the dad.',
+    'Good idea. I\'ll go check the thermostat.', 'Was it something I said?', 'I\'m not mad. I\'m just paused.', 'Take your time. I\'ll think of more.', 'Bathroom break? You should have gone before we left.']);
+  // Until the browser lets him be heard
+  const MUTED = bag(['Is this thing on?', 'Can you hear me? Tap the screen.', 'Hello? I\'m on mute again.', 'I\'m talking, you know. Tap me.', 'How do I unmute this thing?', 'Somebody tap the screen. It\'s a great joke.']);
+  const FINALLY = bag(['Finally. I\'ll start over.', 'Oh, now it works. From the top.', 'That\'s better. Where was I?']);
   const kinds = bag(['door', 'tape', 'drawer', 'paint', 'shirt']), moves = bag(['bob', 'swing', 'drive', 'drop', 'grow']), scenes = bag([0, 1, 2, 3, 4, 5, 6]);
 
   // ── One joke ────────────────────────────────────────────────
-  const voice = new Audio();
+  // Opened by a link of ours: to-nonstop.js has a voice ready that may speak at once
+  let host = null;
+  try { if (parent !== window && parent.dadNonstop) { host = parent.dadNonstop; host.started = true; document.querySelectorAll('a').forEach(a => { a.target = '_top'; }); } } catch (e) {}
+  const voice = host?.voice || new Audio(), media = (host ? parent : window).navigator.mediaSession;
   voice.preload = 'auto';
   let out = false;     // whether the browser lets us be heard
   let joke, next, words = [], clock = 0, told = 0, unheard = 0, failed = 0;
@@ -59,8 +67,10 @@
     let left = jokes.filter(j => !heard.has(j.id) && j.id !== now);
     const over = !left.length;
     if (over) { heard.clear(); rounds++; if (now) heard.add(now); keep(); left = jokes.filter(j => j.id !== now); }
-    if (!now) { const quick = left.slice(0, 40).filter(j => j.seconds <= 8 && !j.mom); if (quick.length) left = quick; } // short, and by Dad: the first one decides whether they stay
-    return { joke: pick(left.slice(0, 25)), over };
+    const soon = left.filter(j => !j.late);
+    if (soon.length) left = soon;
+    if (!now) { const quick = left.filter(j => j.seconds <= 8 && !j.mom); if (quick.length) left = quick; } // short, and by Dad: the first one decides whether they stay
+    return { joke: dadHeard.mix(left), over };
   }
   // Brings the next recording and its pictures in before they are needed
   function prepare() {
@@ -101,7 +111,7 @@
     // No total and no time left: a number would sound like a limit (John)
     $('count').textContent = told ? `Joke ${told + 1}. He's ${pick(['just warming up', 'on a roll', 'not done', 'feeling good', 'enjoying this'])}.` : 'Just one quick joke';
     document.title = told ? `Joke ${told + 1} of the quick joke | ${document.body.dataset.name}` : document.title;
-    if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: told ? 'Another dad joke' : 'One quick dad joke', artist: j.mom ? 'Mom' : 'Dad', album: document.body.dataset.name });
+    if (media) media.metadata = new MediaMetadata({ title: told ? 'Another dad joke' : 'One quick dad joke', artist: j.mom ? 'Mom' : 'Dad', album: document.body.dataset.name });
     fit();
     tell('joke', { joke: j.id, item: out ? 'sound' : 'silent' });
   }
@@ -118,6 +128,7 @@
     if (clip) URL.revokeObjectURL(clip);
     clip = next?.joke === j && next.blob ? URL.createObjectURL(next.blob) : null;
     voice.src = clip || j.url;
+    dadMouth(dad, clip ? next.blob : j.url, () => out ? voice.currentTime : clock);
     const started = voice.play();
     started?.then(() => {
       if (mine !== turn) return voice.pause();
@@ -200,7 +211,7 @@
     await wait(ms);
     if (mine !== turn) return;
     if (!next || next.joke === joke) prepare();
-    $('line').textContent = next.over ? 'Those were so good, I\'ll tell them again.' : told && COUNTS[told] || (next.joke.mom && !joke.mom && Math.random() < .5 ? MOMS() : told <= FIRST.length && FIRST[told - 1]) || between();
+    $('line').textContent = next.over ? 'Those were so good, I\'ll tell them again.' : !out ? MUTED() : told && COUNTS[told] || (next.joke.mom && !joke.mom && Math.random() < .5 ? MOMS() : told <= FIRST.length && FIRST[told - 1]) || between();
     cover.dataset.kind = kinds();
     cover.className = 'in';
     whoosh();
@@ -233,7 +244,8 @@
     if (show.dataset.phase === 'setup' || !heard.has(joke.id)) play(); else go();
   }
   $('goOn').onclick = goOn;
-  const stop = () => { tell('nonstop_pause', { joke: joke.id, item: String(told) }); hold(pick(HELD)); };
+  let paused = 0;
+  const stop = () => { tell('nonstop_pause', { joke: joke.id, item: String(told) }); hold(paused++ ? HELD() : 'Hey! You\'re pausing dad jokes. Who raised you?'); };
   function skip() {
     tell('skip', { joke: joke.id });
     hear(joke.id);
@@ -268,7 +280,7 @@
     wake();
     if (state === 'tell') {
       tell('nonstop_sound', { joke: joke.id, item: String(told) });
-      toast(told || clock > 2 ? 'There you are. I\'ll start over.' : 'There you are.');
+      toast(FINALLY());
       play();
     } else if (state === 'after') unlock();
   }
@@ -284,9 +296,9 @@
     else if (!out && !on && e.key.length === 1) loud();
   });
   try {
-    navigator.mediaSession.setActionHandler('play', () => state === 'held' && goOn());
-    navigator.mediaSession.setActionHandler('pause', stop);
-    navigator.mediaSession.setActionHandler('nexttrack', skip);
+    media.setActionHandler('play', () => state === 'held' && goOn());
+    media.setActionHandler('pause', stop);
+    media.setActionHandler('nexttrack', skip);
   } catch (e) {}
 
   // The screen stays on while Dad talks
@@ -297,7 +309,7 @@
 
   // ── The band ────────────────────────────────────────────────
   // Made here, so there is nothing to load: drums mostly, and now and then a sad trombone, crickets or a slide whistle
-  let sounds;
+  let sounds = host?.band;
   const noise = () => { try { return sounds ||= new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } };
   const stings = bag(['drums', 'drums', 'drums', 'drums', 'trombone', 'crickets', 'whistle', 'drums']);
   function band(volume) {

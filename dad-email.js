@@ -67,4 +67,70 @@ function dadEmail(sender, joke, base, token, brand = HAHA) {
   };
 }
 
-module.exports = { dadEmail };
+// ── The joke that comes every morning ─────────────────────────
+// Dad asks the question and keeps the punchline to himself: he wants to be there when you hear it. So the email
+// gives nothing away, and the buttons open his page with this joke, where hearing it counts for the days in a row.
+const SUBJECTS = ["He's been up since five.", "He's been rehearsing it.", "He's already laughing.", 'He says this is the good one.',
+  'Your mother has heard it.', 'He told it to the mailman.', 'The dog liked it.'];
+
+// days: what getDays in dad-daily.js says about this person
+function streakLine({ row, top }) {
+  if (!row) return ['Day 1 starts today.', 'Hear this one, come back tomorrow, and Dad starts counting.'];
+  const next = `Hear this one and it's ${row + 1}.`;
+  return [row === 1 ? 'You heard one yesterday.' : `${row} days in a row.`,
+    top ? `${next} You're in the top ${top}% of everybody who puts up with Dad.` : row < 3 ? next : `${next} Dad brings it up at dinner parties.`];
+}
+
+function dailyEmail({ joke, base, token, brand = HAHA, day, days }) {
+  joke = asShown(joke);
+  const safe  = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const lines = s => safe(String(s).trim()).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
+  const stopUrl = `${base}/unsubscribe/daily/${token}`;
+  const readUrl = `${base}${brand.dad}?joke=${joke.id}&daily=${token}`, hearUrl = `${readUrl}&play=1`;
+  const date = new Date(day + 'T12:00:00Z'), weekday = date.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  const [streak, more] = streakLine(days);
+  // The last seven days, today at the end and still open
+  const week = days.week.map((done, i) => `<td width="40" height="40" align="center" bgcolor="${done ? '#f6c915' : '#245a61'}" style="width:40px;height:40px;border-radius:8px;${done ? '' : 'border:2px dashed #7fa3a7;'}color:${done ? '#1f2a2c' : '#ffffff'};font-size:${i === 6 && !done ? 13 : 18}px;font-weight:bold">${done ? '&#10003;' : i === 6 ? 'today' : '&nbsp;'}</td>`)
+    .join('<td width="6" style="width:6px;font-size:0">&nbsp;</td>');
+  return {
+    subject: `${weekday}'s dad joke. ${SUBJECTS[Math.floor(date / 864e5) % SUBJECTS.length]}`,
+    headers: { 'List-Unsubscribe': `<${stopUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    text: `Good morning. It's Dad.\n\n${plain(joke.story)}\n\n` +
+          `He won't put the punchline in writing. He wants to be there when you hear it.\n\n` +
+          `Hear Dad tell it: ${hearUrl}\nOr read it in peace: ${readUrl}\n\n${streak} ${more}\n\n` +
+          `You get one dad joke every morning because you asked for it. Nobody reads replies to this email.\nStop the daily joke: ${stopUrl}`,
+    html: `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#245a61">
+<div style="display:none;max-height:0;overflow:hidden">He has the punchline. He's not putting it in writing.${'&#847;&zwnj;&nbsp;'.repeat(120)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#245a61" style="font-family:${SLAB}"><tr><td align="center" style="padding:28px 12px 36px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px">
+    <tr><td align="center" style="padding:0 6px 22px">
+      <h1 style="margin:0 0 4px;color:#ffffff;font-size:29px;line-height:1.25">Good morning. It's Dad.</h1>
+      <div style="color:#ffffff;font-size:18px">Here's your joke for ${weekday}.</div>
+    </td></tr>
+    <tr><td bgcolor="#fffdf6" style="padding:28px 24px;border-radius:18px;color:#1f2a2c;font-size:${plain(joke.story).length < 160 ? 25 : 19}px;line-height:1.4">${lines(joke.story)}</td></tr>
+    <tr><td style="font-size:0;line-height:0"><img src="${base}/email/dad.png" width="540" alt="Dad waits while you think about it." style="display:block;width:100%;max-width:540px;height:auto;border:0;color:#ffffff;font-size:18px;line-height:1.5"></td></tr>
+    <tr><td bgcolor="#1f4c52" align="center" style="padding:28px 16px 26px">
+      <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#f6c915" style="border-radius:10px"><a href="${hearUrl.replace(/&/g, '&amp;')}" style="display:inline-block;padding:18px 34px;color:#1f2a2c;font-size:22px;font-weight:bold;text-decoration:none">Hear Dad tell it</a></td></tr></table>
+      <div style="padding-top:16px;color:#ffffff;font-size:17px;line-height:1.5">He won't put the punchline in writing. He wants to be there when you hear it.<br><a href="${readUrl.replace(/&/g, '&amp;')}" style="color:#ffffff;font-weight:bold">I'd rather read it in peace</a></div>
+    </td></tr>
+    <tr><td bgcolor="#173f45" align="center" style="padding:24px 12px 28px;border-radius:0 0 18px 18px">
+      <div style="color:#f6c915;font-size:23px;font-weight:bold;padding-bottom:14px">${streak}</div>
+      <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr>${week}</tr></table>
+      <div style="color:#ffffff;font-size:17px;line-height:1.5;padding-top:14px">${more}</div>
+    </td></tr>
+    <tr><td align="center" style="padding:28px 8px 0;color:#d5e3e4;font-size:14px;line-height:1.6">
+      <a href="${base}${brand.dad}" style="color:#ffffff;font-size:20px;font-weight:bold;text-decoration:none">${brand === HAHA ? '&#x1F602; ' : ''}${brand.name}</a><br><br>
+      You get one dad joke every morning because you asked for it. Nobody reads replies to this email.<br>
+      <a href="${stopUrl}" style="color:#ffffff">Stop the daily joke</a>
+    </td></tr>
+  </table>
+</td></tr></table>
+</body>
+</html>`
+  };
+}
+
+module.exports = { dadEmail, dailyEmail, streakLine };

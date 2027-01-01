@@ -1,6 +1,7 @@
 // The dad jokes site, /dad: Dad stands in his garage, tells a joke, and waits for you to groan.
-// It shows the jokes from the category Dad Jokes that were checked (see topics.js), best first, so a new dad
-// joke turns up by itself. Its looks are in public/dad-files/dad.css, and what moves is in dad-files/dad.js.
+// It shows the checked jokes from the category Dad Jokes and the picks from other categories (dad-list.js),
+// best first, so a new dad joke turns up by itself. The best IN_PAGE are in the page, and the browser gets the
+// rest right after (dadMore), so the page opens as quickly with thousands. Its looks are in public/dad-files/dad.css, and what moves is in dad-files/dad.js.
 // A video from another category joins in with "dad": true in joke-video.json.
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +24,7 @@ const WOMEN = new Set(['Quinn', 'Delia', 'Remy', 'Kayla', 'Nora']);
 const voiceOf = new Map(clips.map(c => [`/audio/${c.file}`, c.voice]));
 const toldByMom = audio => WOMEN.has(voiceOf.get(audio.url));
 
+const IN_PAGE = 300;
 const FAVORITES = 20;
 const MIN_DRAWER = 8; // a subject with fewer jokes goes in the last drawer
 // The drawers of the tool chest. A joke goes in the first one that fits.
@@ -90,16 +92,31 @@ const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke
 <details class="reveal"><summary>Punchline</summary><p class="punch">${esc(j.punchline)}</p></details>` : ''}
 </li>`;
 
+// What the page needs to know about the recordings of these jokes
+const soundsOf = jokes => Object.fromEntries(jokes.map(j => [j.id, audioFor(j)]).filter(([, a]) => a)
+  .map(([id, a]) => [id, toldByMom(a) ? { ...a, woman: true } : a]));
+
+// The jokes after the first IN_PAGE: their notes for every drawer, and their recordings. Null if all are in the page.
+function dadMore({ dad, explained = () => false }) {
+  if (dad.length <= IN_PAGE) return null;
+  const jokes = dad.map(asShown);
+  const rank = new Map(jokes.map((j, i) => [j, i + 1]));
+  return { sounds: soundsOf(dad.slice(IN_PAGE)), drawers: Object.fromEntries(fillDrawers(jokes)
+    .map(d => [d.id, d.jokes.filter(j => rank.get(j) > IN_PAGE).map(note(explained, rank)).join('')]).filter(([, notes]) => notes)) };
+}
+
 // dad: the jokes, best first. all: every checked joke, for the videos. wanted: the joke somebody was sent.
-function dadPage({ dad, all, site, explained = () => false, wanted = null, now = new Date(), brand = HAHA }) {
+// more: the address of the jokes that are not in the page. today: the joke of the day (dad-daily.js), which the daily
+// email links to (byEmail)
+function dadPage({ dad, all, site, explained = () => false, wanted = null, byEmail = false, today = null, more = null, now = new Date(), brand = HAHA }) {
   const jokes = dad.map(asShown);
   const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
-  const first = sent || todaysJoke(jokes, now);
+  const first = sent || jokes.find(j => j.id === today) || todaysJoke(jokes, now);
+  const inPage = j => !more || rank.get(j) <= IN_PAGE || j === first;
   const drawers = fillDrawers(jokes);
   const videos = videosFor(all.filter(j => j.scan.edge <= 2)).map(v => ({ ...v, video: videoOn(brand, v.video) })).filter(v => v.video);
-  const sounds = Object.fromEntries(dad.map(j => [j.id, audioFor(j)]).filter(([, a]) => a)
-    .map(([id, a]) => [id, toldByMom(a) ? { ...a, woman: true } : a]));
+  const sounds = soundsOf(dad.filter((j, i) => inPage(jokes[i])));
   const title = `The Best Dad Jokes, Told by Dad | ${brand.name}`;
   const about = `The best dad jokes on the internet, and a dad to tell them. Press for the punchline, groan as long as it deserves, hear them read aloud, or print a few for a lunch box.`;
   return `<!DOCTYPE html>
@@ -128,7 +145,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <script src="/keep.js"></script>
 <script src="/oops.js"></script>
 </head>
-<body data-name="${brand.name}" data-dad="${brand.dad}">
+<body data-name="${brand.name}" data-dad="${brand.dad}"${more ? ` data-more="${esc(more)}"` : ''}>
 <header class="top">
 <a class="home" href="/">${brand.name}</a>
 <div class="top-right"><button id="drum" class="switch" aria-pressed="false" aria-label="Ba-dum-tss after the punchline"><span>Ba-dum-tss: </span><i aria-hidden="true">🥁 </i><b>off</b></button>
@@ -140,9 +157,11 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="sign">
 <h1>The best dad jokes</h1>
 <p>He knows them all by heart.</p>
+<nav class="quick" aria-label="Choose a page"><a href="${brand.car}">Car ride</a><a href="${brand.game}">Game</a><a href="#lunchTitle">Lunch box</a><a class="to-nonstop" href="${brand.nonstop}">Nonstop</a></nav>
 </div>
 <div class="bubble">
-<span class="label" id="tag">${sent ? 'Somebody sent you this' : "Today's dad joke"}</span>
+<span class="label" id="tag">${!sent ? "Today's dad joke" : byEmail ? 'Your daily dad joke' : 'Somebody sent you this'}</span>
+<button class="mail-me" id="mailMe">Email me one a day</button>
 <div class="said" aria-live="polite"><p class="story">${esc(first.story)}</p><p class="punch" hidden></p></div>
 <div class="why" id="whyBox" hidden></div>
 </div>
@@ -154,15 +173,29 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="row done-row"><button id="again" class="big">Tell me another</button></div>
 <div class="row small-row"><button id="send">Send it to your dad</button><button id="why">I don't get it</button></div>
 </div>
+</section>
+<section class="need" aria-labelledby="needTitle">
+<h2 id="needTitle">What do you need a joke for?</h2>
+<nav class="needs" aria-labelledby="needTitle">
+<a href="${brand.car}"><b>A car ride</b><span>Dad talks, you drive</span><i class="handle"></i></a>
+<a href="${brand.game}"><b>The dinner table</b><span>First to laugh loses</span><i class="handle"></i></a>
+<a href="#lunchTitle"><b>A lunch box</b><span>Six notes to print</span><i class="handle"></i></a>
+<button id="forMornings"><b>Every morning</b><span>One dad joke, by email</span><i class="handle"></i></button>
+<button id="forSomebody"><b>Somebody who needs one</b><span>Send them this joke</span><i class="handle"></i></button>
+<a class="to-nonstop" href="${brand.nonstop}"><b>Dad Won't Stop</b><span>Make my life easy. Tell me dad jokes forever.</span><i class="handle"></i></a>
+</nav>
+<p class="none"><a href="#chestTitle">Nothing special. I just like dad jokes.</a></p>
+</section>
+<section class="level" aria-label="Your dad level">
 <div class="measure">
 <div class="case" aria-hidden="true"><b id="heard">0</b></div>
 <div class="track" aria-hidden="true"><div class="tape" id="tape"></div></div>
 <p id="level" role="status"></p>
+<div class="days"><p id="row" role="status"></p><ol id="week" aria-hidden="true">${'<li></li>'.repeat(7)}</ol><p id="rowMore"></p></div>
 <p id="keep"><button id="keepBtn">Join the Dad Joke Club</button> <span>and Dad remembers which ones you've heard, on any device.</span></p>
 <p id="know">Know one he doesn't? <a href="#yoursTitle">Tell Dad a joke</a></p>
 </div>
 </section>
-<p class="nonstop"><a href="${brand.nonstop}">Let him tell all of them, one after another</a> He won't stop by himself.</p>
 ${videos.length ? `
 <section class="videos" aria-labelledby="videosTitle">
 <h2 id="videosTitle"><span class="label red">Dad joke videos</span></h2>
@@ -179,7 +212,7 @@ ${drawers.map((d, i) => `<details class="drawer" id="${d.id}"${i ? '' : ' open'}
 <summary><span class="label">${esc(d.name)}</span><span class="handle" aria-hidden="true"></span></summary>
 <h3>${esc(d.title)}</h3>
 <ol class="notes">
-${d.jokes.map(note(explained, rank)).join('\n')}
+${d.jokes.filter(inPage).map(note(explained, rank)).join('\n')}
 </ol>
 </details>`).join('\n')}
 </div>
@@ -247,10 +280,16 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <label>Your email<textarea id="loginEmail" rows="1" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" autocomplete="email"></textarea></label>
 <button class="big">Email me a link</button>
 <p class="say" role="status"></p>
-<p class="small">It's free${brand === HAHA ? ", and it's the same login as on the rest of HaHa.com" : ''}. There's no password. Dad would only forget it.</p>
+<p class="small">It's free. There's no password. Dad would only forget it.</p>
 </form>
+<div data-part="daily">
+<p id="dailyText"></p>
+<button class="big" id="dailyOn">Start the daily joke</button>
+<p class="say" role="status"></p>
+<p class="ends"><button id="dailyOff">Stop the daily joke</button></p>
+</div>
 <div data-part="sent">
-<p>We sent a link to <b id="sentTo"></b>. Click it on this device and you're in.</p>
+<p>We sent a link to <b id="sentTo"></b>. <span id="sentWhat"></span></p>
 <p>Dad is holding the door, and letting all the heat out.</p>
 </div>
 <div data-part="card">
@@ -267,15 +306,18 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <button class="plain">Save</button>
 <p class="say" role="status"></p>
 </form>
-<p class="ends"><button id="rename">Change my name</button><button id="logout">Log out</button></p>
+<p class="ends"><button id="rename">Change my name</button><button id="dailyBtn">Daily joke by email</button><button id="logout">Log out</button></p>
 </div>
 </dialog>
 <div id="toast" role="status"></div>
 <script type="application/json" id="sounds">${jsonForScript(sounds)}</script>
+<script src="/dad-files/heard.js"></script>
+<script src="/dad-files/mouth.js"></script>
 <script src="/dad-files/dad.js"></script>
+<script src="/dad-files/to-nonstop.js"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`;
 }
 
-module.exports = { dadPage, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };
+module.exports = { IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };

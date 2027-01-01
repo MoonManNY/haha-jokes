@@ -1,5 +1,6 @@
 // Which jokes stay off the site while a quality bar is set (see applyQuality in db.js)
 const MIN_VOTES = 10;  // visitors' votes count once a joke has this many
+const { isPicked } = require('./dad-list');
 const LIKED = 0.6, DISLIKED = 0.3;
 
 // jokes: { id, external_id, quality, visible, same, yes, no }, where yes and no are visitors' votes and
@@ -13,7 +14,8 @@ function lowQuality(jokes, bar, pairs = []) {
     const votes = j.yes + j.no;
     if (votes >= MIN_VOTES && j.yes / votes >= LIKED) return 10 + j.yes / votes;
     if (votes >= MIN_VOTES && j.yes / votes <= DISLIKED) return -1;
-    return j.quality ?? bar; // not read yet: stays
+    const quality = j.quality ?? bar; // not read yet: stays
+    return isPicked(j) ? Math.max(quality, bar) : quality;
   };
   // Tellings of one joke form a group, also when A names B and B names C
   const byId = new Map(jokes.map(j => [j.external_id, j]));

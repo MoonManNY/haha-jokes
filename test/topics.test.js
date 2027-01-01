@@ -40,3 +40,11 @@ test('addresses are plain and used once', () => {
   assert.strictEqual(new Set(TOPICS.map(t => t.slug)).size, TOPICS.length);
   for (const t of TOPICS) assert.match(t.slug, /^[a-z]+(-[a-z]+)*$/);
 });
+
+test('dad jokes with the same question and another answer are both told, the same joke once', () => {
+  const dad = (id, story, punchline) => joke(id, {}, { category: 'Dad Jokes', story, punchline });
+  const own = [dad(101, 'What do you call a fish with no eyes?', 'A fsh.'), dad(102, 'What do you call a fish with two knees?', 'A two-knee fish.'),
+    dad(103, 'What do you call fish with two knees?', 'A two-knee fish!')];
+  const page = openTopics([...own, ...many(25, {}, { category: 'Dad Jokes' })]).find(t => t.slug === 'dad-jokes');
+  assert.deepStrictEqual(page.jokes.map(j => j.id).filter(id => id > 100), [101, 102]);
+});
