@@ -1,0 +1,7 @@
+/* A covered punchline on the pages outside the main page: shared jokes, the joke of the day, /likes.
+   The main page has the same in index.html. Comes before the page's own styles, hence the !important. */
+.covered{position:relative;overflow:hidden;min-height:56px;cursor:pointer;color:transparent!important;text-shadow:0 0 14px #ffb347;user-select:none;-webkit-user-select:none}
+.covered::before{content:'Tap to show the punchline';position:absolute;inset:0;z-index:1;display:grid;place-items:center;
+  font-size:15px;font-weight:700;font-style:normal;color:#fff;text-shadow:0 0 6px #000,0 0 14px #000}
+.covered:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media print{.covered{color:#ffb347!important;text-shadow:none}.covered::before{display:none}}

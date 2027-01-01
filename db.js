@@ -810,8 +810,8 @@ async function searchJokes(query, sessionId, adult = false, only = null) {
        OR j.punchline  ILIKE $2
        OR j.category   ILIKE $2)
       AND ($3::text[] IS NULL OR j.external_id = ANY($3))
-    ORDER BY ${only ? 'j.quality DESC NULLS LAST, j.id' : 'j.is_hot DESC, (j.funny_count + j.really_count) DESC'}
-    LIMIT ${only ? 1000 : 40}
+    ORDER BY j.quality DESC NULLS LAST, (j.funny_count + j.really_count) DESC, j.id
+    LIMIT ${only ? 1000 : 100}
   `, [sessionId, q, only]);
   return rows;
 }
@@ -829,13 +829,14 @@ async function getPublicJokeById(id) {
 }
 
 // ── Joke of the Day (deterministic per calendar day) ──────────
-async function getDailyJoke() {
+// A new one at midnight in New York, the clock the rest of the site uses. seen: this visitor rated it before.
+async function getDailyJoke(sessionId = null) {
   const { rows } = await pool.query(`
-    SELECT * FROM jokes
+    SELECT *, EXISTS(SELECT 1 FROM user_ratings WHERE joke_id = jokes.id AND session_id = $1) AS seen FROM jokes
     WHERE is_nsfw = 0 AND ${LIVE}
-    ORDER BY COALESCE(quality, 0) < 8, md5(CURRENT_DATE::text || id::text)
+    ORDER BY COALESCE(quality, 0) < 8, md5((NOW() AT TIME ZONE 'America/New_York')::date::text || id::text)
     LIMIT 1
-  `);
+  `, [sessionId]);
   return rows[0] || null;
 }
 
