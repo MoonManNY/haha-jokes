@@ -275,7 +275,7 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <label>Your email<textarea id="loginEmail" rows="1" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send" autocomplete="email"></textarea></label>
 <button class="big">Email me a link</button>
 <p class="say" role="status"></p>
-<p class="small">It's free${brand === HAHA ? ", and it's the same login as on the rest of HaHa.com" : ''}. There's no password. Dad would only forget it.</p>
+<p class="small">It's free. There's no password. Dad would only forget it.</p>
 </form>
 <div data-part="daily">
 <p id="dailyText"></p>
