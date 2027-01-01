@@ -35,3 +35,10 @@ test('every word has its moment, and the files are there', () => {
     for (const p of j.pics || []) assert.ok(at(p), p);
   }
 });
+
+test('the dad page opens it in a way that Dad may talk at once', () => {
+  const more = some.map(j => ({ ...j, scan: { ...j.scan, categories: ['Animals'], sensitive: [] } }));
+  const html = require('../dad').dadPage({ dad: more, all: more, site: '' });
+  assert.match(html, /<a class="to-nonstop" href="\/dad\/nonstop">/);
+  assert.match(html, /to-nonstop\.js/);
+});
