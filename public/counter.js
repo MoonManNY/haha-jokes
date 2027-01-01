@@ -56,7 +56,9 @@
     // ── Who is where ──────────────────────────────────────────
     let card = null, shown = 0, asked = 0; // the joke on the play page, how many there were, and when the next one was asked for
     const onPlay = () => main && activeView === 'Play';
-    const place = () => main ? activeView.toLowerCase() + (activeView === 'Top' ? ' ' + topTab : '') : location.pathname.split('/')[1] || 'home';
+    // LaughDad.com is counted as the page /dad that it is, with its own name beside it (brands.js)
+    const laughdad = doc.body?.dataset.name === 'LaughDad.com', herePath = laughdad ? '/dad' + location.pathname.replace(/\/$/, '') : location.pathname;
+    const place = () => main ? activeView.toLowerCase() + (activeView === 'Top' ? ' ' + topTab : '') : herePath.split('/')[1] || 'home';
     const plainPath = path => path.split('/').map(s => /^\d+$/.test(s) ? ':id' : s.length > 24 || /\d.*[a-z]|[a-z].*\d/i.test(s) ? ':x' : s).join('/').slice(0, 80);
     const pageJoke = Number((/^\/share\/(\d+)/.exec(location.pathname) || [])[1]) || undefined;
     function jokeOf(el) {
@@ -77,8 +79,8 @@
     const ref = safe(() => new URL(doc.referrer));
     const ad = ['gclid', 'fbclid', 'ttclid', 'igshid'].find(k => q.has(k));
     note('page', {
-      item: plainPath(location.pathname), joke: pageJoke || q.get('joke'), place: place(),
-      from: ref ? (ref.host === location.host ? 'haha.com' + plainPath(ref.pathname) : ref.host) : undefined,
+      item: plainPath(herePath), site: laughdad ? 'laughdad.com' : undefined, joke: pageJoke || q.get('joke'), place: place(),
+      from: ref ? (ref.host === location.host ? (laughdad ? 'laughdad.com' : 'haha.com') + plainPath(ref.pathname) : ref.host) : undefined,
       source: q.get('utm_source') || undefined, medium: q.get('utm_medium') || undefined, campaign: q.get('utm_campaign') || undefined,
       content: q.get('utm_content') || undefined, term: q.get('utm_term') || undefined, ad,
       share: q.get('s') || undefined, friend: q.has('from') || undefined, by_page: q.has('by') || undefined,

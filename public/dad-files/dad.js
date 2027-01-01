@@ -8,6 +8,7 @@
   const notes = new Map([...document.querySelectorAll('.note')].map(el => [Number(el.dataset.joke), el]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, drop: k => { try { localStorage.removeItem(k); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'dad', ...more }] }));
+  const site = document.body.dataset; // this page also is the front page of LaughDad.com (brands.js)
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; };
 
@@ -328,7 +329,7 @@
 
   function askLogin(toSend) {
     // An icon on an iPhone is a browser of its own, and the main page knows how to log that one in
-    if (navigator.standalone === true) { location.href = '/?join=1'; return; }
+    if (navigator.standalone === true && site.dad !== '/') { location.href = '/?join=1'; return; }
     if (!toSend) store.drop('haha_dad_send');
     $('loginWhy').textContent = toSend
       ? 'To send emails you log in once, which keeps the spammers out of the garage. Your joke will be waiting here.'
@@ -391,7 +392,7 @@
     ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_dad_send', 'haha_login_asked', 'haha_waiting', 'haha_sid'].forEach(store.drop);
     document.cookie = 'haha_sid=; path=/; max-age=0';
     store.set('haha_club_asked', 'member'); // no invitation for somebody who already was in
-    location.replace('/dad');
+    location.replace(site.dad);
   };
   // Logged in or out in another tab, for example by the link in the email
   addEventListener('storage', e => {
@@ -407,7 +408,7 @@
     $('byApp').hidden = !navigator.share;
     open('pick');
   }
-  const linkTo = id => ({ url: `${location.origin}/dad?joke=${id}`, text: textOf(id).story.trim() });
+  const linkTo = id => ({ url: `${location.origin}${site.dad}?joke=${id}`, text: textOf(id).story.trim() });
   const sent = item => { box.close(); tell('share', { joke: sending, item }); };
   const noLuck = e => { if (e.name !== 'AbortError') { box.close(); toast('That didn\'t work. Call him instead, he\'d like that.'); } };
   $('byApp').onclick = () => navigator.share(linkTo(sending)).then(() => sent('app'), noLuck);
@@ -556,7 +557,7 @@
   const from = new URLSearchParams(location.search);
   if (from.has('from') && ['funny', 'not'].includes(from.get('felt'))) {
     answerFriend(from.get('from'), from.get('felt'));
-    history.replaceState(null, '', '/dad'); // reloading must not answer again
+    history.replaceState(null, '', site.dad); // reloading must not answer again
   }
   let justIn = false;
   try { justIn = !!sessionStorage.getItem('haha_just_logged_in'); sessionStorage.removeItem('haha_just_logged_in'); } catch (e) {}

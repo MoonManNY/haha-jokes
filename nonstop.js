@@ -7,6 +7,7 @@ const { asShown } = require('./whole');
 const { audioFor } = require('./joke-audio');
 const { toldByMom } = require('./dad');
 const { DAD, MOM } = require('./dad-drawings');
+const { HAHA, LAUGHDAD } = require('./brands');
 
 const jsonForScript = o => JSON.stringify(o).replace(/</g, '\\u003c');
 
@@ -22,7 +23,7 @@ const playlist = dad => [...dad.filter(j => j.scan.edge <= 2), ...dad.filter(j =
 });
 
 // heard: the jokes this visitor heard before, as far as the server knows
-function nonstopPage({ dad, site, heard = [] }) {
+function nonstopPage({ dad, site, heard = [], brand = HAHA }) {
   const jokes = playlist(dad);
   const known = new Set(jokes.map(j => j.id));
   return `<!DOCTYPE html>
@@ -30,18 +31,18 @@ function nonstopPage({ dad, site, heard = [] }) {
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<title>One quick dad joke | HaHa.com</title>
+<title>One quick dad joke | ${brand.name}</title>
 <meta name="description" content="Dad has a joke for you. It will only take a second."/>
 <meta name="robots" content="noindex,follow"/>
-<link rel="canonical" href="${site}/dad/nonstop"/>
-<link rel="icon" href="/icon.svg" type="image/svg+xml"/>
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<link rel="canonical" href="${LAUGHDAD.site}/nonstop"/>
+<link rel="icon" href="${brand.icon}" type="image/svg+xml"/>
+<link rel="apple-touch-icon" href="${brand.touchIcon}"/>
 <meta property="og:title" content="Dad has one quick joke for you"/>
 <meta property="og:description" content="Just one. It will only take a second."/>
-<meta property="og:url" content="${site}/dad/nonstop"/>
-<meta property="og:site_name" content="HaHa.com"/>
+<meta property="og:url" content="${site}${brand.nonstop}"/>
+<meta property="og:site_name" content="${brand.name}"/>
 <meta property="og:type" content="website"/>
-<meta property="og:image" content="${site}/dad-files/nonstop.png"/>
+<meta property="og:image" content="${site}${brand.nonstopPicture}"/>
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
 <meta name="twitter:card" content="summary_large_image"/>
@@ -52,11 +53,11 @@ function nonstopPage({ dad, site, heard = [] }) {
 <script src="/keep.js"></script>
 <script src="/oops.js"></script>
 </head>
-<body>
+<body data-name="${brand.name}" data-dad="${brand.dad}" data-nonstop="${brand.nonstop}">
 <h1 class="unseen">Dad jokes without end</h1>
 <main id="show" data-phase="setup" data-scene="0">
 <div class="rays" aria-hidden="true"></div>
-<header><a href="/">HaHa.com</a><p id="count"></p></header>
+<header><a href="/">${brand.name}</a><p id="count"></p></header>
 <div id="scene">
 <div class="picture"><img id="pic" alt="" hidden/></div>
 <div id="words"></div>
@@ -71,9 +72,9 @@ function nonstopPage({ dad, site, heard = [] }) {
 </nav>
 </main>
 <div id="cover" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><p id="line"></p></div>
-<div id="held" role="status" hidden><p id="heldText"></p><button id="goOn">Go on, Dad</button><a href="/dad">I'd rather read them</a></div>
+<div id="held" role="status" hidden><p id="heldText"></p><button id="goOn">Go on, Dad</button><a href="${brand.dad}">I'd rather read them</a></div>
 <div id="toast" role="status"></div>
-<noscript><p class="no-script">Dad can't talk without JavaScript. <a href="/dad">You can read his jokes here.</a></p></noscript>
+<noscript><p class="no-script">Dad can't talk without JavaScript. <a href="${brand.dad}">You can read his jokes here.</a></p></noscript>
 <script type="application/json" id="jokes">${jsonForScript({ jokes, heard: heard.filter(id => known.has(id)) })}</script>
 <script src="/dad-files/nonstop.js"></script>
 <script src="/counter.js"></script>

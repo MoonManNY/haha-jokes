@@ -100,8 +100,8 @@
     if (j.pics) { pic.src = j.pics[0]; pic.dataset.move = moves(); }
     // No total and no time left: a number would sound like a limit (John)
     $('count').textContent = told ? `Joke ${told + 1}. He's ${pick(['just warming up', 'on a roll', 'not done', 'feeling good', 'enjoying this'])}.` : 'Just one quick joke';
-    document.title = told ? `Joke ${told + 1} of the quick joke | HaHa.com` : document.title;
-    if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: told ? 'Another dad joke' : 'One quick dad joke', artist: j.mom ? 'Mom' : 'Dad', album: 'HaHa.com' });
+    document.title = told ? `Joke ${told + 1} of the quick joke | ${document.body.dataset.name}` : document.title;
+    if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: told ? 'Another dad joke' : 'One quick dad joke', artist: j.mom ? 'Mom' : 'Dad', album: document.body.dataset.name });
     fit();
     tell('joke', { joke: j.id, item: out ? 'sound' : 'silent' });
   }
@@ -245,7 +245,7 @@
   $('pause').onclick = stop;
   $('skip').onclick = skip;
   $('send').onclick = async () => {
-    const url = `${location.origin}/dad/nonstop`, text = 'Dad has one quick joke for you. Just one.';
+    const url = `${location.origin}${document.body.dataset.nonstop}`, text = 'Dad has one quick joke for you. Just one.';
     try {
       if (navigator.share) { await navigator.share({ text, url }); tell('share', { item: 'app' }); }
       else { await navigator.clipboard.writeText(`${text}\n${url}`); tell('share', { item: 'copy' }); toast('Copied. Paste it in a message, and look innocent.'); }
@@ -339,7 +339,7 @@
   const whoosh = () => band(.14)?.hiss(0, .45, .8, 'bandpass', 500, 2600);
 
   // ── Curtain up ──────────────────────────────────────────────
-  if (!jokes.length) { location.replace('/dad'); return; }
+  if (!jokes.length) { location.replace(document.body.dataset.dad); return; }
   // The main page asks this too: it puts the visitor's number in a cookie, which Safari keeps longer (keep.js)
   addEventListener('load', () => { const sid = store.get('haha_sid'); if (sid) fetch('/api/me', { headers: { 'X-Session-ID': sid } }).catch(() => {}); });
   build(choose().joke);

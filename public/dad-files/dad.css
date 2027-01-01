@@ -20,7 +20,7 @@ main,.top,footer{max-width:1080px;margin:0 auto;padding-inline:var(--pad)}
 .top-right{display:flex;align-items:center;gap:10px;min-width:0}
 .club{min-height:44px;max-width:190px;padding:0 14px;border-radius:10px;background:var(--tape);color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .club.in{background:#fff}.club.in::before{content:'✓ ';color:#1d6b32}
-@media (max-width:460px){.switch span{display:none}.switch i{display:inline}.club{max-width:150px}}
+@media (max-width:460px){.switch span{display:none}.switch i{display:inline}.club{max-width:150px}.home{font-size:min(1.35rem,5.2vw)}.top{gap:8px}.top-right{gap:6px}.switch{white-space:nowrap}.club{padding:0 11px;font-size:min(1.125rem,4.4vw)}}
 
 /* Label maker */
 .label{display:inline-block;background:#16191a;color:#fff;font:700 .8rem/1 'B612 Mono',monospace;letter-spacing:.14em;text-transform:uppercase;

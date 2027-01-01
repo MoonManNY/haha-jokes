@@ -4,16 +4,17 @@
 // Built from tables with plain colors, because Outlook knows little else.
 const { plain } = require('./share-image');
 const { asShown } = require('./whole');
+const { HAHA } = require('./brands');
 
 const SLAB = "Rockwell,'Roboto Slab','Bookman Old Style',Georgia,serif";
 
-function dadEmail(sender, joke, base, token) {
+function dadEmail(sender, joke, base, token, brand = HAHA) {
   joke = asShown(joke);
   const safe  = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const lines = s => safe(String(s).trim()).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
   const stopUrl = `${base}/unsubscribe/friend/${token}`;
-  const feltUrl = rating => `${base}/dad?felt=${rating}&from=${token}`;
-  const moreUrl = `${base}/dad`;
+  const feltUrl = rating => `${base}${brand.dad}?felt=${rating}&from=${token}`;
+  const moreUrl = `${base}${brand.dad}`;
   const size = plain(joke.story).length < 160 ? 25 : 19;
   const button = (url, label, color, ink, pad) => `<td bgcolor="${color}" style="border-radius:10px"><a href="${url.replace(/&/g, '&amp;')}" style="display:inline-block;padding:15px ${pad}px;white-space:nowrap;color:${ink};font-size:18px;font-weight:bold;text-decoration:none">${label}</a></td>`;
   const row = cells => `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0"><tr>${cells}</tr></table>`;
@@ -28,7 +29,7 @@ function dadEmail(sender, joke, base, token) {
           `Was it funny? Tap one and ${sender} finds out if you laughed:\nFunny: ${feltUrl('funny')}\nNot funny: ${feltUrl('not')}\n\n` +
           `See more dad jokes: ${moreUrl}\n\n` +
           `You got this one email because ${sender} typed in your address. You are not signed up for anything. Nobody reads replies to this email.\n` +
-          `Never get jokes from friends through HaHa.com again: ${stopUrl}`,
+          `Never get jokes from friends through ${brand.name} again: ${stopUrl}`,
     html: `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -55,7 +56,7 @@ function dadEmail(sender, joke, base, token) {
       ${row(button(moreUrl, 'See more dad jokes', '#f6c915', '#1f2a2c', 30))}
     </td></tr>
     <tr><td align="center" style="border-top:1px solid #4d7a80;padding:20px 8px 0;color:#d5e3e4;font-size:14px;line-height:1.6">
-      <a href="${base}" style="color:#ffffff;font-size:20px;font-weight:bold;text-decoration:none">&#x1F602; HaHa.com</a><br><br>
+      <a href="${base}" style="color:#ffffff;font-size:20px;font-weight:bold;text-decoration:none">${brand === HAHA ? '&#x1F602; ' : ''}${brand.name}</a><br><br>
       You got this one email because ${safe(sender)} typed in your address. You are not signed up for anything. Nobody reads replies to this email.<br>
       <a href="${stopUrl}" style="color:#ffffff">Don't send me jokes from friends</a>
     </td></tr>

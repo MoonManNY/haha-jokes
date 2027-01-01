@@ -34,6 +34,7 @@ const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList, pathOf } = require('./topics');
 const { dadPage } = require('./dad');
+const { HAHA, LAUGHDAD, brandOf, laughDadOnly } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
@@ -93,6 +94,7 @@ function cleanEmail(value) {
 // The site's address for links in emails. Railway sets RAILWAY_PUBLIC_DOMAIN itself.
 // Without a request (scheduled emails) it is null when neither is set.
 function siteUrl(req) {
+  if (req && brandOf(req) === LAUGHDAD) return LAUGHDAD.site;
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
   if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
   return req ? `${req.protocol}://${req.get('host')}` : null;
@@ -172,6 +174,7 @@ const oopsLimiter      = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 app.use(watchAnswers);
 app.use(counter.watchActions);
 app.use(express.json());
+app.use(laughDadOnly);
 app.use('/admin.html', adminAuth, rememberAdmin);
 
 // Google should only know haha.com, not the addresses the site is tested on (Railway's and test.haha.com). This stops by itself
@@ -780,7 +783,7 @@ app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
     const { token, refused } = await bookJokeEmail(account.email, friend, joke.id);
     if (refused) return res.status(429).json({ error: NOT_SENT[refused] });
     try {
-      if (req.body.dad === true) await sendDadJoke(friend, name, joke, siteUrl(req), token);
+      if (req.body.dad === true) await sendDadJoke(friend, name, joke, siteUrl(req), token, brandOf(req));
       else await sendJokeToFriend(friend, name, joke, siteUrl(req), token, page && `${siteUrl(req)}/likes/${page}`);
     } catch (e) {
       console.error('[Share] Could not send email:', e.message);
@@ -822,13 +825,13 @@ app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
 
 // Pages for the links in our emails. Opening a link only asks, and the button does the work:
 // mail scanners open links on their own, which would confirm people who never agreed.
-const emailLinkPage = (title, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/>
+const emailLinkPage = (title, body, brand = HAHA) => `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex"/>
-<title>${title} — HaHa.com</title>
+<title>${title} — ${brand.name}</title>
 <style>body{background:#08080f;color:#f0f0f8;font-family:system-ui,sans-serif;text-align:center;padding:20vh 24px}
 button{background:#ff3c6e;color:#fff;border:0;border-radius:50px;padding:14px 28px;font-size:1rem;font-weight:800;cursor:pointer}
 form{margin:12px 0}button.alt{background:#1a1a2e;border:1px solid #55557a}
-a{color:#b39ddb}</style></head><body>${body}</body></html>`;
+a{color:#b39ddb}${brand === LAUGHDAD ? 'body{background:#245a61;color:#fff}button{background:#b8262b}a{color:#f6c915}' : ''}</style></head><body>${body}</body></html>`;
 
 app.get('/confirm/:token', (_req, res) => {
   res.send(emailLinkPage('Confirm', '<h1>Get the weekly jokes?</h1><p>The top 5 jokes, once a week. Unsubscribe any time.</p><br/><form method="post"><button>Yes, send me jokes</button></form>'));
@@ -959,17 +962,19 @@ app.post('/api/me/laughs', async (req, res) => {
 });
 
 // The link under a joke from a friend
-app.get('/unsubscribe/friend/:token', (_req, res) => {
-  res.send(emailLinkPage('No more jokes from friends', '<h1>Stop jokes from friends?</h1><p>Nobody will be able to email you a joke through HaHa.com.</p><br/><form method="post"><button>Yes, stop them</button></form>'));
+app.get('/unsubscribe/friend/:token', (req, res) => {
+  const brand = brandOf(req);
+  res.send(emailLinkPage('No more jokes from friends', `<h1>Stop jokes from friends?</h1><p>Nobody will be able to email you a joke through ${brand.name}.</p><br/><form method="post"><button>Yes, stop them</button></form>`, brand));
 });
 
 app.post('/unsubscribe/friend/:token', async (req, res) => {
+  const brand = brandOf(req);
   try {
     if (await stopJokeEmails(req.params.token)) {
-      return res.send(emailLinkPage('Done', '<h1>Done</h1><p>You won\'t get any more jokes from friends through HaHa.com.</p><br/><a href="/">Go to HaHa.com</a>'));
+      return res.send(emailLinkPage('Done', `<h1>Done</h1><p>You won't get any more jokes from friends through ${brand.name}.</p><br/><a href="/">Go to ${brand.name}</a>`, brand));
     }
-    res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>Please use the link in the newest email you got.</p>'));
-  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>')); }
+    res.status(404).send(emailLinkPage('Link not working', '<h1>This link no longer works</h1><p>Please use the link in the newest email you got.</p>', brand));
+  } catch (e) { res.locals.error = e; res.status(500).send(emailLinkPage('Error', '<h1>Something went wrong</h1><p>Please try again.</p>', brand)); }
 });
 
 // Log in, step 1: email a link. New addresses get one too, so the reply never tells
@@ -988,7 +993,7 @@ app.post('/api/login', loginLimiter, async (req, res) => {
     const token = await createLoginLink(email, req.body.weekly === true, waiting || {});
     if (!token) return res.status(429).json({ error: 'We already sent you a link. Check your inbox and spam, or try again in a minute.' });
     try {
-      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal], req.body.dad === true);
+      await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal], req.body.dad === true, brandOf(req));
     } catch (e) {
       console.error('[Login] Could not send email:', e.message);
       res.locals.error = e;
@@ -1060,10 +1065,11 @@ async function moveHere(from, to) {
 // Step 2: the link in the email. The browser that asked for it is logged in straight away.
 // Any other one gets a button, because mail scanners open links and would use them up.
 app.get('/login/:token', async (req, res) => {
+  const brand = brandOf(req);
   res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   if (await getWaitingLogin(req.params.token).catch(() => null)) return res.send(animalPage());
-  res.send(emailLinkPage('Log in', `<h1 id="title">Log in to HaHa.com</h1><p id="text">Your jokes and streak will be here too.</p><br/>
-<button id="go">Log in</button><p><a id="home" href="/" hidden>Back to HaHa.com</a></p>
+  res.send(emailLinkPage('Log in', `<h1 id="title">Log in to ${brand.name}</h1><p id="text">${brand === HAHA ? 'Your jokes and streak will be here too.' : 'Dad is holding the garage door open for you.'}</p><br/>
+<button id="go">Log in</button><p><a id="home" href="/" hidden>Back to ${brand.name}</a></p>
 <script>
 const $ = id => document.getElementById(id);
 async function logIn() {
@@ -1080,7 +1086,7 @@ async function logIn() {
       localStorage.removeItem('haha_login_asked');
       sessionStorage.setItem('haha_just_logged_in', '1'); // this tab only, not others that reload
       localStorage.setItem('haha_sid', d.session_id);
-      location.replace(new URLSearchParams(location.search).get('to') === 'dad' ? '/dad' : '/');
+      location.replace(new URLSearchParams(location.search).get('to') === 'dad' ? '${brand.dad}' : '/');
       return;
     }
     if (r.status === 404) {
@@ -1097,7 +1103,7 @@ async function logIn() {
 }
 $('go').onclick = logIn;
 if (Date.now() - Number(localStorage.getItem('haha_login_asked') || 0) < 3600000) logIn();
-</script>`));
+</script>`, brand));
 });
 
 app.post('/api/login/redeem', redeemLimiter, async (req, res) => {
@@ -1547,7 +1553,7 @@ app.get('/api/jokes/:id(\\d+)/og-image', async (req, res) => {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).end();
 
-    const png = shareImage(asShown(joke));
+    const png = shareImage(asShown(joke), brandOf(req));
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     res.end(png);
@@ -1827,26 +1833,30 @@ app.get('/jokes', async (req, res) => {
   catch (e) { res.redirect('/'); }
 });
 
+// On LaughDad.com the dad page is the front page, so there is nowhere else to go
+const noDad = (req, res, elsewhere) => brandOf(req) === HAHA ? res.redirect(elsewhere)
+  : res.status(503).send(emailLinkPage('Dad is resting his eyes', '<h1>Dad is resting his eyes</h1><p>He says he was just about to get up. Please try again in a minute.</p>', LAUGHDAD));
+
 // The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
 app.get('/dad', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
     const topic = topics.find(t => t.path === '/dad');
-    if (!topic) return res.redirect('/jokes');
-    res.set('Cache-Control', 'no-cache').send(dadPage({
+    if (!topic) return noDad(req, res, '/jokes');
+    res.set('Cache-Control', 'no-cache').send(dadPage({ brand: brandOf(req),
       dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null }));
-  } catch (e) { res.locals.error = e; res.redirect('/'); }
+  } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 // Dad jokes without end (nonstop.js). The browser remembers what it heard; the counter's list is for Safari,
 // which forgets everything after a week without a visit.
 app.get('/dad/nonstop', async (req, res) => {
   try {
     const topic = (await checkedJokes()).topics.find(t => t.path === '/dad');
-    if (!topic) return res.redirect('/jokes');
+    if (!topic) return noDad(req, res, '/jokes');
     const sid = (/(?:^|;\s*)haha_sid=([\w-]{8,64})(?:;|$)/.exec(req.headers.cookie || '') || [])[1];
     const heard = sid ? await counter.dadJokesHeard(sid).catch(() => []) : [];
-    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(nonstopPage({ dad: topic.jokes, site: siteUrl(req), heard }));
-  } catch (e) { res.locals.error = e; res.redirect('/'); }
+    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(nonstopPage({ dad: topic.jokes, site: siteUrl(req), heard, brand: brandOf(req) }));
+  } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));
 app.get(['/jokes/dad-jokes', '/dads', '/dad-jokes', '/dadjokes'], (_req, res) => res.redirect(301, '/dad'));
@@ -1865,7 +1875,8 @@ app.get('/jokes/:slug', async (req, res) => {
 app.get('/sitemap.xml', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
-    const pages = ['/', '/daily', '/jokes', ...topics.map(pathOf), ...jokes.map(j => `/share/${j.id}`)];
+    // Google gets the dad page from LaughDad.com only: the same page at two addresses would compete with itself
+    const pages = brandOf(req) === LAUGHDAD ? ['/'] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
@@ -1876,7 +1887,7 @@ ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
 // Robots.txt
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain');
-  res.send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/admin/\nSitemap: ${siteUrl(req)}/sitemap.xml\n`);
+  res.send(`User-agent: *\nAllow: /\n${brandOf(req) === HAHA ? 'Disallow: /admin.html\nDisallow: /api/admin/\n' : ''}Sitemap: ${siteUrl(req)}/sitemap.xml\n`);
 });
 
 app.get('/leaderboard', mainPage);

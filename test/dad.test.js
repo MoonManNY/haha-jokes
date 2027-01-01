@@ -32,7 +32,7 @@ test('a joke somebody was sent comes first, and its text is safe', () => {
   assert.match(html, /data-first="99"/);
   assert.match(html, /Somebody sent you this/);
   assert.match(html, /He said &quot;hi&quot; &lt;b&gt;/);
-  assert.match(html, /rel="canonical" href="https:\/\/x\.test\/dad"/);
+  assert.match(html, /rel="canonical" href="https:\/\/www\.laughdad\.com\/"/);
   assert.match(page(many(25), { wanted: 12345 }), /Today's dad joke/);
 });
 
@@ -105,7 +105,7 @@ test('the dad joke email has Dad, the joke, links back, and keeps the punchline 
 
 test('the login link asked for on /dad leads back there', () => {
   const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
-  assert.match(server, /get\('to'\) === 'dad' \? '\/dad' : '\/'/); // never to an address from the link itself
+  assert.match(server, /get\('to'\) === 'dad' \? '\$\{brand\.dad\}' : '\/'/); // never to an address from the link itself
   const html = page(many(25));
   for (const id of ['club', 'box', 'yours', 'logout']) assert.match(html, new RegExp(`id="${id}"`));
 });
