@@ -162,7 +162,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <p id="know">Know one he doesn't? <a href="#yoursTitle">Tell Dad a joke</a></p>
 </div>
 </section>
-<p class="nonstop"><a href="${brand.nonstop}">Let him tell all of them, one after another</a> He won't stop by himself.</p>
+<p class="nonstop"><a class="to-nonstop" href="${brand.nonstop}"><b>Dad Won't Stop</b><span>Make my life easy. Tell me dad jokes forever.</span></a></p>
 ${videos.length ? `
 <section class="videos" aria-labelledby="videosTitle">
 <h2 id="videosTitle"><span class="label red">Dad joke videos</span></h2>
@@ -268,6 +268,7 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <div id="toast" role="status"></div>
 <script type="application/json" id="sounds">${jsonForScript(sounds)}</script>
 <script src="/dad-files/dad.js"></script>
+<script src="/dad-files/to-nonstop.js"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`;
