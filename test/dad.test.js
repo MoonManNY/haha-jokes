@@ -1,0 +1,71 @@
+// The dad jokes site, /dad
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { dadPage, fillDrawers, todaysJoke, videosFor, forKids } = require('../dad');
+const { openTopics, pathOf } = require('../topics');
+const { clips } = require('../joke-audio');
+
+const joke = (id, scan = {}, more = {}) => ({ id, external_id: 'x' + id, category: 'Dad Jokes', title: 'T', story: `Setup ${id}?`, punchline: `Answer ${id}.`, ...more,
+  scan: { categories: ['Animals'], format: 'question', tone: 'clean', age: 'all', words: 12, sensitive: [], needs: '', edge: 1, ...scan } });
+const many = (n, ...args) => Array.from({ length: n }, (_, i) => joke(i + 1, ...args));
+const page = (dad, more) => dadPage({ dad, all: dad, site: 'https://x.test', ...more });
+
+test('every joke is in one drawer, and a new dad joke gets there by itself', () => {
+  const jokes = [...many(40), ...Array.from({ length: 9 }, (_, i) => joke(100 + i, { categories: ['Food', 'Animals'] })), joke(200, { categories: ['Pirates'] })];
+  const drawers = fillDrawers(jokes);
+  assert.deepStrictEqual(drawers.flatMap(d => d.jokes.map(j => j.id)).sort((a, b) => a - b), jokes.map(j => j.id).sort((a, b) => a - b));
+  assert.deepStrictEqual(drawers.map(d => d.id), ['favorites', 'animals', 'misc']);
+});
+
+test('no punchline shows before somebody asks for it', () => {
+  const html = page(many(30), { wanted: 7 });
+  const visible = html.replace(/<details class="reveal">[\s\S]*?<\/details>/g, '').replace(/<script[\s\S]*?<\/script>/g, '');
+  assert.match(html, /Answer 7\./);
+  assert.ok(!visible.includes('Answer '));
+});
+
+test('a joke somebody was sent comes first, and its text is safe', () => {
+  const html = page([...many(25), joke(99, {}, { story: 'He said &quot;hi&quot; <b>' })], { wanted: 99 });
+  assert.match(html, /data-first="99"/);
+  assert.match(html, /Somebody sent you this/);
+  assert.match(html, /He said &quot;hi&quot; &lt;b&gt;/);
+  assert.match(html, /rel="canonical" href="https:\/\/x\.test\/dad"/);
+  assert.match(page(many(25), { wanted: 12345 }), /Today's dad joke/);
+});
+
+test('today\'s joke changes at midnight in New York', () => {
+  const jokes = many(80), at = t => todaysJoke(jokes, new Date(t)).id;
+  assert.strictEqual(at('2027-01-02T04:59:00Z'), at('2027-01-01T05:01:00Z'));
+  assert.notStrictEqual(at('2027-01-02T05:01:00Z'), at('2027-01-02T04:59:00Z'));
+});
+
+test('recordings come along, and Mom tells the ones with a woman\'s voice', () => {
+  const by = name => clips.find(c => c.voice === name).id;
+  const html = page([...many(20), joke(50, {}, { external_id: by('Nora') }), joke(51, {}, { external_id: by('Grady') })]);
+  const sounds = JSON.parse(/id="sounds">(.*?)<\/script>/.exec(html)[1]);
+  assert.strictEqual(sounds[50].woman, true);
+  assert.strictEqual(sounds[51].woman, undefined);
+});
+
+test('the videos are of dad jokes, or marked for this page', () => {
+  const got = videosFor([joke(1, {}, { external_id: 'dadjoke_NRfxXvkbFtc' }), joke(2, {}, { external_id: 'wocka_10620', category: 'Puns' }), joke(3, {}, { external_id: 'stupid_768', category: 'Misc' }), joke(4)]);
+  assert.deepStrictEqual(got.map(v => v.joke.id), [1, 2]);
+});
+
+test('lunch box notes only get jokes for everybody', () => {
+  assert.ok(forKids(joke(1)));
+  for (const no of [{ edge: 2 }, { age: 'teen' }, { sensitive: ['alcohol'] }, { tone: 'edgy' }]) assert.ok(!forKids(joke(1, no)));
+});
+
+test('the subject list and the sitemap lead to /dad', () => {
+  const [topic] = openTopics(Array.from({ length: 30 }, (_, i) => joke(i + 1, {}, { story: ((i + 2) ** 9).toString(36) + ' ' + ((i + 3) ** 8).toString(36) })));
+  assert.strictEqual(pathOf(topic), '/dad');
+});
+
+test('the files the page asks for are there', () => {
+  const html = page(many(25));
+  for (const [, f] of html.matchAll(/(?:src|href)="(\/[\w-]+\/[\w.-]+\.\w+)"/g)) assert.ok(fs.existsSync(path.join(__dirname, '../public', f)), f);
+  assert.ok(fs.existsSync(path.join(__dirname, '../public/dad-files/share.png')));
+});
