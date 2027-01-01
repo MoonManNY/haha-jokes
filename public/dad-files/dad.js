@@ -636,6 +636,11 @@
     v.onplay = () => { stopSound(); videos.forEach(o => { if (o !== v) o.pause(); }); tell('video_play', info()); };
     v.onended = () => tell('video_end', info());
   }
+  // Their pictures are big, and most visitors don't scroll this far, so they load when the videos come near
+  const reel = document.querySelector('.reel');
+  const showPosters = () => videos.forEach(v => { v.poster = v.dataset.poster; });
+  if (reel && window.IntersectionObserver) new IntersectionObserver((seen, me) => { if (seen.some(s => s.isIntersecting)) { me.disconnect(); showPosters(); } }, { rootMargin: '900px' }).observe(reel);
+  else showPosters();
   $('print').onclick = () => {
     const jokes = order.filter(id => notes.get(id).hasAttribute('data-kid')).map(textOf).filter(t => t.punch && t.story.length <= 120 && t.punch.length <= 70);
     const picked = jokes.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).slice(0, 6);
