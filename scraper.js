@@ -5,7 +5,9 @@ let totalAdded = 0;
 
 // Switched off for now: more than half of jokeapi.dev's jokes failed the quality check.
 // Its code stays below for a later, more selective try.
-const PAUSED = /^JokeAPI/;
+// Reddit refuses our server and OfficialJokeAPI no longer answers with jokes, so asking them is no use. New
+// jokes from elsewhere come in through picked-jokes.json.
+const PAUSED = /^(JokeAPI|OfficialJokeAPI|Reddit)/;
 
 // ── Sources ───────────────────────────────────────────────────
 const SOURCES = [
@@ -747,7 +749,8 @@ async function importDatasets() {
 
 // ── Aggressive first-boot burst ───────────────────────────────
 async function burstScrapeIfNeeded() {
-  await importDatasets();
+  // The two datasets never change, so a filled site has all of them already
+  if (await getTotalCount() < 2000) await importDatasets();
   const count = await getTotalCount();
   if (count < 2000) {
     console.log(`[Scraper] ${count} jokes — running burst scrape to build up DB…`);
@@ -761,10 +764,12 @@ async function burstScrapeIfNeeded() {
 }
 
 // ── Start continuous scraping ─────────────────────────────────
-function startScraper(intervalMs = 10 * 60 * 1000) {
+function startScraper(intervalMs = 24 * 60 * 60 * 1000) {
+  if (process.env.IMPORTS === 'off') return console.log('[Scraper] Switched off');
   burstScrapeIfNeeded().then(() => {
+    setTimeout(scrapeOnce, 10 * 60 * 1000); // not at once: an update restarts the site, often several times in a row
     setInterval(scrapeOnce, intervalMs);
-    console.log(`[Scraper] Burst complete — continuing every ${intervalMs / 60000} minutes`);
+    console.log(`[Scraper] Ready — looking every ${intervalMs / 3600000} hours`);
   });
   console.log(`[Scraper] Started`);
 }

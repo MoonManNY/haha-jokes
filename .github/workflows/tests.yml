@@ -1,0 +1,47 @@
+# Tries every change before it can reach visitors: the tests, and then the whole site on an empty database.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test
+      PGDATABASE: postgres
+      PORT: 3000
+      IMPORTS: 'off'
+      ADMIN_PASSWORD: only-for-this-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Start the site and try it, twice, because an update starts on a filled database
+        run: |
+          for round in 1 2; do
+            node server.js > "server-$round.log" 2>&1 & pid=$!
+            for i in $(seq 90); do curl -fs localhost:3000/api/count > /dev/null && break; sleep 2; done
+            node tools/try-site.js http://localhost:3000 || { tail -40 "server-$round.log"; exit 1; }
+            kill $pid; wait $pid || true
+          done
