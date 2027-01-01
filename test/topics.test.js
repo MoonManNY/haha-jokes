@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { TOPICS, MIN_JOKES, openTopics, topicPage, topicList } = require('../topics');
+const { TOPICS, MIN_JOKES, openTopics, openTopicsInBackground, topicPage, topicList } = require('../topics');
 
 // Every joke gets other words, because a joke told twice counts once
 const text = id => Array.from({ length: 12 }, (_, i) => ((id * 7919 + i * 104729) ** 2 % 1e9).toString(36)).join(' ');
@@ -47,4 +47,14 @@ test('dad jokes with the same question and another answer are both told, the sam
     dad(103, 'What do you call fish with two knees?', 'A two-knee fish!')];
   const page = openTopics([...own, ...many(25, {}, { category: 'Dad Jokes' })]).find(t => t.slug === 'dad-jokes');
   assert.deepStrictEqual(page.jokes.map(j => j.id).filter(id => id > 100), [101, 102]);
+});
+
+test('in the background the same jokes are picked, and the site can answer meanwhile', async () => {
+  const jokes = [...many(400), ...many(30, {}, { category: 'Dad Jokes' })].map((j, i) => ({ ...j, id: i + 1 }));
+  let answered = 0;
+  const visitor = setInterval(() => answered++, 1), list = topics => topics.map(t => [t.slug, t.jokes.map(j => j.id)]);
+  const found = await openTopicsInBackground(Array(8).fill(jokes).flat());
+  clearInterval(visitor);
+  assert.deepStrictEqual(list(found), list(openTopics(Array(8).fill(jokes).flat())));
+  assert.ok(answered > 0);
 });
