@@ -10,7 +10,7 @@ const { asShown } = require('./whole');
 const { audioFor } = require('./joke-audio');
 const { plain } = require('./share-image');
 const { forKids, toldByMom } = require('./dad');
-const { DAD } = require('./dad-drawings');
+const { GARAGE, lookHead } = require('./dad-looks');
 const { HAHA, LAUGHDAD } = require('./brands');
 
 const MIN_JOKES = 15; // fewer is a thin page
@@ -108,10 +108,10 @@ const note = j => {
 </li>`;
 };
 
-function subjectPage({ subject, subjects, site, brand = HAHA }) {
+function subjectPage({ subject, subjects, site, brand = HAHA, look = GARAGE }) {
   const title = `${subject.h1}, told by Dad | ${brand.name}`, here = pathOf(brand, subject.slug), original = `${LAUGHDAD.site}/${subject.slug}`;
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en"${look.attrs || ''}>
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
@@ -129,20 +129,19 @@ function subjectPage({ subject, subjects, site, brand = HAHA }) {
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
 <meta name="twitter:card" content="summary_large_image"/>
-<meta name="theme-color" content="#1f4c52"/>
-<link rel="preload" href="/dad-files/zilla.woff2" as="font" type="font/woff2" crossorigin/>
-<link rel="preload" href="/dad-files/alfa.woff2" as="font" type="font/woff2" crossorigin/>
+<meta name="theme-color" content="${look.color}"/>
+${look.fonts.map(f => `<link rel="preload" href="/dad-files/${f}.woff2" as="font" type="font/woff2" crossorigin/>`).join('\n')}
 <link rel="stylesheet" href="/dad-files/dad.css"/>
-<link rel="stylesheet" href="/dad-files/subject.css"/>
+<link rel="stylesheet" href="/dad-files/subject.css"/>${lookHead(look)}
 <script src="/keep.js"></script>
 <script src="/oops.js"></script>${brand === LAUGHDAD ? `
 ${dataForGoogle({ '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Dad jokes', item: `${LAUGHDAD.site}/` }, { '@type': 'ListItem', position: 2, name: subject.h1, item: original }] })}` : ''}
 </head>
-<body class="subject" data-name="${brand.name}" data-dad="${brand.dad}" data-slug="${subject.slug}">
-<header class="top"><a class="home" href="${brand.dad}">${brand.name}</a><a class="garage" href="${brand.dad}">Back to the garage</a></header>
+<body class="subject" data-name="${brand.name}" data-dad="${brand.dad}" data-place="${look.place}" data-slug="${subject.slug}">
+<header class="top"><a class="home" href="${brand.dad}">${brand.name}</a><a class="garage" href="${brand.dad}">${look.back}</a></header>
 <main>
 <section class="hello">
-<div class="face" aria-hidden="true">${DAD.replace('viewBox="0 0 320 420"', 'viewBox="82 42 176 236"')}</div>
+<div class="face" aria-hidden="true">${look.DAD.replace('viewBox="0 0 320 420"', 'viewBox="82 42 176 236"')}</div>
 <div><h1>${esc(subject.h1)}</h1>
 <p>${esc(subject.intro)}</p></div>
 </section>

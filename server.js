@@ -39,6 +39,8 @@ const learn = require('./dad-learn');
 const { HAHA, LAUGHDAD, brandOf, laughDadOnly, lost } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
+const { dadLook, initDadLooks, openDadLooks, switchDadLook } = require('./dad-looks/switch');
+const { dress } = require('./dad-looks');
 const { isSubject, openSubjects, subjectPage, subjectLinks } = require('./dad-subjects');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
@@ -315,6 +317,9 @@ app.get('/', mainPage);
 const fileName = p => { try { return path.basename(decodeURIComponent(p)); } catch (e) { return ''; } };
 // A video that is still for members only needs the key from the members' room
 app.use('/video', (req, res, next) => mayWatch(fileName(req.path), req.query.m) || (process.env.ADMIN_PASSWORD && isAdmin(req)) ? next() : res.status(404).end());
+// LaughDad.com's privacy page is a file, and wears the same look as the other pages
+const DAD_PRIVACY = fs.readFileSync(path.join(__dirname, 'public/dad-files/privacy.html'), 'utf8');
+app.get('/dad-files/privacy.html', (req, res) => { const look = dadLook(req, res); if (look) res.type('html').send(dress(DAD_PRIVACY, look)); });
 // The fonts may be used from inside our emails too
 app.use('/looks', (req, res, next) => { if (/\.woff2$/.test(req.path)) res.set('Access-Control-Allow-Origin', '*'); next(); });
 app.use(express.static(path.join(__dirname, 'public'), { setHeaders: keepFiles }));
@@ -797,7 +802,15 @@ dashboardApi('dashboard', async () => {
 });
 dashboardApi('item/:id(\\d+)', req => dashboard.getItem(Number(req.params.id)));
 dashboardApi('media', () => dashboard.getMedia());
-dashboardApi('laughdad', req => laughdad.getNumbers(req.query.days));
+dashboardApi('laughdad', async req => ({ ...await laughdad.getNumbers(req.query.days), looks: openDadLooks() }));
+app.post('/api/admin/laughdad/look', async (req, res) => {
+  try {
+    const { id, on } = req.body || {};
+    if (typeof on !== 'boolean') return res.status(400).json({ error: 'On or off?' });
+    const r = await switchDadLook(String(id), on);
+    res.status(r.error ? 400 : 200).json(r);
+  } catch (e) { res.locals.error = e; res.status(500).json({ error: e.message }); }
+});
 // What works on the dad pages, and the switch that stops Dad from learning
 async function whatWorks() {
   const subjects = await dadSubjects(), usual = (await checkedJokes()).topics.find(t => t.path === '/dad')?.usual || [];
@@ -2076,8 +2089,9 @@ app.get('/dad', async (req, res) => {
     const { jokes, topics } = await checkedJokes();
     const topic = topics.find(t => t.path === '/dad');
     if (!topic) return noDad(req, res, '/jokes');
-    const more = moreDad(topic.jokes);
-    res.set('Cache-Control', 'no-cache').send(dadPage({ brand: brandOf(req), kinds: subjectLinks(openSubjects(topic.jokes), brandOf(req)),
+    const more = moreDad(topic.jokes), look = dadLook(req, res);
+    if (!look) return; // sent on to the address without ?look=
+    res.send(dadPage({ look, brand: brandOf(req), kinds: subjectLinks(openSubjects(topic.jokes), brandOf(req)),
       dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null, byEmail: !!req.query.daily,
       today: (await dailyJoke().catch(err => console.warn('[Daily dad joke]', err.message)))?.id,
       more: more && `/api/dad/more?v=${more.version}` }));
@@ -2090,11 +2104,13 @@ for (const [address, page] of [['/dad/nonstop', nonstopPage], ['/dad/car', carPa
   try {
     const topic = (await checkedJokes()).topics.find(t => t.path === '/dad');
     if (!topic) return noDad(req, res, '/jokes');
+    const look = dadLook(req, res);
+    if (!look) return;
     const sid = (/(?:^|;\s*)haha_sid=([\w-]{8,64})(?:;|$)/.exec(req.headers.cookie || '') || [])[1];
     const [counted, club] = sid ? await Promise.all([counter.dadJokesHeard(sid).catch(() => []), getDadMember(sid).catch(() => null)]) : [[], null];
     const heard = [...new Set([...counted, ...(club ? club.heard : [])])];
     const taste = sid ? await learn.getTaste(sid, await dadSubjects()).catch(() => ({})) : {};
-    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, member: !!club, taste, brand: brandOf(req) }));
+    res.send(page({ look, dad: topic.jokes, site: siteUrl(req), heard, member: !!club, taste, brand: brandOf(req) }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 // Dad jokes about one subject (dad-subjects.js)
@@ -2106,7 +2122,8 @@ app.get('/dad/:slug([a-z-]+)', async (req, res, next) => {
     const subject = subjects.find(s => s.slug === slug);
     // Not a lasting redirect: a page can close and open again as its number of jokes changes
     if (!subject) return topic ? res.redirect(brand.dad) : noDad(req, res, '/jokes');
-    res.set('Cache-Control', 'no-cache').send(subjectPage({ subject, subjects, site: siteUrl(req), brand }));
+    const look = dadLook(req, res);
+    if (look) res.send(subjectPage({ look, subject, subjects, site: siteUrl(req), brand }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));
@@ -2167,6 +2184,7 @@ initDb()
   .then(() => initSecret(pool).catch(err => console.warn('[Admin] Could not keep the secret:', err.message)))
   .then(() => heavyReaders.initHeavy().catch(err => console.warn('[Heavy readers] Could not start:', err.message)))
   .then(looks.initLooks)
+  .then(() => initDadLooks().catch(err => console.warn('[Dad looks] Could not start:', err.message)))
   .then(() => getExplainedIds().then(ids => { explained = new Set(ids); }).catch(err => console.warn('[DGI] Could not start:', err.message)))
   // The site must work without the club
   .then(() => members.initMembers().catch(err => console.warn('[Club] Could not start:', err.message)))

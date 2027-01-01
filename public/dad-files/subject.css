@@ -1,6 +1,6 @@
 /* Dad jokes about one subject (dad-subjects.js), on top of dad.css. The links (.kinds) are on the dad page too, so those are in dad.css */
 .garage{padding:12px 0;text-underline-offset:4px;font-size:1rem}
-.hello{display:grid;grid-template-columns:clamp(84px,24vw,170px) minmax(0,1fr);gap:16px;align-items:end;border-bottom:12px solid #a86f38;box-shadow:0 3px 0 #c98b4e}
+.hello{display:grid;grid-template-columns:clamp(84px,24vw,170px) minmax(0,1fr);gap:16px;align-items:end;border-bottom:12px solid var(--wood);box-shadow:0 3px 0 var(--wood2)}
 .hello svg{display:block;width:100%}
 .hello>div:last-child{padding:10px 0 18px}
 .hello p{margin-top:8px;max-width:32em}

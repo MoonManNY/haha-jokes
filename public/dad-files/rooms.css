@@ -33,9 +33,9 @@
 .score div{flex:1;min-width:0;background:var(--deep);border:4px solid transparent;border-radius:14px;padding:10px 8px;text-align:center}
 .score .now{border-color:var(--tape)}
 .score span{display:block;font-weight:700;overflow-wrap:anywhere}
-.score b{display:block;font:400 2.5rem/1.05 'Alfa Slab One',serif;color:var(--tape)}
+.score b{display:block;font:400 2.5rem/1.05 var(--display);color:var(--tape)}
 .remark{margin-top:auto;padding-top:20px;font-size:1.35rem;min-height:3.4em}
-.turn{font:400 clamp(1.9rem,9vw,2.8rem)/1.08 'Alfa Slab One',serif;outline-offset:6px;overflow-wrap:anywhere}
+.turn{font:400 clamp(1.9rem,9vw,2.8rem)/1.08 var(--display);outline-offset:6px;overflow-wrap:anywhere}
 [data-on=pass] .big{margin-top:auto}
 [data-on=pass] .sub{margin-bottom:24px}[data-on=pass] .turn{margin-top:14px}
 .room .bubble{margin:44px 0 24px;min-height:240px}.room .bubble::after{display:none}

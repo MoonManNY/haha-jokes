@@ -1,0 +1,125 @@
+/* Saturday in the backyard: sky on top, grass below, and the joke rises from the grill as smoke (dad-looks/backyard.js) */
+@font-face{font-family:'Lilita One';src:url(lilita.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Cabin';src:url(cabin.woff2) format('woff2');font-weight:400 700;font-display:swap}
+:root{--wall:#2b7434;--hole:#2b7434;--deep:#fff;--red:#c8242b;--red0:#d93239;--red2:#1d5526;--red3:#8d1218;--tape:#ffc629;--tape2:#c98a00;--ink:#17324d;--paper:#fff;
+  --wood:#9c6a3c;--wood2:#c99560;--empty:#cfe3ec;--line:#8cc492;--line2:#a9d8ae;--sky:#9bdcff;
+  --display:'Lilita One',sans-serif;--body:'Cabin','Gill Sans',sans-serif;--mono:'Lilita One',sans-serif;
+  --cloth:repeating-linear-gradient(90deg,#c8242b80 0 14px,transparent 14px 28px),repeating-linear-gradient(0deg,#c8242b80 0 14px,transparent 14px 28px),#fff}
+html,body{overflow-x:clip}
+body{background:var(--wall)}
+h1{letter-spacing:.005em}
+.label{background:var(--ink);border-radius:20px;letter-spacing:.02em;text-transform:none;font-size:1.05rem;font-weight:400;text-shadow:none;box-shadow:none;padding:8px 14px}
+.label.red{background:var(--red)}
+h2 .label,h2 .label.red{font-size:clamp(1.3rem,6vw,2rem);padding:0;background:none}
+.club.in{background:var(--ink);color:#fff}.club.in::before{color:var(--tape)}
+
+/* The sky, down to where the lawn begins, with the fence in front of it */
+.top,#stage,.hello,.room .top,.room main{color:var(--ink)}
+.switch b{color:#a3151c}
+#stage,.hello{isolation:isolate}
+#stage::before,.hello::before,.room::before{content:'';position:absolute;z-index:-2;inset:-400px -100vmax 74px;background:var(--sky)}
+#stage::after,.hello::after,.room::after{content:'';position:absolute;z-index:-1;left:-100vmax;right:-100vmax;bottom:52px;height:96px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 96'%3E%3Cpath d='M0 32h44v10H0zM0 66h44v10H0z' fill='%23dfeaf0'/%3E%3Cpath d='M7 96V16L22 2l15 14v80z' fill='%23fff'/%3E%3Cpath d='M33 14l4 3v79h-4z' fill='%23dfeaf0'/%3E%3C/svg%3E") 50% 0/44px 96px repeat-x}
+.top{position:relative;z-index:3}.top::before{content:'';position:absolute;z-index:-1;inset:0 -100vmax;background:var(--sky)}
+#stage :focus-visible,.top :focus-visible,.room :focus-visible{outline-color:var(--ink)}
+.mail-me{color:var(--ink)}
+
+/* The cloud: round puffs along all four sides, so it fits a joke of any length */
+.bubble{--puff:54px;background:none;box-shadow:none;border-radius:0;isolation:isolate;padding:30px 26px}
+.bubble::before{content:'';position:absolute;z-index:-1;inset:-8px -6px;
+  background:linear-gradient(#fff,#fff) 50% 50%/calc(100% - var(--puff)) calc(100% - var(--puff)) no-repeat,
+    radial-gradient(circle,#fff 68%,transparent 70%) 0 0/var(--puff) var(--puff) round no-repeat,radial-gradient(circle,#fff 68%,transparent 70%) 0 100%/var(--puff) var(--puff) round no-repeat,
+    radial-gradient(circle,#fff 68%,transparent 70%) 0 0/var(--puff) var(--puff) no-repeat round,radial-gradient(circle,#fff 68%,transparent 70%) 100% 0/var(--puff) var(--puff) no-repeat round}
+.bubble::after{border:0;width:30px;height:30px;border-radius:50%;background:#fff;top:calc(100% + 4px);left:auto;right:118px;box-shadow:20px 27px 0 -6px #fff}
+#tag{background:var(--red);margin:-44px 0 14px -4px;transform:none}
+.said .story{font-weight:600}.said .punch{font-family:var(--display);font-weight:400;letter-spacing:.005em}
+
+/* On a phone Dad stands on the right, and what he mutters is on the left */
+.dad svg{left:auto;right:0}
+.mutter{left:0;right:184px;text-align:right;font-weight:600}
+.controls{color:var(--ink);background:#fff;padding-top:30px;box-shadow:none;border-bottom:5px solid #d5dfe4}
+.controls::before{content:'';position:absolute;left:0;right:0;top:0;height:16px;background:var(--cloth)}
+.plain{background:var(--sky);box-shadow:0 5px 0 #62aed6}.plain:active{box-shadow:0 1px 0 #62aed6}
+.by-mail #reply{background:var(--sky);box-shadow:0 5px 0 #62aed6}
+.gauge i{border-radius:20px}
+
+/* The picnic: signs on the lawn, coolers, paper plates */
+.need{color:#fff}
+.needs>*,.quick a{border-radius:14px;background:var(--red);box-shadow:0 4px 0 var(--red3);color:#fff}
+.needs>:hover,.quick a:hover{background:var(--red0)}
+.needs .to-nonstop,.quick .to-nonstop{background:var(--tape);color:var(--ink);box-shadow:0 4px 0 var(--tape2)}
+.needs>*{padding:16px 18px;min-height:0;background:#fff;color:var(--ink);box-shadow:0 5px 0 #b9cdb9;overflow:hidden;padding-top:32px}
+.needs>:hover{background:#f1f8ff}.needs>*::before{content:'';position:absolute;inset:0 0 auto;height:16px;background:var(--cloth)}
+.needs b{font-family:var(--display);font-weight:400;font-size:1.45rem}
+.needs .handle{display:none}
+.case{border-radius:50%;background:#fff;color:var(--ink);border-color:var(--red)}
+.track{height:24px;margin-bottom:17px;background:#fff;border-radius:0 20px 20px 0;padding:5px 5px 5px 0}
+.tape{background:var(--red);border:0;border-radius:0 12px 12px 0}
+#week li{border-radius:50%;height:46px}
+.reel video{border-color:#fff}
+.chest{background:none;box-shadow:none;padding:0;gap:16px}
+.drawer>summary{min-height:88px;padding:46px 20px 14px;border-radius:16px;box-shadow:0 5px 0 rgba(0,0,0,.25);background:linear-gradient(#fff 0 32px,#c7d5dc 32px 36px,var(--cool,#c8242b) 36px)}
+.drawer:nth-child(3n+2){--cool:#1769a5}.drawer:nth-child(3n){--cool:#17324d}
+.drawer>summary .label{background:none;padding:0;font-size:1.5rem}
+.handle{left:50%;right:auto;width:120px;margin-left:-60px;bottom:auto;top:11px;height:11px;background:#9fb3bd}
+.note{border-radius:16px}
+.reveal>summary{border:0;border-radius:12px;background:var(--sky);color:var(--ink)}.reveal>summary:hover{background:#c3eaff}
+.acts button{background:#e1eef4;border-radius:12px}.acts .gauge{--off:#cfe3ec}
+.kinds a{border-radius:20px;box-shadow:0 4px 0 #174d1f}
+.manual{border-radius:20px;border-top:20px solid #fff;border-image:var(--cloth) 20;background:#fff;position:relative;overflow:hidden;border:0;padding-top:48px}
+.manual::before{content:'';position:absolute;inset:0 0 auto;height:20px;background:var(--cloth)}
+.manual h2 .label.red{color:var(--red)}
+.yours label,.chest-wrap,.lunch{color:#fff}
+dialog{border-radius:24px;border-top:0;padding-top:42px}dialog::before{content:'';position:absolute;inset:0 0 auto;height:18px;background:var(--cloth)}
+.shut{top:22px}.way,.card{border-radius:16px}.way{border-color:#b9cbd4}
+dialog .label.red,.card .label.red{background:var(--red)}
+dialog::backdrop{background:rgba(16,60,24,.72)}
+.sun{width:120px;height:120px}
+
+/* One subject */
+.hello{border:0;box-shadow:none;position:relative}
+.hello::before{inset:-400px -100vmax 20px}.hello::after{bottom:0;height:70px;background-size:32px 70px}
+.hello>div:last-child{padding-bottom:76px}.hello .grill{display:none}
+
+/* The car ride and the game */
+.room{position:relative;background:var(--sky)}.room::before{display:none}
+.room::after{bottom:0;left:0;right:0;height:38vh;background:var(--wall);z-index:-1}.room{isolation:isolate}
+.room .foot,.room [data-on=ask]>.names{position:relative;background:#fff;margin-inline:-8px;padding:30px 16px 16px;border-radius:20px;overflow:hidden}
+.room .foot::before,.room [data-on=ask]>.names::before{content:'';position:absolute;inset:0 0 auto;height:16px;background:var(--cloth)}
+.room .foot{margin-top:auto}.room .dad svg{right:auto}
+.picks button{background:#e1eef4}.picks [aria-pressed=true]{background:var(--sky);border-color:var(--ink)}
+.score div{background:#fff}.score b{color:var(--red)}.score .now{border-color:var(--red)}
+.rules li::marker{color:var(--red)}
+.room section[data-on=ask]>.hint{color:#fff}.room [data-on=end] :is(.end,.sub){color:inherit}
+
+@media (max-width:639px){#stage>.dad{margin-top:14px}}
+@media (min-width:760px){
+  #stage{grid-template:"sign wall" auto "bubble dad" 1fr "controls dad" auto/minmax(0,1fr) minmax(270px,380px);gap:0 20px;padding-bottom:14px}
+  .wall{display:flex;grid-area:wall;justify-self:end;align-items:flex-start}
+  .sign{grid-column:1;margin:4px 0 50px}.sign>p{display:none}
+  .bubble{--puff:84px;padding:36px 54px;min-height:204px;margin-right:40px}
+  .bubble::before{inset:-14px -16px}
+  .bubble::after{top:calc(100% - 12px);right:-16px;width:46px;height:46px;border:0;box-shadow:34px 34px 0 -8px #fff}
+  .said .story{font-size:1.9rem}.said .punch{font-size:2.3rem}.long .said .story{font-size:1.35rem}.long .said .punch{font-size:1.6rem}
+  .dad svg{bottom:-10px;right:-10px}.mutter{right:0;text-align:center;top:-8px}
+  .dad{min-height:420px}
+  #tag{margin:-58px 0 14px -14px}
+  .controls{margin:38px 40px 30px 0;background:#fff;border-radius:20px;padding:34px 20px 8px;overflow:hidden;border:0;box-shadow:0 6px 0 rgba(0,0,0,.16)}
+  .need{border:0;box-shadow:none;padding-top:20px}
+}
+@media (min-width:760px) and (max-width:980px){
+  #stage{grid-template-columns:minmax(0,1fr) 270px;gap:0 8px}.bubble{--puff:66px;padding:36px 40px;margin-right:24px}.controls{margin-right:24px}.said .story{font-size:1.6rem}.said .punch{font-size:1.9rem}
+}
+@media (min-width:640px) and (max-height:500px){
+  #stage{grid-template:"sign sign" auto "bubble dad" 1fr "controls dad" auto/minmax(0,1fr) 190px}.wall{display:none}
+  .bubble{--puff:44px;min-height:120px;padding:22px 30px;margin-right:16px}.controls{margin:30px 16px 20px 0;border-radius:16px;background:#fff;padding:26px 16px 6px}.dad{min-height:0}
+}
+/* Dad without end */
+#show{--bg:#9bdcff;--ray:#b9e7ff;--fg:#17324d;--hot:#b3161d}
+#show[data-scene="2"]{--bg:#17324d;--ray:#214468}#show[data-scene="4"]{--bg:#2b7434;--ray:#358540;--hot:#ffd95c}#show[data-scene="6"]{--bg:#ffb13d;--ray:#ffc062}
+#show .grill{display:none}#show .dad svg{left:0;right:auto}
+.arm-right{transform-origin:10% 60%}.dad[data-mood=grin] .arm-right{transform:rotate(14deg)}
+.bench{background:var(--cloth);border-top-color:#fff}.bench button{background:var(--ink);color:#fff;box-shadow:0 4px 0 #0b1c2d}.bench .main{background:var(--tape);color:var(--ink);box-shadow:0 4px 0 var(--tape2)}
+@media (min-width:1000px){.needs{grid-template-columns:repeat(5,1fr)}}
+@media (max-width:639px) and (max-height:680px){.bubble{min-height:160px;padding:24px 26px}#stage>.dad{height:150px}.dad svg{width:156px}.mutter{right:168px}}
+@media (min-width:640px) and (max-height:500px){.sign{display:flex;align-items:center;justify-content:space-between;gap:16px}.sign h1{font-size:1.5rem}.sign>p{display:none}.quick{margin:0}.quick a{min-height:40px}#stage>.sign{grid-column:1/-1;margin-bottom:40px}.bubble{min-height:104px;padding:16px 30px}#tag{margin:-36px 0 8px -4px}.controls{margin-top:22px}}

@@ -6,7 +6,7 @@ const path = require('path');
 const { asShown } = require('./whole');
 const { audioFor } = require('./joke-audio');
 const { toldByMom, subjectOf } = require('./dad');
-const { DAD, MOM } = require('./dad-drawings');
+const { GARAGE, lookHead } = require('./dad-looks');
 const { HAHA, LAUGHDAD } = require('./brands');
 
 const jsonForScript = o => JSON.stringify(o).replace(/</g, '\\u003c');
@@ -23,11 +23,11 @@ const playlist = dad => [...dad.filter(j => j.scan.edge <= 2), ...dad.filter(j =
 });
 
 // heard: the jokes this visitor heard before, as far as the server knows
-function nonstopPage({ dad, site, heard = [], member = false, taste = {}, brand = HAHA }) {
+function nonstopPage({ dad, site, heard = [], member = false, taste = {}, brand = HAHA, look = GARAGE }) {
   const jokes = playlist(dad);
   const known = new Set(jokes.map(j => j.id));
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en"${look.attrs || ''}>
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
@@ -47,9 +47,7 @@ function nonstopPage({ dad, site, heard = [], member = false, taste = {}, brand 
 <meta property="og:image:height" content="630"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="theme-color" content="#245a61"/>
-<link rel="preload" href="/dad-files/alfa.woff2" as="font" type="font/woff2" crossorigin/>
-<link rel="preload" href="/dad-files/zilla-bold.woff2" as="font" type="font/woff2" crossorigin/>
-<link rel="stylesheet" href="/dad-files/nonstop.css"/>
+${look.id === 'garage' ? '<link rel="preload" href="/dad-files/alfa.woff2" as="font" type="font/woff2" crossorigin/>\n<link rel="preload" href="/dad-files/zilla-bold.woff2" as="font" type="font/woff2" crossorigin/>\n' : look.fonts.map(f => `<link rel="preload" href="/dad-files/${f}.woff2" as="font" type="font/woff2" crossorigin/>\n`).join('')}<link rel="stylesheet" href="/dad-files/nonstop.css"/>${lookHead(look)}
 <script src="/keep.js"></script>
 <script src="/oops.js"></script>
 </head>
@@ -63,7 +61,7 @@ function nonstopPage({ dad, site, heard = [], member = false, taste = {}, brand 
 <div id="words"></div>
 </div>
 <div id="groans" aria-hidden="true"></div>
-<div class="dad" id="dad" data-mood="talk" aria-hidden="true">${DAD}${MOM}</div>
+<div class="dad" id="dad" data-mood="talk" aria-hidden="true">${look.DAD}${look.MOM}</div>
 <button id="sound" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5q3.5 3.5 0 7M18 6q6 6 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Dad is on mute. Tap him!</span></button>
 <nav class="bench">
 <button id="pause">Hold on, Dad</button>

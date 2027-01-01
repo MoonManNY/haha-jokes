@@ -3,17 +3,20 @@
 @font-face{font-family:'Zilla Slab';src:url(zilla.woff2) format('woff2');font-weight:500;font-display:swap}
 @font-face{font-family:'Zilla Slab';src:url(zilla-bold.woff2) format('woff2');font-weight:700;font-display:swap}
 @font-face{font-family:'B612 Mono';src:url(label.woff2) format('woff2');font-weight:700;font-display:swap}
-:root{--wall:#245a61;--hole:#173f45;--deep:#1f4c52;--red:#b8262b;--red2:#8f1a20;--tape:#f6c915;--ink:#1f2a2c;--paper:#fffdf6;--pad:clamp(14px,4vw,32px)}
+/* Every color and typeface has a name, and a look (dad-looks.js) gives the names other values. The garage is the look without a file of its own */
+:root{--wall:#245a61;--hole:#173f45;--deep:#1f4c52;--red:#b8262b;--red0:#cf3338;--red2:#8f1a20;--red3:#5f1014;--tape:#f6c915;--tape2:#b38e00;--ink:#1f2a2c;--paper:#fffdf6;
+  --wood:#a86f38;--wood2:#c98b4e;--empty:#3b6c71;--line:#4d7a80;--line2:#7fa3a7;--pad:clamp(14px,4vw,32px);
+  --display:'Alfa Slab One',serif;--body:'Zilla Slab',Rockwell,Georgia,serif;--mono:'B612 Mono',monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{background:var(--wall) radial-gradient(circle at 50% 50%,var(--hole) 0 2.6px,transparent 3.2px) 0 0/26px 26px;color:#fff;font:500 1.125rem/1.45 'Zilla Slab',Rockwell,Georgia,serif}
+body{background:var(--wall) radial-gradient(circle at 50% 50%,var(--hole) 0 2.6px,transparent 3.2px) 0 0/26px 26px;color:#fff;font:500 1.125rem/1.45 var(--body)}
 a{color:inherit}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:4px solid var(--tape);outline-offset:3px;border-radius:6px}
 [hidden]{display:none!important}
 main,.top,footer{max-width:1080px;margin:0 auto;padding-inline:var(--pad)}
 .top{display:flex;justify-content:space-between;align-items:center;min-height:56px;padding-top:env(safe-area-inset-top)}
-.home{font:400 1.35rem/1 'Alfa Slab One',serif;text-decoration:none;padding:12px 0}
+.home{font:400 1.35rem/1 var(--display);text-decoration:none;padding:12px 0}
 .switch{min-height:44px;padding:0 4px;font-size:1rem}
 .switch b{display:inline-block;min-width:1.9em;color:var(--tape)}
 .switch i{display:none;font-style:normal}
@@ -23,14 +26,14 @@ main,.top,footer{max-width:1080px;margin:0 auto;padding-inline:var(--pad)}
 @media (max-width:460px){.switch span{display:none}.switch i{display:inline}.club{max-width:150px}.home{font-size:min(1.35rem,5.2vw)}.top{gap:8px}.top-right{gap:6px}.switch{white-space:nowrap}.club{padding:0 11px;font-size:min(1.125rem,4.4vw)}}
 
 /* Label maker */
-.label{display:inline-block;background:#16191a;color:#fff;font:700 .8rem/1 'B612 Mono',monospace;letter-spacing:.14em;text-transform:uppercase;
+.label{display:inline-block;background:#16191a;color:#fff;font:700 .8rem/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
   padding:8px 10px 7px;border-radius:3px;box-shadow:inset 0 1px rgba(255,255,255,.22),0 2px 3px rgba(0,0,0,.35);text-shadow:0 1px rgba(255,255,255,.35)}
 .label.red{background:var(--red)}
 
 /* ── Dad tells one ── */
 #stage{position:relative;display:grid;gap:0 36px;grid-template-columns:minmax(0,1fr)}
 .sign{margin:2px 0 14px}
-h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balance}
+h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 var(--display);text-wrap:balance}
 .sign p{margin-top:4px}
 .bubble{position:relative;background:var(--paper);color:var(--ink);border-radius:20px;padding:22px 20px 20px;min-height:212px;display:flex;flex-direction:column;box-shadow:0 5px 0 rgba(0,0,0,.25)}
 .bubble::after{content:'';position:absolute;top:calc(100% - 2px);left:92px;border:solid transparent;border-width:0 0 30px 34px;border-right:0;border-left-color:var(--paper)}
@@ -71,14 +74,14 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 @keyframes sway{from{transform:rotate(-2deg)}to{transform:rotate(3deg)}}
 @keyframes blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 
-.controls{position:relative;z-index:2;background:var(--deep);margin:0 calc(-1*var(--pad));padding:14px var(--pad) 8px;box-shadow:0 -3px 0 #c98b4e,0 -12px 0 #a86f38}
+.controls{position:relative;z-index:2;background:var(--deep);margin:0 calc(-1*var(--pad));padding:14px var(--pad) 8px;box-shadow:0 -3px 0 var(--wood2),0 -12px 0 var(--wood)}
 .row{display:flex;gap:10px}
 .big,.plain{min-height:58px;border-radius:12px;padding:8px 18px;font-weight:700;font-size:1.2rem;line-height:1.15}
-.big{flex:1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00}
+.big{flex:1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 var(--tape2)}
 #answer{display:block;font-size:.95rem;font-weight:400;margin-bottom:2px}
 .setup-row button{padding:8px 10px;font-size:1.12rem}
-.by-mail #listen{flex:1;order:-1;background:var(--tape);box-shadow:0 5px 0 #b38e00}.by-mail #reply{background:#fff;box-shadow:0 5px 0 #aab6b5}
-.big:active{transform:translateY(4px);box-shadow:0 1px 0 #b38e00}
+.by-mail #listen{flex:1;order:-1;background:var(--tape);box-shadow:0 5px 0 var(--tape2)}.by-mail #reply{background:#fff;box-shadow:0 5px 0 #aab6b5}
+.big:active{transform:translateY(4px);box-shadow:0 1px 0 var(--tape2)}
 .plain{flex:0 1 auto;background:#fff;color:var(--ink);box-shadow:0 5px 0 #aab6b5}
 .plain:active{transform:translateY(4px);box-shadow:0 1px 0 #aab6b5}
 #stage:not([data-phase=setup]) .setup-row,#stage:not([data-phase=punch]) .punch-row,#stage:not([data-phase=done]) .done-row{display:none}
@@ -98,7 +101,7 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .punch-row button{padding:8px 10px;font-size:1.12rem}
 
 /* The gauge that climbs while you hold */
-.gauge{display:flex;align-items:flex-end;gap:6px;margin-bottom:10px;--off:#3b6c71}
+.gauge{display:flex;align-items:flex-end;gap:6px;margin-bottom:10px;--off:var(--empty)}
 #stage[data-phase=setup] .gauge{display:none}
 @media (max-width:639px){#stage:not([data-phase=setup]) .controls{margin-top:-22px}}
 .gauge button{flex:1 1 0;min-width:0;min-height:0;padding:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;font-size:.9rem;line-height:1.1;text-align:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -111,19 +114,19 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 
 /* The same choices on the first screen, for whoever doesn't scroll */
 .quick{display:flex;gap:7px;margin-top:10px;max-width:440px}
-.quick a{flex:1 1 auto;display:grid;place-items:center;min-height:46px;padding:4px 7px;border-radius:8px;background:linear-gradient(#cf3338,var(--red));box-shadow:inset 0 2px rgba(255,255,255,.25),0 4px 0 #5f1014;font-weight:700;font-size:min(1.08rem,4.5vw);text-decoration:none;white-space:nowrap}
-.quick a:hover{background:#cf3338}.quick a:active{transform:translateY(3px);box-shadow:0 1px 0 #5f1014}
-.quick .to-nonstop{background:var(--tape);color:var(--ink);box-shadow:0 4px 0 #b38e00}.quick .to-nonstop:hover{background:#ffd92e}
+.quick a{flex:1 1 auto;display:grid;place-items:center;min-height:46px;padding:4px 7px;border-radius:8px;background:linear-gradient(var(--red0),var(--red));box-shadow:inset 0 2px rgba(255,255,255,.25),0 4px 0 var(--red3);font-weight:700;font-size:min(1.08rem,4.5vw);text-decoration:none;white-space:nowrap}
+.quick a:hover{background:var(--red0)}.quick a:active{transform:translateY(3px);box-shadow:0 1px 0 var(--red3)}
+.quick .to-nonstop{background:var(--tape);color:var(--ink);box-shadow:0 4px 0 var(--tape2)}.quick .to-nonstop:hover{background:#ffd92e}
 @media (max-width:639px){.sign>p{display:none}.sign{margin-bottom:42px}.bubble{min-height:186px}}
 
 /* What do you need a joke for? Four drawers that lead to the rest of the garage */
 #stage+.need{margin-top:22px}.need+section{margin-top:34px}
-.need h2{font:400 clamp(1.1rem,5.7vw,2rem)/1.1 'Alfa Slab One',serif}
+.need h2{font:400 clamp(1.1rem,5.7vw,2rem)/1.1 var(--display)}
 .needs{display:grid;gap:10px;margin-top:14px}
-.needs>*{position:relative;display:block;width:100%;text-align:left;text-decoration:none;min-height:82px;padding:11px 16px 27px;border-radius:8px;background:linear-gradient(#cf3338,var(--red));box-shadow:inset 0 2px rgba(255,255,255,.25),0 4px 0 #5f1014}
-.needs>:hover{background:#cf3338}.needs>:active{transform:translateY(3px);box-shadow:0 1px 0 #5f1014}
+.needs>*{position:relative;display:block;width:100%;text-align:left;text-decoration:none;min-height:82px;padding:11px 16px 27px;border-radius:8px;background:linear-gradient(var(--red0),var(--red));box-shadow:inset 0 2px rgba(255,255,255,.25),0 4px 0 var(--red3)}
+.needs>:hover{background:var(--red0)}.needs>:active{transform:translateY(3px);box-shadow:0 1px 0 var(--red3)}
 .needs b{display:block;font-size:1.3rem;line-height:1.15}.needs span{display:block}
-.needs .to-nonstop{grid-column:1/-1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 #b38e00}
+.needs .to-nonstop{grid-column:1/-1;background:var(--tape);color:var(--ink);box-shadow:0 5px 0 var(--tape2)}
 .none a{display:inline-block;padding:14px 0;text-underline-offset:4px}
 #lunchTitle,#chestTitle{scroll-margin:24px}
 @media (min-width:600px){.needs{grid-template-columns:1fr 1fr}}
@@ -132,7 +135,7 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 /* The tape measure: how far into fatherhood you are */
 .measure{display:grid;grid-template-columns:auto 1fr;align-items:center;margin-top:18px}
 .case{width:58px;height:58px;border-radius:12px 20px 4px 12px;background:#16191a;display:grid;place-items:center;border:5px solid var(--tape);z-index:1}
-.case b{font:400 1.15rem/1 'Alfa Slab One',serif}
+.case b{font:400 1.15rem/1 var(--display)}
 .track{height:32px;align-self:end;margin:0 0 5px -4px;overflow:hidden}
 .tape{height:100%;width:calc(8% + var(--t,0)*92%);min-width:22px;transition:width .6s cubic-bezier(.3,1.4,.5,1);border-right:7px solid #aab6b5;
   background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 48px) 0 0/auto 100%,repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 12px) 0 0/auto 34% repeat-x,var(--tape)}
@@ -144,16 +147,16 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 #know{grid-column:1/-1}#know a{display:inline-block;padding:10px 0;font-weight:700;text-underline-offset:4px}
 #keep button,.ends button{min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
 
-.days{grid-column:1/-1;margin-top:14px;padding-top:16px;border-top:2px dashed #4d7a80}
-#row{font:400 1.45rem/1.15 'Alfa Slab One',serif;color:var(--tape)}
+.days{grid-column:1/-1;margin-top:14px;padding-top:16px;border-top:2px dashed var(--line)}
+#row{font:400 1.45rem/1.15 var(--display);color:var(--tape)}
 #week{display:flex;gap:7px;margin:12px 0;padding:0;list-style:none}
-#week li{flex:0 1 46px;height:44px;display:grid;place-items:center;border:2px dashed #7fa3a7;border-radius:8px;font-size:.82rem;font-weight:700}
+#week li{flex:0 1 46px;height:44px;display:grid;place-items:center;border:2px dashed var(--line2);border-radius:8px;font-size:.82rem;font-weight:700}
 #week .on{background:var(--tape);border:0;color:var(--ink);font-size:1.3rem}
 
 /* The pop-up, and the boxes to type in */
 dialog{margin:auto;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:var(--paper);color:var(--ink);border:0;border-radius:18px;padding:24px 22px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 dialog::backdrop{background:rgba(10,28,31,.72)}
-dialog h2{font:400 1.55rem/1.15 'Alfa Slab One',serif;margin:0 44px 18px 0;outline:0}
+dialog h2{font:400 1.55rem/1.15 var(--display);margin:0 44px 18px 0;outline:0}
 dialog p+p{margin-top:10px}
 .shut{position:absolute;right:10px;top:12px;width:48px;height:48px;font-size:1.3rem}
 .way{display:block;width:100%;min-height:68px;margin-top:10px;padding:10px 16px;text-align:left;background:#fff;border:2px solid #c9c2ae;border-radius:12px;line-height:1.3}
@@ -162,7 +165,7 @@ dialog p+p{margin-top:10px}
 label{display:block;font-weight:700}
 form label+label,form .friends+label{margin-top:16px}
 dialog label{margin-top:14px}
-textarea,input{display:block;width:100%;min-height:52px;margin-top:6px;padding:11px 14px;font:500 1.15rem/1.35 'Zilla Slab',Rockwell,Georgia,serif;color:var(--ink);background:#fff;border:2px solid #7d8a8a;border-radius:10px;resize:none;overflow-wrap:anywhere}
+textarea,input{display:block;width:100%;min-height:52px;margin-top:6px;padding:11px 14px;font:500 1.15rem/1.35 var(--body);color:var(--ink);background:#fff;border:2px solid #7d8a8a;border-radius:10px;resize:none;overflow-wrap:anywhere}
 ::placeholder{color:#6a7475;opacity:1}
 dialog :focus-visible,.yours form :focus-visible{outline-color:#1f6a73}
 dialog .big{display:block;width:100%;margin-top:18px}
@@ -174,12 +177,12 @@ dialog .big{display:block;width:100%;margin-top:18px}
 .card{position:relative;min-height:236px;padding:16px 18px 14px;background:#fff;border:3px solid var(--red);border-radius:14px;overflow:hidden}
 .card .face{position:absolute;right:6px;top:10px;width:116px}.card .face svg{display:block;width:100%}
 .card .face :is(.m-tell,.m-flat,.arm-left,.arm-right){display:none}
-.card .who{font:400 1.5rem/1.15 'Alfa Slab One',serif;margin:16px 116px 4px 0;overflow-wrap:anywhere}
+.card .who{font:400 1.5rem/1.15 var(--display);margin:16px 116px 4px 0;overflow-wrap:anywhere}
 .card p:not(.label,.who){margin-right:116px}.card .small{margin-top:4px}
 .card dl{display:flex;gap:8px;margin-top:20px;border-top:2px dashed #c9c2ae;padding-top:12px;text-align:center}
 .card dl div{flex:1;display:flex;flex-direction:column}
-.card dd{font:400 1.6rem/1.1 'Alfa Slab One',serif;color:var(--red)}
-#nameForm{margin-top:6px}#nameForm .plain{margin-top:10px;width:100%;background:var(--tape);box-shadow:0 5px 0 #b38e00}
+.card dd{font:400 1.6rem/1.1 var(--display);color:var(--red)}
+#nameForm{margin-top:6px}#nameForm .plain{margin-top:10px;width:100%;background:var(--tape);box-shadow:0 5px 0 var(--tape2)}
 .about-you{margin-top:16px}.about-you ul{margin:4px 0 6px;list-style:none}.about-you li{padding:3px 0}
 .ends{display:flex;justify-content:space-between;margin-top:14px}
 #yoursTitle{scroll-margin:24px}.yours form{max-width:38em}
@@ -200,13 +203,13 @@ h2 .label{font-size:clamp(1rem,4.6vw,1.35rem);padding:12px 14px 11px}
 .reel video:-webkit-full-screen{object-fit:contain;aspect-ratio:auto;border:0;border-radius:0}
 .reel p{margin-top:8px;font-weight:700}
 
-.chest{background:var(--red2);padding:12px;border-radius:14px 14px 6px 6px;box-shadow:0 6px 0 #5f1014;display:grid;gap:10px}
+.chest{background:var(--red2);padding:12px;border-radius:14px 14px 6px 6px;box-shadow:0 6px 0 var(--red3);display:grid;gap:10px}
 .drawer>summary{position:relative;display:flex;align-items:center;gap:12px;min-height:72px;padding:10px 14px 24px;list-style:none;cursor:pointer;
-  background:linear-gradient(#cf3338,var(--red));border-radius:6px;box-shadow:inset 0 2px rgba(255,255,255,.25),0 3px 5px rgba(0,0,0,.35)}
+  background:linear-gradient(var(--red0),var(--red));border-radius:6px;box-shadow:inset 0 2px rgba(255,255,255,.25),0 3px 5px rgba(0,0,0,.35)}
 summary::-webkit-details-marker{display:none}
 .handle{position:absolute;left:14px;right:14px;bottom:8px;height:9px;border-radius:5px;background:linear-gradient(#f3f6f6,#93a1a3 60%,#5e6c6e)}
 .drawer[open]>summary{margin-bottom:10px}
-.drawer h3{font:400 1.3rem/1.2 'Alfa Slab One',serif;margin:18px 6px 14px}
+.drawer h3{font:400 1.3rem/1.2 var(--display);margin:18px 6px 14px}
 .notes{list-style:none;display:grid;gap:10px;align-items:start}
 .note{background:var(--paper);color:var(--ink);border-radius:8px;padding:16px;scroll-margin:20px;overflow-wrap:anywhere}
 .note .story{white-space:pre-line}
@@ -233,7 +236,7 @@ summary::-webkit-details-marker{display:none}
 .lunch .big{flex:none;min-width:200px}
 .sample{font-size:clamp(10.5px,3.3vw,14px);width:24.5em;transform:rotate(-2deg);box-shadow:0 5px 0 rgba(0,0,0,.25)}
 /* One lunch box note. Everything is in em, so it is the same on the page and on paper */
-.slip{--a:#b8262b;--b:#8f1a20;position:relative;width:24.5em;height:21.5em;background:#fff;color:#1f2a2c;border:1px dashed #9aa5a5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.slip{--a:#b8262b;--b:#8f1a20;--display:'Alfa Slab One',serif;font-family:'Zilla Slab',Rockwell,Georgia,serif;position:relative;width:24.5em;height:21.5em;background:#fff;color:#1f2a2c;border:1px dashed #9aa5a5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .half{position:relative;height:50%;overflow:hidden;padding:1.7em 1em 1em}
 .front{border-bottom:1px dotted #9aa5a5}
 .back{transform:rotate(180deg);display:flex;flex-direction:column;justify-content:center;text-align:center;padding-bottom:2.6em}
@@ -245,17 +248,17 @@ summary::-webkit-details-marker{display:none}
 .ask{position:absolute;left:7.75em;right:.87em;top:1.65em;height:5.15em;display:flex;align-items:center;border:.16em solid var(--a);border-radius:1em;padding:.3em .8em;font-size:1.15em;line-height:1.2;font-weight:700}
 .ask::before{content:'';position:absolute;left:-.8em;top:50%;margin-top:-.5em;width:1.2em;height:1.2em;background:#fff;border:solid var(--a);border-width:0 0 .16em .16em;transform:rotate(45deg) skew(12deg,12deg)}
 .ask.small{font-size:.86em;left:10.35em;right:1.16em;top:2.2em;height:6.86em}
-.answer{color:var(--a);font:400 1.5em/1.15 'Alfa Slab One',serif;text-wrap:balance}
+.answer{color:var(--a);font:400 1.5em/1.15 var(--display);text-wrap:balance}
 .answer.small{font-size:1.12em}
 .from{font-size:.8em;margin-top:.5em}
-.logo{position:absolute;right:.9em;bottom:.55em;font:400 1.15em/1 'Alfa Slab One',serif;color:var(--a);white-space:nowrap}
+.logo{position:absolute;right:.9em;bottom:.55em;font:400 1.15em/1 var(--display);color:var(--a);white-space:nowrap}
 .back .logo{right:0;left:0;bottom:.7em}
 .logo span{font-family:'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}
 .slip:nth-child(6n+2){--a:#1f6a73;--b:#154b52}.slip:nth-child(6n+3){--a:#22508a;--b:#173862}.slip:nth-child(6n+4){--a:#a3500c;--b:#743806}.slip:nth-child(6n+5){--a:#2f6b34;--b:#1f4a24}.slip:nth-child(6n+6){--a:#7a3274;--b:#54204f}
 .manual{background:var(--paper);color:var(--ink);padding:28px clamp(18px,4vw,40px);border-radius:8px}
 .manual ol{margin:22px 0 30px 1.3em;display:grid;gap:14px;max-width:38em}
 .manual li::marker{font-weight:700;color:var(--red)}
-.manual h3{font:400 1.4rem/1.2 'Alfa Slab One',serif;margin-bottom:8px}
+.manual h3{font:400 1.4rem/1.2 var(--display);margin-bottom:8px}
 .manual>p{max-width:38em}
 footer{padding-block:48px calc(40px + env(safe-area-inset-bottom))}
 footer p+p{margin-top:8px}
@@ -280,7 +283,7 @@ footer p+p a{display:inline-block;padding:10px 18px 10px 0}
   .controls{grid-area:controls;background:none;box-shadow:none;margin:0;padding:26px 0 0}
   .small-row{justify-content:flex-start}
   .measure{grid-template-columns:auto 1fr minmax(260px,320px)}
-  .need{margin-top:0;padding-top:26px;border-top:12px solid #a86f38;box-shadow:0 -3px 0 #c98b4e}
+  .need{margin-top:0;padding-top:26px;border-top:12px solid var(--wood);box-shadow:0 -3px 0 var(--wood2)}
   #level{grid-column:auto;margin:0 0 0 22px}
 }
 /* A phone held sideways */

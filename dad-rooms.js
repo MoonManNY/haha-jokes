@@ -7,7 +7,7 @@ const { asShown } = require('./whole');
 const { audioFor } = require('./joke-audio');
 const { plain } = require('./share-image');
 const { forKids, toldByMom, subjectOf } = require('./dad');
-const { DAD, MOM } = require('./dad-drawings');
+const { GARAGE, lookHead } = require('./dad-looks');
 const { HAHA, LAUGHDAD } = require('./brands');
 
 const jsonForScript = o => JSON.stringify(o).replace(/</g, '\\u003c');
@@ -22,10 +22,10 @@ const carJokes = dad => dad.filter(forKids).flatMap(j => {
 const gameJokes = dad => dad.filter(j => forKids(j) && audioFor(j)).map(asShown)
   .filter(j => j.punchline && (j.story + j.punchline).length <= MAX_LETTERS).map(j => ({ id: j.id, about: subjectOf(j), story: plain(j.story).trim(), punch: plain(j.punchline).trim() }));
 
-function room({ page, title, about, jokes, heard, member, taste, site, brand, body }) {
+function room({ page, title, about, jokes, heard, member, taste, site, brand, body, look }) {
   const known = new Set(jokes.map(j => j.id));
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en"${look.attrs || ''}>
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
@@ -41,15 +41,15 @@ function room({ page, title, about, jokes, heard, member, taste, site, brand, bo
 <meta property="og:type" content="website"/>
 <meta property="og:image" content="${site}${brand.sharePicture}"/>
 <meta name="twitter:card" content="summary_large_image"/>
-<meta name="theme-color" content="#1f4c52"/>
-<link rel="preload" href="/dad-files/alfa.woff2" as="font" type="font/woff2" crossorigin/>
+<meta name="theme-color" content="${look.color}"/>
+<link rel="preload" href="/dad-files/${look.fonts.at(-1)}.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="/dad-files/dad.css"/>
-<link rel="stylesheet" href="/dad-files/rooms.css"/>
+<link rel="stylesheet" href="/dad-files/rooms.css"/>${lookHead(look)}
 <script src="/keep.js"></script>
 <script src="/oops.js"></script>
 </head>
 <body class="room" data-name="${brand.name}" data-here="${brand[page]}">
-<header class="top"><a class="home" href="${brand.dad}">${brand.name}</a><a class="garage" href="${brand.dad}">Back to the garage</a></header>
+<header class="top"><a class="home" href="${brand.dad}">${brand.name}</a><a class="garage" href="${brand.dad}">${look.back}</a></header>
 <main id="room" data-phase="ask">
 ${body}
 </main>
@@ -62,14 +62,14 @@ ${page === 'car' ? '<script src="/dad-files/mouth.js"></script>\n' : ''}<script 
 </html>`;
 }
 
-const face = mood => `<div class="dad" id="dad" data-mood="${mood}" aria-hidden="true">${DAD}${MOM}</div>`;
+const face = (look, mood) => `<div class="dad" id="dad" data-mood="${mood}" aria-hidden="true">${look.DAD}${look.MOM}</div>`;
 
 // heard: the jokes this visitor heard before, as far as the server knows
-const carPage = ({ dad, site, heard = [], member = false, taste = {}, brand = HAHA }) => room({ member, taste, page: 'car', site, brand, heard, jokes: carJokes(dad),
+const carPage = ({ dad, site, heard = [], member = false, taste = {}, brand = HAHA, look = GARAGE }) => room({ look, member, taste, page: 'car', site, brand, heard, jokes: carJokes(dad),
   title: 'Dad jokes for the car', about: 'Press once and put the phone away. Dad tells clean jokes out loud for the whole drive, and waits for the groans.',
   body: `<h1 id="say" tabindex="-1">Dad jokes for the car</h1>
 <p class="sub" id="sub">Dad tells one joke after another, out loud. Press once, put the phone away, and groan when you have to.</p>
-${face('tell')}
+${face(look, 'tell')}
 <div class="foot">
 <div data-on="ask">
 <p class="q" id="q">How long is the drive?</p>
@@ -89,11 +89,11 @@ ${face('tell')}
 </div>
 <noscript><p>Dad can't talk without JavaScript. <a href="${brand.dad}">You can read his jokes here.</a></p></noscript>` });
 
-const gamePage = ({ dad, site, heard = [], member = false, taste = {}, brand = HAHA }) => room({ member, taste, page: 'game', site, brand, heard, jokes: gameJokes(dad),
+const gamePage = ({ dad, site, heard = [], member = false, taste = {}, brand = HAHA, look = GARAGE }) => room({ look, member, taste, page: 'game', site, brand, heard, jokes: gameJokes(dad),
   title: 'First to laugh loses', about: 'A dad joke game for two people and one phone. Take turns reading jokes out loud. Whoever laughs gives away a point.',
   body: `<section data-on="ask">
 <h1>First to laugh loses</h1>
-${face('flat')}
+${face(look, 'flat')}
 <ol class="rules"><li>Sit face to face. One phone is enough.</li><li>Take turns reading a joke out loud.</li><li>If the other one laughs, you get a point.</li></ol>
 <div class="names"><label>First player<input id="name0" maxlength="12" value="Dad" autocomplete="off"/></label><label>Second player<input id="name1" maxlength="12" value="The kid" autocomplete="off"/></label></div>
 <button class="big huge" id="start">Start. No smiling.</button>
@@ -121,7 +121,7 @@ ${face('flat')}
 </section>
 <section data-on="end">
 <h1 id="won" tabindex="-1"></h1>
-<div class="dad" data-mood="grin" aria-hidden="true">${DAD.replaceAll('flannel', 'flannel-end')}</div>
+<div class="dad" data-mood="grin" aria-hidden="true">${look.DAD.replaceAll('flannel', 'flannel-end')}</div>
 <div class="score" aria-label="Score"></div>
 <p class="sub" id="prize"></p>
 <button class="big huge" id="again">I want a rematch</button>

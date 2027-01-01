@@ -71,7 +71,7 @@
         acts.replaceChildren(said);
         said.focus({ preventScroll: true }); // the button they pressed is gone
         tell('rate', { joke: id, item: rating, how: 'button', groan, place: 'dad' });
-        post(`/api/jokes/${id}/rate`, { rating, groan, place: 'dad' }).then(r => { if (!r.ok) throw 0; }).catch(() => toast('There\'s no signal in the garage. That one wasn\'t saved.'));
+        post(`/api/jokes/${id}/rate`, { rating, groan, place: 'dad' }).then(r => { if (!r.ok) throw 0; }).catch(() => toast(`There's no signal ${site.place}. That one wasn't saved.`));
       };
       acts.append(b);
     }
