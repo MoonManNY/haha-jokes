@@ -635,6 +635,9 @@ const UNDER = { joke: 'jokes', recording: 'recordings', video: 'videos', number:
     $('menuList').append(link);
     pages[section.id] = { page, link, name: section.dataset.menu };
   }
+  // LaughDad.com is a business of its own, with a dashboard of its own
+  const dad = Object.assign(document.createElement('a'), { href: '/admin/laughdad', textContent: 'LaughDad.com ›' });
+  pages.overview.link.after(dad);
   const open = on => { menu.classList.toggle('open', on); btn.setAttribute('aria-expanded', on); };
   btn.addEventListener('click', () => open(!menu.classList.contains('open')));
   document.addEventListener('click', e => { if (!menu.contains(e.target) || e.target.closest('a')) open(false); });

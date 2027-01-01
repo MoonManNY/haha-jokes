@@ -64,6 +64,12 @@ const plain = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').tri
   await check('sitemap', async () => { if (!(await ask('/sitemap.xml')).text.includes('<url>')) return 'is empty'; });
   await check('admin page', async () => { const r = await ask('/admin.html'); if (r.status !== 401) return `opens without a password (${r.status})`; });
   await check('admin lists', async () => { const r = await ask('/api/admin/subscribers'); if (r.status !== 401) return `opens without a password (${r.status})`; });
+  await check('LaughDad dashboard', async () => {
+    for (const path of ['/admin/laughdad', '/api/admin/laughdad']) { const r = await ask(path); if (r.status !== 401) return `${path} opens without a password (${r.status})`; }
+    if (live || !process.env.ADMIN_PASSWORD) return;
+    const r = await ask('/api/admin/laughdad?days=30', { headers: { Authorization: 'Basic ' + Buffer.from('test:' + process.env.ADMIN_PASSWORD).toString('base64') } });
+    if (r.status !== 200 || r.json().days !== 30) return `has no numbers (${r.status})`;
+  });
   await check('admin changes from another site', async () => {
     const r = await ask('/api/admin/stats', { method: 'POST', headers: { Origin: 'https://example.com' } });
     if (r.status !== 403 && r.status !== 401) return `are not refused (${r.status})`;

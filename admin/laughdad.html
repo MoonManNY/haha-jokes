@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>LaughDad.com dashboard</title>
+<meta name="robots" content="noindex"/>
+<link rel="icon" href="/dad-files/icon.svg" type="image/svg+xml"/>
+<!-- LaughDad.com's own dashboard, at /admin/laughdad. Its numbers come from laughdad-numbers.js. It shares nothing with
+the admin page of HaHa.com but the password, so that it can move to an admin of its own one day. -->
+<style>
+@font-face{font-family:'Alfa Slab One';src:url(/dad-files/alfa.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Zilla Slab';src:url(/dad-files/zilla.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Zilla Slab';src:url(/dad-files/zilla-bold.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{--wall:#1f4c52;--bar:#2f7a84;--red:#b8262b;--tape:#f6c915;--ink:#1f2a2c;--soft:#566466;--line:#dcd8ca;--paper:#fffdf6;--page:#f1eee2}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--page);color:var(--ink);font:500 1.0625rem/1.45 'Zilla Slab',Rockwell,Georgia,serif}
+a{color:#1b5a63}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px;border-radius:4px}
+.in{max-width:1120px;margin:0 auto;padding-inline:clamp(14px,4vw,32px)}
+header{background:var(--wall);color:#fff;padding:18px 0 20px}
+header .in{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;justify-content:space-between}
+h1{font:400 clamp(1.5rem,6vw,2.1rem)/1.1 'Alfa Slab One',serif}
+header nav{display:flex;flex-wrap:wrap;gap:4px 20px}
+header a{color:#fff;display:inline-flex;align-items:center;min-height:44px}
+.bar{position:sticky;top:0;z-index:5;background:var(--page);border-bottom:1px solid var(--line)}
+.bar .in{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;padding-block:8px}
+.picks{display:flex;gap:4px}
+.picks button{min-height:44px;padding:0 14px;border:0;border-radius:8px;background:none;color:var(--ink);font-weight:700}
+.picks button[aria-pressed=true]{background:var(--wall);color:#fff}
+#state{color:var(--soft)}
+main{padding-block:22px 60px}
+h2{font-size:1.4rem;line-height:1.2;margin:42px 0 4px}
+h3{font-size:1.0625rem;margin-bottom:8px}
+.lead{color:var(--soft);max-width:65ch;margin-bottom:14px}
+.todo{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:space-between;background:var(--tape);color:var(--ink);border-radius:10px;padding:12px 18px;margin-bottom:18px;font-weight:700}
+.todo a{color:var(--ink);display:inline-flex;align-items:center;min-height:44px}
+.main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.main>div{padding:18px 20px;border:solid var(--line);border-width:0 1px 1px 0;margin:0 -1px -1px 0;min-width:0}
+.main dt{font-weight:700}
+.main dd{font:400 clamp(1.7rem,7vw,2.6rem)/1.15 'Alfa Slab One',serif;overflow-wrap:anywhere}
+.main p{color:var(--soft);font-size:.97rem;line-height:1.3}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;align-items:start}
+.box{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px 20px;min-width:0}
+.box>.lead{font-size:.97rem;margin:-4px 0 10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row span{overflow-wrap:anywhere}
+.row b,.num{text-align:right;font-variant-numeric:tabular-nums}
+.row small{grid-column:1/-1;color:var(--soft);font-size:.95rem}
+.row i{grid-column:1/-1;height:8px;border-radius:0 4px 4px 0;background:var(--bar);width:max(2px,var(--w))}
+.none{color:var(--soft)}
+.days{display:flex;align-items:flex-end;gap:2px;height:130px;border-bottom:1px solid var(--soft);margin-top:26px}
+.days div{flex:1;max-width:44px;height:100%;display:flex;align-items:flex-end;position:relative}
+.days div::before{content:'';width:100%;height:var(--h);background:var(--bar);border-radius:4px 4px 0 0}
+.days div:is(:hover,:focus)::before{background:var(--red)}
+.days div:is(:hover,:focus)::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 3px);left:0;white-space:nowrap;background:var(--ink);color:#fff;border-radius:6px;padding:3px 9px;font-size:.95rem;z-index:2}
+.days div:nth-last-child(-n+8):nth-child(n+5)::after{left:auto;right:0}
+.ends{display:flex;justify-content:space-between;color:var(--soft);font-size:.95rem;margin-top:4px}
+.ends.part{max-width:calc(var(--n)*46px)}
+.parts{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:11px 20px;border-top:1px solid var(--line);vertical-align:top}
+thead th{border-top:0;color:var(--soft)}
+.num{white-space:nowrap}
+footer{color:var(--soft);border-top:1px solid var(--line);margin-top:44px;padding-top:18px}
+footer p{max-width:70ch;margin-bottom:10px}
+#body.old{opacity:.5}
+@media(max-width:700px){
+  .main{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main>div{padding:14px}
+  .box{padding:16px}
+  .picks{width:100%}.picks button{flex:1;padding:0 4px}
+  th,td{padding:10px 14px}
+  .parts table,.parts tbody,.parts tr,.parts td,.parts th{display:block}
+  .parts thead{display:none}
+  .parts tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-top:1px solid var(--line);padding:10px 14px}
+  .parts tr:first-child{border-top:0}
+  .parts :is(td,th){border:0;padding:0}
+  .parts td:last-child{grid-column:1/-1;color:var(--soft)}
+}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>LaughDad.com</h1>
+<nav aria-label="Other pages"><a href="https://www.laughdad.com/" target="_blank" rel="noopener">Open the site</a><a href="/admin.html#jokes/where=site&amp;cat=Dad%20Jokes">All the dad jokes</a><a href="/admin.html">HaHa.com Admin</a></nav></div></header>
+<div class="bar"><div class="in"><div class="picks" role="group" aria-label="Which days"><button data-days="1">Today</button><button data-days="7">7 days</button><button data-days="30">30 days</button><button data-days="90">90 days</button></div><p id="state" role="status">Loading the numbers...</p></div></div>
+<main class="in" id="body"></main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const num = n => Number(n || 0).toLocaleString('en-US');
+const many = (n, one, more = one + 's') => `${num(n)} ${Number(n) === 1 ? one : more}`;
+const pct = (part, all) => all ? Math.round(100 * part / all) + '%' : '–';
+const time = s => s == null ? '–' : s < 60 ? `${Math.round(s)} sec` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} sec`;
+const day = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const hour = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+const LEVELS = ['Not funny', 'Funny', 'Pretty funny', 'Really funny', 'Super funny', 'Peak dad'];
+const WAYS = { email: 'By email', app: 'By text or another app', copy: 'Copied the link' };
+const SITES = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', 'google.com': 'Google', 'bing.com': 'Bing' };
+const site = name => name.replace(/^[^,]+/, x => SITES[x.toLowerCase()] || x);
+const BEFORE = { 1: 'yesterday', 7: 'the 7 days before', 30: 'the 30 days before', 90: 'the 90 days before' };
+
+const none = text => `<p class="none">${text}</p>`;
+const box = (title, inner, lead) => `<section class="box"><h3>${title}</h3>${lead ? `<p class="lead">${lead}</p>` : ''}${inner}</section>`;
+// Rows with a bar. Each: name (may be a joke that opens its own page), n, the words on the right, and a small line
+const rows = (list, { value = r => num(r.n), small = () => '', size = r => r.n, empty = 'Nothing yet.' } = {}) => {
+  const most = Math.max(...list.map(size), 1);
+  return list.length ? list.map(r => `<div class="row"><span>${r.joke ? `<a href="/admin.html#joke/${r.joke}">${esc(r.name)}</a>` : esc(r.name ?? 'unknown')}</span><b>${value(r)}</b>${small(r) ? `<small>${small(r)}</small>` : ''}<i style="--w:${100 * size(r) / most}%"></i></div>`).join('') : none(empty);
+};
+const plain = pairs => pairs.map(([name, value]) => `<div class="row"><span>${name}</span><b>${value}</b></div>`).join('');
+const columns = (points, one, more) => {
+  const most = Math.max(...points.map(p => p.n), 1);
+  return `<div class="days" role="img" aria-label="${points.map(p => `${p.name}: ${p.n}`).join(', ')}">${points.map(p => `<div tabindex="0" style="--h:${100 * p.n / most}%" data-tip="${p.name}: ${many(p.n, one, more)}"></div>`).join('')}</div>
+<div class="ends${points.length < 20 ? ' part' : ''}" style="--n:${points.length}"><span>${points[0].name}</span>${points.length > 1 ? `<span>${points.at(-1).name}</span>` : ''}</div>`;
+};
+
+function show(d) {
+  const p = d.people, a = d.did, v = d.visits, r = d.votes, u = d.parts, c = d.club;
+  const than = (o, key, text = num) => { const x = o[key] || 0, y = o[key + '_before'] || 0; return !y ? '' : x === y ? `Same as ${BEFORE[d.days]}` : `${text(Math.abs(x - y))} ${x > y ? 'more' : 'fewer'} than ${BEFORE[d.days]}`; };
+  const tile = (name, value, ...lines) => `<div><dt>${name}</dt><dd>${value}</dd>${lines.filter(Boolean).map(l => `<p>${l}</p>`).join('')}</div>`;
+  const levels = LEVELS.map((name, i) => ({ name, n: d.levels.find(l => l.level === i)?.n || 0 })).reverse();
+  const hours = Array.from({ length: 24 }, (_, h) => ({ name: hour(h), n: d.hours.find(x => x.hour === h)?.n || 0 }));
+  const steps = [['Opened the site', p.visitors], ['Heard or read a punchline', a.heard], ['Said how funny it was', a.raters], ['Shared a joke', a.sharers], ['Joined the club', c.joined]].map(([name, n]) => ({ name, n }));
+  const part = (name, people, text) => `<tr><th scope="row">${name}</th><td class="num">${people}</td><td>${text}</td></tr>`;
+  $('body').innerHTML = `
+${d.jokes.waiting ? `<div class="todo"><span>${many(d.jokes.waiting, 'dad joke')} from visitors ${d.jokes.waiting === 1 ? 'waits' : 'wait'} for your yes</span><a href="/admin.html#jokes/where=pending&amp;cat=Dad%20Jokes">Read ${d.jokes.waiting === 1 ? 'it' : 'them'}</a></div>` : ''}
+<dl class="main">
+${tile('Visitors', num(p.visitors), than(p, 'visitors') || 'Different people')}
+${tile('Jokes told', num(a.told), v.visits ? `${(a.told / v.visits).toFixed(1)} a visit` : '', than(a, 'told'))}
+${tile('Found it funny', pct(r.liked, r.rated), r.rated ? `${num(r.liked)} of ${many(r.rated, 'rating')}` : 'No ratings yet')}
+${tile('Came back', num(p.returning), p.visitors ? `${pct(p.returning, p.visitors)} of visitors had been here on an earlier day` : 'From an earlier day')}
+${tile('Jokes shared', num(a.shares), a.shares ? `${num(a.mailed)} by email` : 'By text, link or email', than(a, 'shares'))}
+${tile('Club members', num(c.members), c.joined ? `${num(c.joined)} new` : 'Nobody new')}
+</dl>
+
+<h2>Day by day</h2>
+<div class="two">${box('Visitors', d.daily.length ? columns(d.daily.map(x => ({ name: day(x.day), n: x.visitors })), 'visitor') : none('The first visitor starts this chart.'))}
+${box('Jokes told', d.daily.length ? columns(d.daily.map(x => ({ name: day(x.day), n: x.told })), 'joke') : none('The first joke starts this chart.'))}</div>
+
+<h2>How visitors become fans</h2>
+<p class="lead">How many people got to each step. The biggest drop shows what to improve first.</p>
+<div class="two">${box('From first visit to member', rows(steps, { value: x => `${num(x.n)}${p.visitors && x.n !== p.visitors ? `, ${pct(x.n, p.visitors)}` : ''}` }))}
+${box('Their visits', plain([['Visits', num(v.visits)], ['Length of a visit, the middle one', time(v.seconds)], ['Left without hearing a joke', pct(v.visits - v.with_joke, v.visits)], ['On a phone', pct(p.phones, p.visitors)], ['Came through a joke somebody sent them', many(p.by_share, 'person', 'people')]]))}</div>
+
+<h2>Where they come from</h2>
+<div class="two">${box('Sites and apps', rows(d.sources.map(x => ({ ...x, name: site(x.name) })), { small: x => `${pct(x.part, x.visits)} of their visits reached a punchline` }))}
+${box('Which post or video', rows(d.posts.map(x => ({ ...x, name: site(x.name) })), { empty: 'Nothing yet. Once Laugh Dad posts videos with their own links, each one shows up here.' }))}</div>
+
+<h2>What they use</h2>
+<div class="parts"><table><thead><tr><th scope="col">Part of the site</th><th scope="col" class="num">People</th><th scope="col">What they did</th></tr></thead><tbody>
+${part('Front page', num(u.front), u.listens ? `${many(u.listeners, 'person', 'people')} let Dad say it out loud, ${many(u.listens, 'time')}, ${pct(u.listened, u.listens)} to the end` : 'Nobody let Dad say it out loud yet')}
+${part('Car ride', num(u.car), u.car_rides ? `${many(u.car_rides, 'ride')}, ${(u.car_jokes / u.car_rides).toFixed(1)} jokes on each` : 'No rides yet')}
+${part('First to laugh loses', num(u.game), u.games ? `${many(u.games, 'game')}, ${num(u.games_won)} played to the end. Somebody laughed at ${pct(u.laughed, u.turns)} of the jokes` : 'No games yet')}
+${part("Dad Won't Stop", num(u.nonstop), d.nonstop.most ? `Most people last ${many(Math.round(d.nonstop.middle), 'joke')}. The longest: ${many(d.nonstop.most, 'joke')}` : 'Nobody has listened yet')}
+${part('Lunch box notes', num(u.lunch), u.sheets ? `${many(u.sheets, 'sheet')} printed, ${num(u.sheets * 6)} notes` : 'No notes printed yet')}
+${part('Videos', num(u.watchers), u.watches ? `Played ${many(u.watches, 'time')}, ${pct(u.watched, u.watches)} to the end` : 'No videos played yet')}
+</tbody></table></div>
+
+<h2>The groans</h2>
+<p class="lead">${r.level ? `Groans reach ${r.level.toFixed(1)} of 5 on average. ` : ''}A joke opens its own page when you press it.</p>
+<div class="two">${box('How far the gauge went', rows(levels))}
+${box('Shared most', rows(d.shared) + (d.ways.length ? `<h3 style="margin-top:20px">How they shared</h3>${rows(d.ways.map(w => ({ ...w, name: WAYS[w.name] || w.name })))}` : ''))}
+${box('Biggest groans', rows(d.best, { value: x => `${x.level.toFixed(1)} of 5`, small: x => many(x.n, 'vote'), size: x => x.level, empty: 'No votes yet.' }), 'A joke with one or two votes ranks lower than one that many people like.')}
+${box('Fell flat', rows(d.worst, { value: x => `${num(x.part)} of ${num(x.n)}`, empty: 'None. Dad knew it.' }), 'At least half of the votes said Not funny.')}</div>
+
+<h2>The club, and jokes from visitors</h2>
+<div class="two">${box('Dad Joke Club', plain([['Members', num(c.members)], ['New', num(c.joined)], ['Asked for a login link', many(a.asked, 'person', 'people')]]), 'Members log in with their email. The login also works on HaHa.com.')}
+${box('Jokes people sent Dad', plain([['New to Dad', num(a.sent_new)], ['He knew it already', num(a.sent_known)], ['Waiting for your yes', num(d.jokes.waiting)], ['On the site now', num(d.jokes.from_visitors)]]), 'The last two also count dad jokes sent in through HaHa.com.')}</div>
+
+<h2>When, and on what</h2>
+<div class="two">${box('Time of day, on their own clock', columns(hours, 'visit'))}
+${box('Videos played most', rows(d.videos, { small: x => `${pct(x.part, x.n)} to the end` }))}
+${box('Devices', rows(d.devices))}
+${box('Time zones', rows(d.zones))}</div>
+
+<h2>Is the site healthy?</h2>
+<div class="two">${box('Speed', plain([['Time until the page shows, the middle one', d.speed.speed == null ? '–' : (d.speed.speed / 1000).toFixed(1) + ' sec']]), 'Under 2.5 seconds is good.')}
+${box('Things that went wrong', rows(d.troubles, { empty: 'Nothing. Suspicious, but nice.' }))}</div>
+
+<footer>
+<p>${d.since.at ? `Counted since ${new Date(d.since.at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })}, at` : 'Counts'} laughdad.com only. Robots are left out. The same pages on HaHa.com had ${many(d.elsewhere.visitors, 'visitor')}${d.days === 1 ? ' today' : ` in these ${d.days} days`}, and those are in none of the numbers above.</p>
+<p>Your own visits count too, until you <a href="https://www.laughdad.com/privacy" target="_blank" rel="noopener">press "Stop counting me"</a> once in each browser you use.</p>
+</footer>`;
+}
+
+let days = 7, turn = 0;
+try { days = Number(localStorage.getItem('laughdad_days')) || 7; } catch (e) {}
+async function load() {
+  const mine = ++turn;
+  document.querySelectorAll('[data-days]').forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.days) === days));
+  $('state').textContent = 'Loading the numbers...';
+  $('body').classList.add('old');
+  const d = await fetch('/api/admin/laughdad?days=' + days).then(r => r.json()).catch(() => ({ error: 'No connection.' }));
+  if (mine !== turn) return;
+  if (d.error) { $('state').textContent = `The numbers could not be loaded. ${d.error}`; return; }
+  show(d);
+  $('body').classList.remove('old');
+  $('state').textContent = `New York time, as of ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}`;
+}
+document.querySelectorAll('[data-days]').forEach(b => { b.onclick = () => { days = Number(b.dataset.days); try { localStorage.setItem('laughdad_days', days); } catch (e) {} load(); }; });
+load();
+</script>
+</body>
+</html>
