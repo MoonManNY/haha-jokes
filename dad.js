@@ -179,7 +179,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, more 
 <a href="${brand.game}"><b>The dinner table</b><span>First to laugh loses</span><i class="handle"></i></a>
 <a href="#lunchTitle"><b>A lunch box</b><span>Six notes to print</span><i class="handle"></i></a>
 <button id="forSomebody"><b>Somebody who needs one</b><span>Send them this joke</span><i class="handle"></i></button>
-<a class="to-nonstop" href="${brand.nonstop}"><b>Dad Won't Stop</b><span>He starts talking, and he keeps going</span><i class="handle"></i></a>
+<a class="to-nonstop" href="${brand.nonstop}"><b>Dad Won't Stop</b><span>Make my life easy. Tell me dad jokes forever.</span><i class="handle"></i></a>
 </nav>
 <p class="none"><a href="#chestTitle">Nothing special. I just like dad jokes.</a></p>
 </section>
