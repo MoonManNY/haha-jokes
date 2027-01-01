@@ -95,7 +95,7 @@
     words = [];
     const line = (cls, text, from) => {
       const p = make('p', cls);
-      text.split(/\s+/).forEach((w, i) => { const b = make('b', '', w); b.at = (j.times[from + i] ?? j.times.at(-1)) / 100; words.push(b); p.append(b, ' '); });
+      text.split(/\s+/).forEach((w, i) => { const b = make('b', '', w); b.at = (j.times[from + i] ?? j.times[j.times.length - 1]) / 100; words.push(b); p.append(b, ' '); });
       return p;
     };
     $('words').replaceChildren(line('setup', j.setup, 0), line('last', j.last, j.setup.split(/\s+/).length));
@@ -156,6 +156,7 @@
     failed = 0;
     hold('Dad lost his voice. Is the internet on?');
   }
+  pic.onerror = () => { pic.hidden = true; }; // a joke without its picture is better than a broken one
   voice.onerror = () => { if (out && state === 'tell') { turn++; broken(); } };
 
   // Words, pictures and groans follow the voice, or a clock when there is none
@@ -172,7 +173,7 @@
   function draw(t) {
     for (const b of words) if (t >= b.at && !b.classList.contains('on')) b.classList.add('on');
     if (t >= joke.punch && show.dataset.phase === 'setup') { show.dataset.phase = 'punch'; hear(joke.id); }
-    if (t >= words.at(-1).at && show.dataset.phase === 'punch') {
+    if (t >= words[words.length - 1].at && show.dataset.phase === 'punch') {
       show.dataset.phase = 'ha';
       if (joke.pics) pic.src = joke.pics[1];
     }
