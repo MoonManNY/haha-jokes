@@ -18,6 +18,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 
 ### Core App
 - [x] Joke feed with swipe/tap to cycle jokes
+- Visitors come first (John's rule): work that goes through many jokes pauses for them, `visitors-first.js`. Nobody may wait for a list to be made again: keep the old one until the new one is ready (`checkedJokes` in `server.js`). The log says `[Waiting]` when visitors had to wait half a second or more.
 - [x] 3-tier rating system: Meh / Funny / Really Funny
 - [x] Wilson score ranking (statistically sound, not just raw upvotes)
 - [x] Category filtering (one row of the biggest, the rest under More; hidden below 50 jokes,

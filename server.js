@@ -2163,6 +2163,7 @@ initDb()
     setInterval(() => heavyReaders.saveHeavy(reading.heavy()).catch(err => console.warn('[Heavy readers]', err.message)), 10 * 60 * 1000);
     if (siteUrl()) daily.startDaily(dailyJoke, siteUrl());
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
+    require('./visitors-first').watchWaiting();
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);
       console.log(`    Press Ctrl+C to stop.\n`);
