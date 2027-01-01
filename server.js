@@ -3,9 +3,9 @@ const fs        = require('fs');
 const path      = require('path');
 const crypto    = require('crypto');
 const uuid      = crypto.randomUUID;
-const rateLimit = require('express-rate-limit');
+const expressLimit = require('express-rate-limit');
 const {
-  initDb, insertJoke, getNextJoke, rateJoke,
+  pool, initDb, insertJoke, getNextJoke, rateJoke,
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
   searchJokes, getJokeById, getPublicJokeById, getExplainedIds, getExplainer, getDailyJoke,
@@ -54,6 +54,9 @@ const browser = require('./joke-browser');
 const adminRatings = require('./admin-ratings');
 const performers = require('./performers');
 const backup = require('./backup');
+const { makeLock, addressOf, same, sign, initSecret, waitText } = require('./admin-lock');
+const { makeReading, makeVotes, isSearchEngine, NO_TRAINING, JOKES_A_DAY, HEAVY } = require('./limits');
+const heavyReaders = require('./heavy-readers');
 const { report, watchAnswers, browserError } = require('./error-reports');
 const { storeAnswers } = require('./answers');
 const { isRun, runOnly } = require('./run-access');
@@ -114,6 +117,13 @@ function loginUrl(req) {
 const SUBMIT_CATEGORIES = ['Misc', 'Dad Jokes', 'Programming', 'Puns', 'Dark', 'Reddit'];
 
 // ── Admin auth (HTTP Basic) ────────────────────────────────────
+// Five wrong passwords close the admin page for a while (admin-lock.js)
+const lock = makeLock();
+function shutOut(req, res, text, seconds) {
+  res.set({ 'Retry-After': String(seconds), 'Cache-Control': 'no-store' }).status(429);
+  if (req.accepts(['json', 'html']) !== 'html') return res.json({ error: text, locked: true });
+  res.send(emailLinkPage('The admin page is locked', `<h1>🔒 Nice try</h1><p>${text}</p><br/><a href="/">Read some jokes while you wait</a>`));
+}
 function adminAuth(req, res, next) {
   const pw = process.env.ADMIN_PASSWORD;
   if (!pw) return next(); // no password set → open in dev
@@ -122,19 +132,27 @@ function adminAuth(req, res, next) {
     res.set('WWW-Authenticate', 'Basic realm="HaHa Admin"');
     return res.status(401).send('Admin access required');
   }
+  const address = addressOf(req.ip);
+  const locked = wait => shutOut(req, res, `Too many wrong passwords. Try again in ${waitText(wait)}.`, Math.ceil(wait / 1000));
+  // Also for the right password: otherwise a guess would show that it was right
+  if (lock.wait(address)) return locked(lock.wait(address));
+  if (lock.busy() && !isAdmin(req)) return shutOut(req, res, 'Somebody is guessing passwords, so for now the admin page only opens in a browser that has been here before.', 3600);
   const decoded = Buffer.from(auth.slice(6), 'base64').toString();
   const pass = decoded.split(':').slice(1).join(':'); // support colons in password
-  if (pass !== pw) {
+  if (!same(pass, pw)) {
+    lock.wrong(address, pass);
+    if (lock.wait(address)) return locked(lock.wait(address));
     res.set('WWW-Authenticate', 'Basic realm="HaHa Admin"');
     return res.status(401).send('Invalid password');
   }
+  lock.right(address);
   next();
 }
 
 // Opening the admin page also leaves a signed cookie, so the site itself knows the admin and can show
 // a Remove button on jokes. A new admin password makes old cookies useless.
 const ADMIN_COOKIE_DAYS = 90;
-const signAdmin = until => crypto.createHmac('sha256', process.env.ADMIN_PASSWORD || '').update(`haha-admin:${until}`).digest('hex');
+const signAdmin = until => sign(`haha-admin:${until}`);
 
 function rememberAdmin(req, res, next) {
   const until = Date.now() + ADMIN_COOKIE_DAYS * 864e5;
@@ -162,6 +180,45 @@ function runOrAdmin(req, res, next) {
 }
 
 // ── Rate limiters ─────────────────────────────────────────────
+const rateLimit = options => expressLimit({ keyGenerator: req => addressOf(req.ip), ...options });
+// Limits on reading and voting (limits.js). The admin has none, and neither do real search engines.
+const isOurs = req => !!process.env.ADMIN_PASSWORD && isAdmin(req);
+const TIRED = 'That was a lot of jokes at once. Give your face a rest and come back in a few minutes.';
+async function tooMany(req, res, next, text, seconds) {
+  if (await isSearchEngine(req.ip)) return next();
+  if (seconds) res.set('Retry-After', String(seconds));
+  res.status(429);
+  if (req.originalUrl.startsWith('/api/')) return res.json({ error: text });
+  res.send(emailLinkPage('Too many jokes', `<h1>😵 Too many jokes</h1><p>${text}</p>`, brandOf(req)));
+}
+const perTenMinutes = max => rateLimit({ windowMs: 10*60*1000, max, standardHeaders: true, legacyHeaders: false, skip: isOurs, handler: (req, res, next) => tooMany(req, res, next, TIRED) });
+const apiLimiter    = perTenMinutes(3000);
+const pageLimiter   = perTenMinutes(200);
+const searchLimiter = perTenMinutes(150);
+const rateLimiter   = perTenMinutes(900);
+const reading = makeReading(), voteCounts = makeVotes();
+const DAY_FULL = `That's ${JOKES_A_DAY} jokes in one day. We're impressed, and a little worried. Come back tomorrow.`;
+// Whether this address has had its jokes for today. With a joke: whether that one would be too many.
+async function hadEnough(req, joke) {
+  const address = addressOf(req.ip);
+  if (isOurs(req) || !reading.full(address, Date.now(), joke) || await isSearchEngine(req.ip)) return false;
+  reading.refuse(address);
+  return true;
+}
+const noteJokes = (req, ids) => {
+  if (!isOurs(req)) reading.note(addressOf(req.ip), ids, { visitor: (req.headers['x-session-id'] || '').slice(0, 64), ip: req.ip });
+};
+// In front of everything that sends whole jokes
+async function readsJokes(req, res, next) {
+  const id = req.params.id && Number(req.params.id);
+  if (await hadEnough(req, id)) return tooMany(req, res, next, DAY_FULL, 3600);
+  if (id) res.on('finish', () => { if (res.statusCode === 200) noteJokes(req, [id]); });
+  else {
+    const json = res.json;
+    res.json = body => { noteJokes(req, [body?.jokes || body].flat().map(j => j?.id)); return json.call(res, body); };
+  }
+  next();
+}
 const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many submissions — try again later' } });
 const dadJokeLimiter   = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'That is a lot of jokes. Dad needs to sit down. Try again in an hour.' } });
 const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
@@ -193,6 +250,8 @@ app.use('/admin.html', adminAuth, rememberAdmin);
 // for visitors who come in through haha.com.
 app.use((req, res, next) => {
   if (/\.railway\.app$|^test\./i.test(req.hostname)) res.set('X-Robots-Tag', 'noindex');
+  // The fine print for programs: collecting our pages for AI or data mining needs permission (W3C's TDMRep)
+  res.set({ 'TDM-Reservation': '1', 'TDM-Policy': `${siteUrl(req)}/privacy#fine-print` });
   next();
 });
 // The main page also opens as /?joke=5 and so on. This tells Google that it is all one page.
@@ -245,6 +304,8 @@ app.use((req, _res, next) => {
 });
 
 // ── API ────────────────────────────────────────────────────────
+app.use('/api', apiLimiter);
+app.use(['/share', '/jokes', '/dad', '/likes'], pageLimiter);
 
 // Something broke in a visitor's browser (public/oops.js)
 app.post('/api/oops', oopsLimiter, (req, res) => {
@@ -324,7 +385,7 @@ const isAdult = req => req.query.nsfw === '1';
 const onlyWith = req => req.query.video === '1' ? videoIds() : req.query.audio === '1' ? audioIds : null;
 
 // Next joke to show
-app.get('/api/jokes/next', async (req, res) => {
+app.get('/api/jokes/next', readsJokes, async (req, res) => {
   try {
     const categories = req.query.categories
       ? req.query.categories.split(',').map(c => c.trim()).filter(Boolean)
@@ -342,14 +403,24 @@ app.get('/api/jokes/next', async (req, res) => {
 });
 
 // Rate a joke
-app.post('/api/jokes/:id/rate', async (req, res) => {
+app.post('/api/jokes/:id(\\d+)/rate', rateLimiter, async (req, res) => {
   try {
+    // Every page of ours sends the visitor's id. Without one, each vote would be from somebody new.
+    if (!/^[\w-]{8,64}$/.test(req.headers['x-session-id'] || '')) return res.status(400).json({ error: 'Open HaHa.com to rate jokes' });
     const { rating } = req.body;
     const valid = ['not', 'funny', 'really', 'skip'];
     if (!valid.includes(rating)) return res.status(400).json({ error: 'Invalid rating' });
     // The level reached on the gauge of /dad: 1 and 2 are Funny, 3 to 5 Really Funny
     const { groan } = req.body, fits = Number.isInteger(groan) && groan >= 1 && groan <= 5 && rating === (groan < 3 ? 'funny' : 'really');
-    await rateJoke(req.sid, Number(req.params.id), rating, fits ? groan : null);
+    const id = Number(req.params.id);
+    const joke = id < 2 ** 31 && await getJokeById(id);
+    if (!joke) return res.status(404).json({ error: 'Not found' });
+    // A rated joke can be read in My Laughs, so it counts as read. The dad page shows all of its jokes at once anyway.
+    if (joke.category !== 'Dad Jokes') {
+      if (await hadEnough(req, id)) return res.status(429).json({ error: DAY_FULL });
+      noteJokes(req, [id]);
+    }
+    await rateJoke(req.sid, id, rating, fits ? groan : null, rating === 'skip' || voteCounts(addressOf(req.ip), req.sid, id));
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -362,8 +433,8 @@ app.get('/api/jokes/rated', async (req, res) => {
 });
 
 // Top rated by community
-app.get('/api/jokes/top', async (req, res) => {
-  try { res.json((await getTopJokes(Number(req.query.limit) || 50, isAdult(req))).map(publicJoke)); }
+app.get('/api/jokes/top', readsJokes, async (req, res) => {
+  try { res.json((await getTopJokes(Math.min(Math.max(parseInt(req.query.limit) || 50, 1), 50), isAdult(req))).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -413,13 +484,17 @@ app.get('/api/count', async (_req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Search jokes
-app.get('/api/jokes/search', async (req, res) => {
+// Search jokes, ten at a time: whoever looks for one joke shouldn't use up the day's jokes (limits.js).
+// Without ?page= the answer is only the first ten, for pages saved by the browser before there were pages.
+const SEARCH_PAGE = 10;
+app.get('/api/jokes/search', searchLimiter, readsJokes, async (req, res) => {
   try {
     const q = (req.query.q || '').trim();
     const only = onlyWith(req);
-    if (q.length < 2 && !(only && !q)) return res.json([]);
-    res.json((await searchJokes(q, req.sid, isAdult(req), only)).map(publicJoke));
+    const page = Math.max(parseInt(req.query.page) || 0, 0);
+    const found = q.length < 2 && !(only && !q) ? [] : await searchJokes(q, req.sid, isAdult(req), only);
+    const from = Math.max(page - 1, 0) * SEARCH_PAGE, jokes = found.slice(from, from + SEARCH_PAGE).map(publicJoke);
+    res.json(page ? { total: found.length, jokes } : jokes);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -500,7 +575,7 @@ app.post('/api/dad/heard', seenLimiter, async (req, res) => {
 });
 
 // Get joke by ID (for sharing)
-app.get('/api/jokes/:id(\\d+)', async (req, res) => {
+app.get('/api/jokes/:id(\\d+)', readsJokes, async (req, res) => {
   try {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).json({ error: 'Not found' });
@@ -599,6 +674,14 @@ app.get('/api/backup', backupLimiter, async (req, res) => {
 app.get('/api/admin/backup', async (_req, res) => {
   try { res.json(await backup.backupStatus()); }
   catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Internet addresses that read very many jokes (heavy-readers.js)
+app.get('/api/admin/heavy', async (_req, res) => {
+  try {
+    await heavyReaders.saveHeavy(reading.heavy());
+    res.set('Cache-Control', 'no-store').json({ limit: JOKES_A_DAY, from: HEAVY, days: heavyReaders.DAYS, readers: await heavyReaders.getHeavy() });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.post('/api/admin/backup/script', async (req, res) => {
@@ -748,7 +831,7 @@ app.post('/api/admin/scrape', async (_req, res) => {
 });
 
 // Trending jokes (last 48h)
-app.get('/api/jokes/trending', async (req, res) => {
+app.get('/api/jokes/trending', readsJokes, async (req, res) => {
   try { res.json((await getTrendingJokes(48, 20, isAdult(req))).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -1485,7 +1568,7 @@ app.post('/api/admin/nicknames/remove', async (req, res) => {
 });
 
 // Shared joke page — proper OG meta tags for social link previews
-app.get('/share/:id(\\d+)', async (req, res) => {
+app.get('/share/:id(\\d+)', readsJokes, async (req, res) => {
   try {
     const joke = asShown(await getPublicJokeById(Number(req.params.id)));
     if (!joke) return res.redirect('/');
@@ -1553,7 +1636,7 @@ h1{font-size:1.3rem;font-weight:900;color:#fff;margin-bottom:16px;line-height:1.
     ${coveredPunch(joke.punchline)}
     <a class="cta" href="/?joke=${joke.id}">Rate it and get another &#8594;</a>
   </div>
-  <p class="brand">HaHa.com — The World's Funniest Jokes<br/><a href="/?join=1">Join for free</a></p>
+  <p class="brand">HaHa.com — The World's Funniest Jokes<br/><a href="/?join=1">Join for free</a><br/><a href="/privacy#fine-print" style="font-size:.85em">The fine print</a></p>
 </div>
 <script src="/keep.js"></script>
 <script src="/counter.js"></script>
@@ -1890,7 +1973,14 @@ ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
 // Robots.txt
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain');
-  res.send(`User-agent: *\nAllow: /\n${brandOf(req) === HAHA ? 'Disallow: /admin.html\nDisallow: /api/admin/\n' : ''}Sitemap: ${siteUrl(req)}/sitemap.xml\n`);
+  // Content-Signal is the line for this that Cloudflare started (contentsignals.org)
+  res.send(`# The fine print, for robots
+# You may read ${brandOf(req).name} to help people find it: search engines are welcome.
+# You may not copy the collection, or use it to train or build AI, without our written permission.
+# These are reservations of rights, also under Article 4 of EU Directive 2019/790.
+# The same in human: ${siteUrl(req)}/privacy#fine-print
+
+${NO_TRAINING.map(name => `User-agent: ${name}\n`).join('')}Disallow: /\n\nUser-agent: *\nContent-Signal: search=yes, ai-train=no\nAllow: /\n${brandOf(req) === HAHA ? 'Disallow: /admin.html\nDisallow: /api/admin/\n' : ''}Sitemap: ${siteUrl(req)}/sitemap.xml\n`);
 });
 
 app.get('/leaderboard', mainPage);
@@ -1908,6 +1998,9 @@ process.on('uncaughtException', async err => {
 });
 
 initDb()
+  // Without the database the secret is a new one at each start, and the admin only has to open the admin page again
+  .then(() => initSecret(pool).catch(err => console.warn('[Admin] Could not keep the secret:', err.message)))
+  .then(() => heavyReaders.initHeavy().catch(err => console.warn('[Heavy readers] Could not start:', err.message)))
   .then(looks.initLooks)
   .then(() => getExplainedIds().then(ids => { explained = new Set(ids); }).catch(err => console.warn('[DGI] Could not start:', err.message)))
   // The site must work without the club
@@ -1924,6 +2017,7 @@ initDb()
     const keepNumbers = () => counter.keepDailyNumbers({ recordings: clips.length, videos: videoIds().length, voices: new Set(clips.map(c => c.voice)).size });
     setTimeout(keepNumbers, 60 * 1000);
     setInterval(keepNumbers, 60 * 60 * 1000);
+    setInterval(() => heavyReaders.saveHeavy(reading.heavy()).catch(err => console.warn('[Heavy readers]', err.message)), 10 * 60 * 1000);
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     app.listen(PORT, () => {
       console.log(`\n🎉  HaHa.com running at http://localhost:${PORT}`);

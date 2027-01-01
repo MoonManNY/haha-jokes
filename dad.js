@@ -228,9 +228,9 @@ ${d.jokes.map(note(explained, rank)).join('\n')}
 </main>
 <footer>
 ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.com</a>, or <a href="/jokes">pick a subject</a>.</p>
-<p><a href="/jokes/puns">Puns</a> <a href="/jokes/jokes-for-kids">Jokes for kids</a> <a href="/jokes/one-liners">One-liners</a> <a href="/privacy">Privacy</a></p>`
+<p><a href="/jokes/puns">Puns</a> <a href="/jokes/jokes-for-kids">Jokes for kids</a> <a href="/jokes/one-liners">One-liners</a> <a href="/privacy">Privacy</a> <a href="/privacy#fine-print">Fine print</a></p>`
     : `<p>Had enough of Dad? He's heard that before.</p>
-<p><a href="/privacy">Privacy</a></p>`}
+<p><a href="/privacy">Privacy</a> <a href="/privacy#fine-print">Fine print</a></p>`}
 </footer>
 <div id="sheet" aria-hidden="true"></div>
 <dialog id="box" aria-labelledby="boxTitle">
