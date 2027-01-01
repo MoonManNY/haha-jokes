@@ -247,7 +247,7 @@ function jokePage(d) {
     </div>
     <p class="d-soft" style="margin-top:8px">* Views have been counted since Dec 31, 2026.${j.times_shown ? ` Before that and since, it was rated or skipped ${many(j.times_shown, 'time')}.` : ''}</p>
     <div class="d-head"><h2>Its recording and video</h2></div>
-    ${live.length ? `<div class="d-grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))">${live.map(m => `<a class="d-link" style="gap:12px;align-items:center" href="#${m.kind}/${j.id}">${m.kind === 'video' ? `<img src="/video/${esc(m.file.replace(/\.mp4$/, '.jpg'))}" alt="" width="42" height="56" style="object-fit:cover;border-radius:7px"/>` : '<span style="font-size:1.6rem" aria-hidden="true">🎧</span>'}
+    ${live.length ? `<div class="d-grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))">${live.map(m => `<a class="d-link" style="gap:12px;align-items:center" href="#${m.kind}/${j.id}">${m.kind === 'video' ? `<img src="/video/${esc(m.file.replace(/\.mp4$/, '.jpg'))}" alt="" width="42" height="56" style="object-fit:cover;border-radius:7px"/>` : d.pics[0] ? art(d.pics[0], ' width="48" height="48"') : '<span style="font-size:1.6rem" aria-hidden="true">🎧</span>'}
       <span>${m.kind === 'video' ? 'Acted' : 'Read'} by ${esc(m.performer || 'somebody')}<small>${length(m.seconds)}, ${m.kind === 'video' ? `played ${many(video?.plays || 0, 'time')}` : `played ${many(listens, 'time')}, ${num(heard)} to the end`}</small></span></a>`).join('')}</div>` : empty('None yet.')}
     ${makeBox(d)}
     <div class="d-two">
@@ -360,7 +360,7 @@ function mediaPage(d, kind) {
   const [w, s, n] = m.words ? compare(`${j.story}\n\n${j.punchline}`, m.words) : [], verb = audio ? 'Read' : 'Acted';
   return `${back()}<p class="d-soft">${audio ? 'Recording' : 'Video'} of joke number ${j.id}</p>
     <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:4px 0 16px"><h2 class="d-big">${esc(title(j))}</h2>${m.removed_at ? `<span class="d-tag bad">Taken off ${when(m.removed_at)}</span>` : ''}</div>
-    <div class="d-two" style="margin-top:0"><div>${m.removed_at ? empty('The file is no longer on the site. Its data is kept.') : player(m)}</div>
+    <div class="d-two" style="margin-top:0"><div>${m.removed_at ? empty('The file is no longer on the site. Its data is kept.') : player(m)}${audio && d.pics.length ? `<div style="display:flex;gap:20px;margin-top:16px">${d.pics.map((p, i) => `<figure style="margin:0;text-align:center">${art(p, ' width="96" height="96"')}<figcaption class="d-soft">${i ? 'With the last word' : 'During the story'}</figcaption></figure>`).join('')}</div>` : ''}</div>
       ${box('About it', plainRow(`${verb} by`, m.performer || 'unknown', m.performer && `#${audio ? 'voices' : 'characters'}`) + plainRow('Length', length(m.seconds)) + plainRow('Added', when(m.added_at)) + plainRow('File', m.file)
         + plainRow('The joke', title(j), `#joke/${j.id}`) + d.media.filter(x => x.kind !== kind && !x.removed_at).map(x => plainRow(x.kind === 'video' ? 'Its video' : 'Its recording', x.performer, `#${x.kind}/${j.id}`)).join(''))}</div>
     <div class="d-grid" style="margin-top:14px">${tile('Played', num(plays), p.people ? `by ${many(p.people, 'person', 'people')} *` : 'by visitors')}${tile('To the end', pct(ends, plays), `${num(ends)} of ${num(plays)}`)}
@@ -375,7 +375,7 @@ function mediaPage(d, kind) {
 
 // ── Recordings, videos, voices and characters ─────────────────
 const voicePlayer = new Audio();
-let playingBtn = null, shown = 60;
+let playingBtn = null;
 const rest = () => { if (playingBtn) playingBtn.querySelector('.go').textContent = '▶'; playingBtn = null; };
 voicePlayer.addEventListener('ended', rest);
 voicePlayer.addEventListener('pause', rest);
@@ -397,38 +397,76 @@ function watch(btn) {
   btn.replaceWith(box);
 }
 const still = f => `/video/${f.replace(/\.mp4$/, '.jpg')}`;
+const art = (name, size = '') => `<img class="art" src="/pics/${esc(name)}.webp" alt="" loading="lazy"${size}/>`; // the picture visitors see while the recording plays
 const playButton = (i, pic) => i.removed_at ? `<div class="m-pic">${esc((i.performer || '?')[0])}</div>` : `<button class="m-pic" data-url="/${i.kind === 'video' ? 'video' : 'audio'}/${esc(i.file)}" onclick="${i.kind === 'video' ? 'watch' : 'hear'}(this)" aria-label="Play ${esc(i.title || i.file)}">
-  ${pic || i.kind === 'video' ? `<img src="${esc(pic || still(i.file))}" alt="" loading="lazy"/>` : esc((i.performer || '?')[0])}<span class="go" aria-hidden="true">▶</span></button>`;
+  ${i.art ? art(i.art) : pic || i.kind === 'video' ? `<img src="${esc(pic || still(i.file))}" alt="" loading="lazy"/>` : esc((i.performer || '?')[0])}<span class="go" aria-hidden="true">▶</span></button>`;
 const mediaCard = i => `<div class="m-card${i.removed_at ? ' off' : ''}">${playButton(i)}<div class="m-info"><strong><a href="#${i.kind}/${i.joke}">${esc(i.title || i.file)}</a></strong>${esc(i.about || '')}
-  <small><span class="m-who">${esc(i.performer || '')}</span> · ${length(i.seconds)}</small><small>Played ${many(i.presses, 'time')}${i.presses ? `, ${pct(i.finished, i.presses)} to the end` : ''}${i.removed_at ? ' · taken off' : i.on_site ? '' : ' · joke not on the site'}</small></div></div>`;
+  <small><span class="m-who">${esc(i.performer || '')}</span> · ${length(i.seconds)}${i.written ? ` · ${many(i.written, 'word')} written` : ''}</small><small>Played ${many(i.presses, 'time')}${i.presses ? `, ${pct(i.finished, i.presses)} to the end` : ''}${i.removed_at ? ' · taken off' : i.on_site ? '' : ' · joke not on the site'}</small></div></div>`;
 
 async function needMedia(at) {
   if (!media) { at.innerHTML = '<div class="spinner"></div>'; media = await api('GET', '/api/admin/media').catch(e => ({ error: e.message })); }
   if (media.error) { at.innerHTML = `<div class="empty">Could not load these. ${esc(media.error)}</div>`; media = null; return false; }
   return true;
 }
-const view = { q: '', sort: 'new', who: '' };
-const SORTS = { new: ['Newest', () => 0], most: ['Most played', (a, b) => b.presses - a.presses], end: ['To the end', (a, b) => (b.finished / b.presses || 0) - (a.finished / a.presses || 0) || b.presses - a.presses], title: ['A to Z', (a, b) => (a.title || '').localeCompare(b.title || '')] };
+const view = { q: '', sort: 'new', group: '', who: '', open: new Set(), shown: {} };
+try { Object.assign(view, JSON.parse(localStorage.getItem('haha_media_view') || '{}')); } catch (e) {}
+const by = (value, way) => (a, b) => { const x = value(a), y = value(b); return x == null || y == null ? (x == null) - (y == null) : way * (x - y); }; // without a number: last
+const SORTS = {
+  new: ['Newest first', () => 0], most: ['Most played first', by(i => i.presses, -1)], end: ['Heard or seen to the end', (a, b) => by(i => i.finished / i.presses || 0, -1)(a, b) || b.presses - a.presses],
+  long: ['Longest to play first', by(i => i.seconds, -1)], short: ['Shortest to play first', by(i => i.seconds, 1)],
+  words: ['Longest written joke first', by(i => i.written, -1)], few: ['Shortest written joke first', by(i => i.written, 1)], title: ['A to Z', (a, b) => (a.title || '').localeCompare(b.title || '')]
+};
+// Ranges: the first one whose limit is above the number. Their order is the order of the sections.
+const range = (limits, unit) => n => { const at = limits.findIndex(l => n < l), i = at < 0 ? limits.length : at; return [i, !i ? `Under ${limits[0]} ${unit}` : at < 0 ? `${limits[i - 1]} ${unit} or more` : `${limits[i - 1]} to ${limits[i] - 1} ${unit}`]; };
+const GROUPINGS = {
+  seconds: ['Length', i => range([10, 15, 20, 30, 60], 'seconds')(Math.round(i.seconds))], written: ['Length of the written joke', i => i.written ? range([25, 50, 100, 200], 'words')(i.written) : [9, 'Not known']],
+  who: ['Voice or character', i => [0, i.performer || 'Not known']], category: ['Category', i => [0, i.category || 'No category']]
+};
+const options = (all, now) => Object.entries(all).map(([k, [n]]) => `<option value="${k}"${k === now ? ' selected' : ''}>${n}</option>`).join('');
+function setView(change) {
+  if ('group' in change) view.open = new Set();
+  Object.assign(view, change, { shown: {} });
+  try { localStorage.setItem('haha_media_view', JSON.stringify({ sort: view.sort, group: view.group })); } catch (e) {}
+  drawMedia();
+}
 async function showMedia(kind, who = '') {
   const at = $(kind + 'Body');
   if (!await needMedia(at)) return;
   who = decodeURIComponent(who);
-  if (view.who !== who || view.kind !== kind) Object.assign(view, { who, kind, q: '' }), shown = 60;
+  if (view.who !== who || view.kind !== kind) Object.assign(view, { who, kind, q: '', open: new Set(), shown: {} });
+  if (!SORTS[view.sort]) view.sort = 'new';
+  if (!GROUPINGS[view.group]) view.group = '';
   const one = kind === 'recordings' ? 'recording' : 'video', all = media.items.filter(i => i.kind === one), names = [...new Set(all.map(i => i.performer).filter(Boolean))].sort();
   at.innerHTML = `${one === 'recording' ? `<div class="pills" style="margin-bottom:12px"><a class="pill${who ? '' : ' on'}" href="#recordings">All</a>${names.map(n => `<a class="pill${n === who ? ' on' : ''}" href="#recordings/${encodeURIComponent(n)}">${esc(n)}</a>`).join('')}</div>` : ''}
-    <div class="toolbar"><input class="search-box" type="search" placeholder="Search title, description or ${one === 'video' ? 'character' : 'voice'}" aria-label="Search" value="${esc(view.q)}" oninput="view.q = this.value; shown = 60; drawMedia()"/>
-    <div class="pills" id="${kind}Sorts"></div></div><p class="d-soft" id="${kind}Found" role="status"></p><div class="m-list" id="${kind}List"></div><div class="pills" id="${kind}More" style="margin-top:14px"></div>`;
+    <div class="toolbar"><input class="search-box" type="search" placeholder="Search title, description or ${one === 'video' ? 'character' : 'voice'}" aria-label="Search" value="${esc(view.q)}" oninput="setView({ q: this.value })"/>
+      <label class="m-pick">Sort <select onchange="setView({ sort: this.value })">${options(SORTS, view.sort)}</select></label>
+      <label class="m-pick">Group by <select onchange="setView({ group: this.value })"><option value="">No groups</option>${options(GROUPINGS, view.group)}</select></label></div>
+    <div class="m-found"><p class="d-soft" id="${kind}Found" role="status"></p><div class="pills" id="${kind}Fold"></div></div><div id="${kind}List"></div>`;
   drawMedia();
 }
+// One list of cards, the first 60 of it until somebody asks for more
+const cards = (items, key) => { const n = view.shown[key] || 60; return `<div class="m-list">${items.slice(0, n).map(mediaCard).join('')}</div>${items.length > n ? `<div class="pills" style="margin-top:14px"><button class="pill" data-key="${esc(key)}" onclick="view.shown[this.dataset.key] = ${n + 60}; drawMedia()">Show more</button></div>` : ''}`; };
+let sections = [];
 function drawMedia() {
   const kind = view.kind, one = kind === 'recordings' ? 'recording' : 'video', q = view.q.trim().toLowerCase();
   const found = media.items.filter(i => i.kind === one && (!view.who || i.performer === view.who) && (!q || `${i.title} ${i.about} ${i.performer}`.toLowerCase().includes(q))).sort(SORTS[view.sort][1]);
   voicePlayer.pause();
-  $(kind + 'Sorts').innerHTML = Object.entries(SORTS).map(([k, [n]]) => `<button class="pill${view.sort === k ? ' on' : ''}" onclick="view.sort = '${k}'; drawMedia()">${n}</button>`).join('');
-  $(kind + 'Found').textContent = many(found.length, one);
-  $(kind + 'List').innerHTML = found.slice(0, shown).map(mediaCard).join('');
-  $(kind + 'More').innerHTML = found.length > shown ? `<button class="pill" onclick="shown += 60; drawMedia()">Show more</button>` : '';
+  $(kind + 'Found').textContent = `${many(found.length, one)}, ${length(found.reduce((a, i) => a + i.seconds, 0))} in all`;
+  const named = new Map();
+  if (view.group) for (const i of found) { const [place, name] = GROUPINGS[view.group][1](i); if (!named.has(name)) named.set(name, { place, name, items: [] }); named.get(name).items.push(i); }
+  sections = [...named.values()].sort((a, b) => a.place - b.place || a.name.localeCompare(b.name));
+  $(kind + 'Fold').innerHTML = view.group && found.length ? '<button class="pill" onclick="foldAll(true)">Open all</button><button class="pill" onclick="foldAll(false)">Close all</button>' : '';
+  $(kind + 'List').innerHTML = !view.group ? cards(found, '') : sections.map((s, n) => `<details class="m-group"${view.open.has(s.name) ? ' open' : ''} ontoggle="fold(this, ${n})"><summary><strong>${esc(s.name)}</strong><span>${many(s.items.length, one)}, ${length(s.items.reduce((a, i) => a + i.seconds, 0))}</span></summary><div>${view.open.has(s.name) ? cards(s.items, s.name) : ''}</div></details>`).join('');
 }
+// The cards of a section are made when it opens, so a long list stays quick
+function fold(at, n) {
+  const s = sections[n], inside = at.lastElementChild;
+  if (!s || at.open === view.open.has(s.name)) return;
+  view.open[at.open ? 'add' : 'delete'](s.name);
+  if (!at.open && inside.contains(playingBtn)) voicePlayer.pause();
+  inside.innerHTML = at.open ? cards(s.items, s.name) : '';
+}
+function foldAll(open) { view.open = new Set(open ? sections.map(s => s.name) : []); drawMedia(); }
 const toggle = (kind, name) => { const on = !media.off[kind + 's'].includes(name); return `<button class="switch" role="switch" aria-checked="${on}" data-kind="${kind}" data-name="${esc(name)}" onclick="flip(this)">${on ? 'On for new ones' : 'Off for new ones'}</button>`; };
 async function flip(btn) {
   const { kind, name } = btn.dataset, on = btn.getAttribute('aria-checked') !== 'true';
@@ -451,7 +489,7 @@ async function showVoices() {
   }).sort((a, b) => b.recs.length - a.recs.length || a.name.localeCompare(b.name));
   at.innerHTML = `<div class="m-list">${rows.map(({ name, recs, vids, cast }) => {
     const s = sums(recs), sample = recs.find(i => !i.removed_at) || vids[0];
-    return `<div class="m-card${media.off.voices.includes(name) ? ' off' : ''}">${sample ? playButton({ ...sample, performer: name }) : `<div class="m-pic">${esc(name[0])}</div>`}<div class="m-info"><strong>${esc(name)}</strong>
+    return `<div class="m-card${media.off.voices.includes(name) ? ' off' : ''}">${sample ? playButton({ ...sample, performer: name, art: null }) : `<div class="m-pic">${esc(name[0])}</div>`}<div class="m-info"><strong>${esc(name)}</strong>
       ${recs.length ? `<a class="m-who" href="#recordings/${encodeURIComponent(name)}">${many(recs.length, 'recording')}</a>, ${length(s.seconds)}` : ''}${recs.length && vids.length ? '<br/>' : ''}${vids.map(v => `${toVideo(v, `Voice of ${v.performer}`)}`).join('<br/>')}
       <small>${recs.length ? `Played ${many(s.plays, 'time')}${s.plays ? `, ${pct(s.ends, s.plays)} to the end` : ''}` : 'Only in a video so far'}</small>${toggle('voice', name)}</div></div>`;
   }).join('')}</div>`;

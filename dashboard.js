@@ -3,6 +3,7 @@
 const { pool } = require('./db');
 const { NUMBERS } = require('./counter');
 const { voices, characters, switchedOff, wishes } = require('./performers');
+const pics = require('./joke-pics.json'); // the two pictures visitors see while a recording plays
 const { cleanJoke } = require('./cleanup');
 
 const TODAY = "(NOW() AT TIME ZONE 'America/New_York')::date";
@@ -160,7 +161,7 @@ async function getItem(id) {
     SELECT COUNT(*) FILTER (WHERE quality > $1)::int + 1 AS place, COUNT(*)::int AS of FROM jokes WHERE quality IS NOT NULL AND is_archived = 0 AND is_low = 0`, [joke.quality]);
   const tidy = cleanJoke(joke);
   return {
-    joke, votes, seen, ends, places, media, listens, plays, stops, shares, reports, changes, actions, asks, wishes: wanted, brought: liked[0].n, rank: joke.quality === null ? null : rank,
+    joke, pics: pics[joke.external_id] || [], votes, seen, ends, places, media, listens, plays, stops, shares, reports, changes, actions, asks, wishes: wanted, brought: liked[0].n, rank: joke.quality === null ? null : rank,
     can_tidy: ['title', 'story', 'punchline'].some(k => (tidy[k] ?? '') !== (joke[k] ?? ''))
   };
 }
@@ -179,8 +180,9 @@ async function tidyJoke(id, updateJoke) {
 async function getMedia() {
   const [items, plays, off, switches] = await Promise.all([
     rowsOf(`
-      SELECT m.kind, m.file, m.performer, m.seconds, m.added_at, m.removed_at, j.id AS joke, COALESCE(j.safe_title, j.title) AS title,
-        COALESCE(s.data->>'idea', LEFT(j.story, 140)) AS about, j.is_archived = 0 AND j.is_held = 0 AND j.is_low = 0 AS on_site,
+      SELECT m.external_id, m.kind, m.file, m.performer, m.seconds, m.added_at, m.removed_at, j.id AS joke, COALESCE(j.safe_title, j.title) AS title,
+        COALESCE(s.data->>'idea', LEFT(j.story, 140)) AS about, j.category,
+        ARRAY_LENGTH(REGEXP_SPLIT_TO_ARRAY(TRIM(j.story || ' ' || COALESCE(j.punchline, '')), '\\s+'), 1) AS written, j.is_archived = 0 AND j.is_held = 0 AND j.is_low = 0 AS on_site,
         COALESCE(l.presses, 0) AS presses, COALESCE(l.finished, 0) AS finished
       FROM media_items m LEFT JOIN (SELECT DISTINCT ON (external_id) * FROM jokes WHERE external_id IN (SELECT external_id FROM media_items) ORDER BY external_id, is_archived, id) j ON j.external_id = m.external_id
       LEFT JOIN joke_scans s ON s.joke_id = j.id
@@ -192,6 +194,7 @@ async function getMedia() {
     rowsOf('SELECT kind, name, is_on, at FROM performer_switches ORDER BY id DESC')
   ]);
   const watched = new Map(plays.map(p => [p.joke_id, p]));
+  for (const i of items.filter(i => i.kind === 'recording')) i.art = pics[i.external_id]?.[0];
   for (const i of items.filter(i => i.kind === 'video')) {
     const { presses = 0, finished = 0 } = watched.get(i.joke) || {};
     Object.assign(i, { presses, finished });
