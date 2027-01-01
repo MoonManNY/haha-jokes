@@ -2069,9 +2069,9 @@ async function applyPutBack(list = putBackJokes) {
 async function moveStrongJokes(list = strongJokes) {
   const { rowCount } = await pool.query(`
     UPDATE jokes j SET is_nsfw = 1, nsfw_by = 'scan'
-    FROM unnest($1::int[], $2::text[]) AS s(id, title)
-    WHERE j.id = s.id AND j.title = s.title AND j.is_nsfw = 0 AND j.nsfw_by IS DISTINCT FROM 'admin'
-  `, [list.map(j => j.id), list.map(j => j.title)]);
+    FROM unnest($1::int[], $2::text[], $3::text[]) AS s(id, title, start)
+    WHERE j.id = s.id AND (j.title = s.title OR LEFT(j.story, LENGTH(s.start)) = s.start) AND j.is_nsfw = 0 AND j.nsfw_by IS DISTINCT FROM 'admin'
+  `, [list.map(j => j.id), list.map(j => j.title), list.map(j => j.start || null)]);
   return rowCount;
 }
 
