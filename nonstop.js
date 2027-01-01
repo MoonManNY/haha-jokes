@@ -64,7 +64,7 @@ function nonstopPage({ dad, site, heard = [], brand = HAHA }) {
 </div>
 <div id="groans" aria-hidden="true"></div>
 <div class="dad" id="dad" data-mood="talk" aria-hidden="true">${DAD}${MOM}</div>
-<button id="sound" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5q3.5 3.5 0 7M18 6q6 6 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Tap to hear Dad</span></button>
+<button id="sound" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5q3.5 3.5 0 7M18 6q6 6 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Dad is on mute. Tap him!</span></button>
 <nav class="bench">
 <button id="pause">Hold on, Dad</button>
 <button id="skip">Heard it</button>

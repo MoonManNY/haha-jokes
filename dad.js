@@ -297,6 +297,7 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <div id="toast" role="status"></div>
 <script type="application/json" id="sounds">${jsonForScript(sounds)}</script>
 <script src="/dad-files/dad.js"></script>
+<script src="/dad-files/to-nonstop.js"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`;
