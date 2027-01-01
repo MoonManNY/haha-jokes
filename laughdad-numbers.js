@@ -44,6 +44,7 @@ const ONE = { // one line each
     FROM (SELECT (logged_in_at AT TIME ZONE 'America/New_York')::date AS d FROM email_subscribers JOIN ld_first ON who = session_id WHERE logged_in_at IS NOT NULL) t`,
   // What people do with each part of the site
   parts: `SELECT ${[['front', '/dad'], ['car', '/dad/car'], ['game', '/dad/game'], ['nonstop', '/dad/nonstop']].map(([k, path]) => `COUNT(DISTINCT who) FILTER (WHERE kind = 'page' AND item = '${path}')::int AS ${k}`)},
+      COUNT(DISTINCT who) FILTER (WHERE kind = 'page' AND item ~ '^/dad/([a-z]+-dad-jokes|dad-jokes-for-[a-z]+)$')::int AS subjects, COUNT(*) FILTER (WHERE kind = 'punchline' AND place = 'subject')::int AS subject_jokes,
       COUNT(*) FILTER (WHERE kind = 'car_start')::int AS car_rides, COUNT(*) FILTER (WHERE kind = 'audio_end' AND place = 'car')::int AS car_jokes,
       COUNT(*) FILTER (WHERE kind = 'game_start')::int AS games, COUNT(*) FILTER (WHERE kind = 'game_end')::int AS games_won,
       COUNT(*) FILTER (WHERE kind = 'game_turn')::int AS turns, COUNT(*) FILTER (WHERE kind = 'game_turn' AND item = 'laughed')::int AS laughed,

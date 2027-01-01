@@ -9,7 +9,7 @@
 const { pool } = require('./db');
 
 const DAY = "(at AT TIME ZONE 'America/New_York')::date", TODAY = "(NOW() AT TIME ZONE 'America/New_York')::date";
-const ON_DAD = "kind = 'page' AND item ~ '^/dad(/(car|game|nonstop))?$'";
+const ON_DAD = "kind = 'page' AND item ~ '^/dad(/(car|game|nonstop|[a-z]+-dad-jokes|dad-jokes-for-[a-z]+))?$'";
 const MIN_VOTERS = 5;    // different people, before a joke moves
 const MIN_MINE = 3;      // ratings of a subject, before we believe that somebody likes it
 const ENOUGH = 30;       // people on each side, before the report calls something better or worse
@@ -25,8 +25,9 @@ const FEATURES = [
   { id: 'listen', name: 'Hear it out loud', used: "kind = 'audio_play' AND place = 'dad'", tip: ['These are better out loud. Dad does his own voice.', 'Hear the next one'] },
   { id: 'video', name: 'Videos', used: "kind = 'video_play' AND place = 'dad'", tip: ['Dad also made videos. He\'s very proud of the lighting.', 'Watch a video'] },
   { id: 'daily', name: 'Daily joke by email', used: "kind = 'dad_daily' AND item = 'on'", tip: ['Want one of these every morning? Dad is up early anyway.', 'Email me one a day'] },
-  { id: 'send', name: 'Send a joke', used: "kind = 'share' AND place IN ('dad', 'game', 'nonstop')", tip: ['Somebody you know deserves that one.', 'Send them this joke'] },
+  { id: 'send', name: 'Send a joke', used: "kind = 'share' AND place IN ('dad', 'game', 'nonstop', 'subject')", tip: ['Somebody you know deserves that one.', 'Send them this joke'] },
   { id: 'submit', name: 'Tell Dad a joke', used: "kind = 'dad_joke'", tip: ['Know a joke Dad doesn\'t? He\'ll say he does.', 'Tell Dad a joke'] },
+  { id: 'subjects', name: 'Pages by subject', used: "kind = 'punchline' AND place = 'subject'" },
   { id: 'club', name: 'Dad Joke Club', used: "kind = 'dad_club'" }
 ];
 const TIPS = FEATURES.filter(f => f.tip);
@@ -175,7 +176,7 @@ async function getReport(subjects = new Map(), names = {}) {
   const PEOPLE = `
     visits AS MATERIALIZED (SELECT session_id, ${DAY} AS d FROM events WHERE ${ON_DAD} AND session_id IS NOT NULL AND at > NOW() - INTERVAL '${PERIOD} days' GROUP BY 1, 2),
     first AS (SELECT session_id, MIN(d) AS d FROM visits GROUP BY 1),
-    heard AS (SELECT session_id, COUNT(DISTINCT joke_id)::int AS n FROM events WHERE kind = 'punchline' AND place IN ('dad', 'car', 'game', 'nonstop') AND at > NOW() - INTERVAL '${PERIOD} days' GROUP BY 1)`;
+    heard AS (SELECT session_id, COUNT(DISTINCT joke_id)::int AS n FROM events WHERE kind = 'punchline' AND place IN ('dad', 'car', 'game', 'nonstop', 'subject') AND at > NOW() - INTERVAL '${PERIOD} days' GROUP BY 1)`;
   // from: when to start counting. Only people whose days to come back are over
   const back = from => `EXISTS (SELECT 1 FROM visits v WHERE v.session_id = p.session_id AND v.d > ${from} AND v.d <= ${from} + ${BACK})`;
   const ripe = from => `${from} + ${BACK} < ${TODAY}`;

@@ -216,3 +216,9 @@ psql your_local_db < backup.sql
 - After the third rating of a visit Dad suggests something they haven't tried. What people take up is suggested more often. One visitor in five gets no suggestion, to compare with.
 - Report and one switch for all of it: /admin/laughdad/learn. The daily run can read it at /api/run/dad-learn.
 - **A new feature on the dad pages** goes in FEATURES in dad-learn.js (and in DO in public/dad-files/dad.js if Dad may suggest it), and its launch in LAUNCHES.
+
+### Dad jokes by subject, and Google (dad-subjects.js)
+- One page per subject, such as /animal-dad-jokes on LaughDad.com and /dad/animal-dad-jokes here. A page opens by itself with 15 jokes that fit; open pages are in the sitemap and under the tool chest. Both addresses name LaughDad.com as the original.
+- Keep the list short, and give every page its own words: Google holds masses of thin or nearly equal pages against a site.
+- public/google....html proves to Google Search Console that the sites are ours. It has to stay.
+- An address LaughDad.com doesn't know answers 404 (dad-files/lost.html).

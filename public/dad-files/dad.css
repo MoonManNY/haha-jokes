@@ -223,6 +223,12 @@ summary::-webkit-details-marker{display:none}
 .acts p{flex:1 1 100%;min-height:44px;display:flex;align-items:center}
 .hear{display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
 
+/* Links to the pages about one subject (dad-subjects.js) */
+.kinds-lead{margin:22px 0 12px;font-weight:700}
+.kinds{display:flex;flex-wrap:wrap;gap:9px}
+.kinds a{display:grid;place-items:center;min-height:46px;padding:6px 15px;border-radius:8px;background:var(--paper);color:var(--ink);font-weight:700;text-decoration:none;box-shadow:0 4px 0 rgba(0,0,0,.3)}
+.kinds a:hover{background:var(--tape)}.kinds a:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+
 .lunch{display:grid;gap:24px}
 .lunch .big{flex:none;min-width:200px}
 .sample{font-size:clamp(10.5px,3.3vw,14px);width:24.5em;transform:rotate(-2deg);box-shadow:0 5px 0 rgba(0,0,0,.25)}

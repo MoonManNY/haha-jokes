@@ -36,9 +36,10 @@ const { dadPage, dadMore, forKids, toldByMom, subjectOf, SUBJECTS } = require('.
 const { isDad } = require('./dad-list');
 const daily = require('./dad-daily');
 const learn = require('./dad-learn');
-const { HAHA, LAUGHDAD, brandOf, laughDadOnly } = require('./brands');
+const { HAHA, LAUGHDAD, brandOf, laughDadOnly, lost } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
+const { isSubject, openSubjects, subjectPage, subjectLinks } = require('./dad-subjects');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
@@ -2076,7 +2077,7 @@ app.get('/dad', async (req, res) => {
     const topic = topics.find(t => t.path === '/dad');
     if (!topic) return noDad(req, res, '/jokes');
     const more = moreDad(topic.jokes);
-    res.set('Cache-Control', 'no-cache').send(dadPage({ brand: brandOf(req),
+    res.set('Cache-Control', 'no-cache').send(dadPage({ brand: brandOf(req), kinds: subjectLinks(openSubjects(topic.jokes), brandOf(req)),
       dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null, byEmail: !!req.query.daily,
       today: (await dailyJoke().catch(err => console.warn('[Daily dad joke]', err.message)))?.id,
       more: more && `/api/dad/more?v=${more.version}` }));
@@ -2094,6 +2095,18 @@ for (const [address, page] of [['/dad/nonstop', nonstopPage], ['/dad/car', carPa
     const heard = [...new Set([...counted, ...(club ? club.heard : [])])];
     const taste = sid ? await learn.getTaste(sid, await dadSubjects()).catch(() => ({})) : {};
     res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, member: !!club, taste, brand: brandOf(req) }));
+  } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
+});
+// Dad jokes about one subject (dad-subjects.js)
+app.get('/dad/:slug([a-z-]+)', async (req, res, next) => {
+  const brand = brandOf(req), { slug } = req.params;
+  if (!isSubject(slug)) return brand === LAUGHDAD ? lost(res) : next();
+  try {
+    const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), subjects = topic ? openSubjects(topic.jokes) : [];
+    const subject = subjects.find(s => s.slug === slug);
+    // Not a lasting redirect: a page can close and open again as its number of jokes changes
+    if (!subject) return topic ? res.redirect(brand.dad) : noDad(req, res, '/jokes');
+    res.set('Cache-Control', 'no-cache').send(subjectPage({ subject, subjects, site: siteUrl(req), brand }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));
@@ -2114,7 +2127,7 @@ app.get('/sitemap.xml', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
     // Google gets the dad page from LaughDad.com only: the same page at two addresses would compete with itself
-    const pages = brandOf(req) === LAUGHDAD ? ['/', '/car', '/game'] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
+    const pages = brandOf(req) === LAUGHDAD ? ['/', '/car', '/game', ...openSubjects(topics.find(t => t.path === '/dad')?.jokes || []).map(s => `/${s.slug}`)] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}

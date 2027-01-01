@@ -155,6 +155,7 @@ ${part('Front page', num(u.front), u.listens ? `${many(u.listeners, 'person', 'p
 ${part('Car ride', num(u.car), u.car_rides ? `${many(u.car_rides, 'ride')}, ${(u.car_jokes / u.car_rides).toFixed(1)} jokes on each` : 'No rides yet')}
 ${part('First to laugh loses', num(u.game), u.games ? `${many(u.games, 'game')}, ${num(u.games_won)} played to the end. Somebody laughed at ${pct(u.laughed, u.turns)} of the jokes` : 'No games yet')}
 ${part("Dad Won't Stop", num(u.nonstop), d.nonstop.most ? `Most people last ${many(Math.round(d.nonstop.middle), 'joke')}. The longest: ${many(d.nonstop.most, 'joke')}` : 'Nobody has listened yet')}
+${part('Pages by subject', num(u.subjects), u.subject_jokes ? `${many(u.subject_jokes, 'punchline')} opened there` : 'No punchlines opened there yet')}
 ${part('Lunch box notes', num(u.lunch), u.sheets ? `${many(u.sheets, 'sheet')} printed, ${num(u.sheets * 6)} notes` : 'No notes printed yet')}
 ${part('Videos', num(u.watchers), u.watches ? `Played ${many(u.watches, 'time')}, ${pct(u.watched, u.watches)} to the end` : 'No videos played yet')}
 </tbody></table></div>
