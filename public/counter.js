@@ -84,7 +84,7 @@
       source: q.get('utm_source') || undefined, medium: q.get('utm_medium') || undefined, campaign: q.get('utm_campaign') || undefined,
       content: q.get('utm_content') || undefined, term: q.get('utm_term') || undefined, ad,
       share: q.get('s') || undefined, friend: q.has('from') || undefined, by_page: q.has('by') || undefined,
-      look: window.LOOK?.look, language: navigator.language, timezone: safe(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+      look: window.LOOK?.look || doc.documentElement.dataset.dadLook, look_how: doc.documentElement.dataset.how, language: navigator.language, timezone: safe(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
       hour: new Date().getHours(), screen: `${screen.width}x${screen.height}`, window: `${innerWidth}x${innerHeight}`, density: devicePixelRatio,
       touch: navigator.maxTouchPoints > 0, app: matchMedia('(display-mode: standalone)').matches || undefined,
       net: navigator.connection?.effectiveType, how: nav?.type, dark: matchMedia('(prefers-color-scheme: dark)').matches,

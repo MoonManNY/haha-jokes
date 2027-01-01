@@ -22,7 +22,7 @@
     .then(r => { if (!r.ok) throw 0; });
   // The same, but with the answer: { error } says what went wrong
   const ask = (url, body) => fetch(url, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Session-ID': sid }, body: body && JSON.stringify(body) })
-    .then(r => r.json()).catch(() => ({ error: 'There\'s no signal in the garage. Please try again.' }));
+    .then(r => r.json()).catch(() => ({ error: `There's no signal ${site.place}. Please try again.` }));
 
   let toastOff, busyUntil = 0;
   // Waits for the one that is there: a new level and a new day can come with the same joke
@@ -242,7 +242,7 @@
     } else el.closest('.acts').replaceChildren(make('p', '', 'Dad: ' + words));
     tell('rate', { joke: id, item: rating, how: 'button', groan: level || undefined });
     ask(`/api/jokes/${id}/rate`, { rating, groan: level || undefined, place: 'dad' })
-      .then(r => r.ok ? praise(r.rater) : toast('There\'s no signal in the garage. That one wasn\'t saved.'));
+      .then(r => r.ok ? praise(r.rater) : toast(`There's no signal ${site.place}. That one wasn't saved.`));
   }
 
   // ── Something they haven't tried ────────────────────────────

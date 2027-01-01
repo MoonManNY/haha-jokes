@@ -1,0 +1,246 @@
+/* Straight face: a studio portrait as big as the screen, the joke in huge letters, and white below it.
+   data-photo on #stage says which of the three dads tells this one (straight.js). Each brings his own wall. */
+@font-face{font-family:Archivo;src:url(straight/archivo.woff2) format('woff2');font-weight:500 800;font-stretch:84% 100%;font-display:swap}
+:root{--wall:#fff;--hole:#fff;--deep:#fff;--ink:#1a1710;--paper:#f2f2f0;--red:#b3321f;--red0:#b3321f;--red2:#fff;--red3:#fff;--tape:#e9bf58;--tape2:#e9bf58;
+  --wood:#1a1710;--wood2:#1a1710;--empty:#d9d9d5;--line:#d0d0cc;--line2:#767670;--display:Archivo,'Helvetica Neue',Arial,sans-serif;--body:Archivo,'Helvetica Neue',Arial,sans-serif;--mono:Archivo,'Helvetica Neue',Arial,sans-serif;
+  --bg:#e9bf58;--on-bg:#1a1710;--btn:#1a1710;--on-btn:#fff;--no:#fff;--on-no:#1a1710;--x:.72}
+[data-photo=b]{--bg:#cc4a34;--on-bg:#fff;--btn:#fff;--on-btn:#a32a19;--no:#5d150b;--on-no:#fff;--x:.735}
+[data-photo=c]{--bg:#83b8d3;--on-bg:#0d222e;--btn:#0d222e;--on-btn:#fff;--no:#fff;--on-no:#0d222e;--x:.745}
+html{overflow-x:hidden}
+body{background:#fff;color:var(--ink);font-size:1.0625rem}
+:focus-visible{outline:3px solid currentColor}
+[tabindex="-1"]:focus-visible{outline:0}
+h1,h2,.home,.need h2,.drawer h3,.manual h3,dialog h2,.turn,#row{font-weight:800;letter-spacing:-.025em}
+.home{font-weight:800;letter-spacing:-.02em}
+
+/* ── The photos ── */
+.photos img{display:none;position:absolute}
+.dad .who-dad,.dad[data-who=mom] .who-dad{display:block}
+#stage:not([data-photo]) .dad .serious.a,.room .dad .serious.a{display:block}
+.room .dad:is([data-mood=grin],[data-mood=proud]) .serious.a{display:none}
+.room .dad:is([data-mood=grin],[data-mood=proud]) .laughs.a{display:block}
+[data-photo] .dad img.a{display:none}
+[data-photo=a] .dad:not([data-mood=grin],[data-mood=proud]) .serious.a,[data-photo=b] .dad:not([data-mood=grin],[data-mood=proud]) .serious.b,[data-photo=c] .dad:not([data-mood=grin],[data-mood=proud]) .serious.c,
+[data-photo=a] .dad:is([data-mood=grin],[data-mood=proud]) .laughs.a,[data-photo=b] .dad:is([data-mood=grin],[data-mood=proud]) .laughs.b,[data-photo=c] .dad:is([data-mood=grin],[data-mood=proud]) .laughs.c{display:block}
+.laughs{animation:hit .38s cubic-bezier(.2,1.6,.4,1)}
+@keyframes hit{from{transform:scale(1.045)}}
+
+/* ── The front page ── */
+.front main,.front footer{max-width:none}.front main{padding:0}
+.front main>section:not(#stage),.front footer{padding-inline:max(var(--pad),calc(50% - 540px))}
+.front .top{position:absolute;z-index:4;top:0;left:0;right:0;max-width:none;min-height:64px;padding-inline:clamp(16px,4.4vw,72px);color:var(--on-top,var(--ink));pointer-events:none}
+.front .top>*,.front .top-right>*{pointer-events:auto}.front .top-right{pointer-events:none}
+.switch b{color:inherit;min-width:0}.switch{font-size:1rem}
+.front .club,.front .club.in{background:none;color:inherit;box-shadow:inset 0 0 0 2px currentColor;border-radius:22px}.club.in::before{color:inherit}
+#stage{--side:clamp(16px,4.4vw,72px);--big:clamp(40px,min(6.3vw,11.5vh),118px);background:var(--bg);color:var(--on-bg);min-height:100vh;min-height:100svh;overflow:clip;gap:0}
+#stage .wall{display:none}
+.sign{position:absolute;z-index:3;margin:0}
+.sign h1,.sign p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.quick{margin:0;max-width:none;gap:clamp(14px,1.9vw,28px)}
+.quick a,.quick .to-nonstop{display:flex;align-items:center;min-height:44px;padding:0;background:none;box-shadow:none;border-radius:0;color:inherit;font-weight:600;font-size:1.0625rem}
+.quick a:hover,.quick .to-nonstop:hover{background:none;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}.quick a:active{transform:none;box-shadow:none}
+.bubble{z-index:1;background:none;color:inherit;box-shadow:none;border-radius:0;padding:0;min-height:0;flex-flow:row wrap;align-items:center;gap:0 22px}
+.bubble::after{display:none}
+#tag,.mail-me{position:static;margin:0;transform:none;min-height:44px;color:inherit;font:600 1.0625rem/1.2 var(--body)}
+#tag{display:inline-flex;align-items:center;align-self:auto;background:none;box-shadow:none;text-shadow:none;letter-spacing:0;text-transform:none;padding:0}
+.said{margin:0;flex:1 0 100%;min-width:0;max-width:100%}
+.said .story,.long .said .story,.said .punch,.long .said .punch{font-family:var(--display);font-weight:800;font-stretch:84%;letter-spacing:-.032em;line-height:1;text-wrap:balance;color:inherit;font-size:var(--big);margin:0}
+#stage.told .said .story{font-size:max(19px,calc(var(--big)*.5));line-height:1.1;letter-spacing:-.02em;font-weight:600;margin-bottom:.4em}
+.said .wait,.said .picture{display:none}
+.said .punch:not(.wait):not([hidden]){animation:none}
+.why{flex:1 0 100%;border:0;margin-top:14px;padding:0;max-width:34em;font-size:1.0625rem}
+#stage .dad{margin:0}
+.mutter{font-weight:600;font-size:1.2rem}
+
+/* The buttons: one tap is a rating */
+.controls{background:none;box-shadow:none;margin:0;padding:0;z-index:2}
+.big,.plain,.room .big,.room .plain{border-radius:32px;box-shadow:none;font-weight:700}
+.big:active,.plain:active{transform:scale(.98);box-shadow:none}
+#answer{display:none}
+#stage :is(.big,.plain){background:var(--btn);color:var(--on-btn);min-height:60px;padding:0 32px;font-size:1.2rem}
+@media (hover:hover){#stage .row :is(#reply,.stone):hover,.gauge button:hover{opacity:.86}}
+#stage #listen{background:none;color:inherit;padding:0 6px;min-height:48px;font-size:1.0625rem;text-decoration:underline;text-underline-offset:5px}
+#stage.by-mail #listen{order:-1;background:var(--btn);color:var(--on-btn);text-decoration:none;min-height:60px;padding:0 32px;font-size:1.2rem}
+#stage.by-mail #reply{background:none;color:inherit;text-decoration:underline;text-underline-offset:5px;padding:0 6px;font-size:1.0625rem}
+.gauge,.acts .gauge{align-items:stretch;gap:8px;margin:0}
+.gauge i,.front .groan{display:none}
+.gauge span{min-height:0}
+#stage .gauge button,#stage .stone,.acts .gauge button,.acts button{flex:0 0 auto;display:flex;align-items:center;justify-content:center;min-height:50px;padding:0 18px;border-radius:25px;background:var(--btn);color:var(--on-btn);font-size:1.0625rem;font-weight:700;line-height:1.1}
+#stage .stone{background:var(--no);color:var(--on-no)}
+#stage[data-phase=done] .gauge button:not(.at){opacity:.4}
+.small-row button{font-weight:600}
+.tip{background:#fff;color:#1a1710;border-radius:22px;padding:18px 20px}.tip .go{background:#1a1710;color:#fff;border-radius:22px;padding:0 20px}
+
+/* A wide screen: the joke left, Dad right */
+@media (min-aspect-ratio:12/10){
+  #stage{display:flex;flex-direction:column;justify-content:center;gap:clamp(16px,3.2vh,32px);padding:84px 0 56px var(--side)}
+  .sign{top:10px;left:calc(var(--side) + 188px)}
+  .bubble,.controls{width:max(44vw,min(51vw,100vw - 76vh - var(--side)))}
+  #stage .dad{position:absolute;inset:0;height:auto;min-height:0;overflow:hidden;cursor:pointer}
+  #stage .photos img{inset:0;width:100%;height:100%;object-fit:cover;object-position:100% 30%}
+  .mutter{left:var(--side);right:auto;top:auto;bottom:20px;transform:none;text-align:left}
+  #stage .row{flex-wrap:wrap;justify-content:flex-start;align-items:center}
+  #stage .setup-row{gap:8px 24px}
+  #stage .row .big,#stage.by-mail #listen{flex:none}
+  #stage:not([data-phase=setup]) .controls{display:flex;flex-wrap:wrap;gap:8px;max-width:640px}
+  #stage .controls .tip{flex:1 0 100%;margin:0}
+  #stage .gauge,#stage .punch-row{display:contents}
+  #stage[data-phase=done] .punch-row{display:none}
+  #stage .stone{order:-1}
+  #stage .controls::after{content:"";flex:1 0 100%;order:1}
+  #stage :is(.small-row,.done-row){order:2;flex:0 0 auto;margin:0 20px 0 0;gap:0 26px}
+  #stage.tipping .gauge{display:none}
+}
+@media (min-aspect-ratio:12/10) and (max-aspect-ratio:16/10){
+  #stage .photos img{top:40px;height:calc(100% - 40px);-webkit-mask:linear-gradient(#0000,#000 9%);mask:linear-gradient(#0000,#000 9%)}
+}
+@media (min-aspect-ratio:12/10) and (max-width:899px){.sign{top:48px;left:var(--side)}#stage{padding-top:96px}}
+@media (min-aspect-ratio:12/10) and (max-height:500px){
+  .sign{top:0;left:calc(var(--side) + 188px)}.front .top{min-height:44px;padding-top:0}#stage{padding:46px 0 10px var(--side);gap:10px}.mutter,.switch span{display:none}.switch i{display:inline}
+  #stage .photos img{top:42px;height:calc(100% - 42px);-webkit-mask:linear-gradient(#0000,#000 9%);mask:linear-gradient(#0000,#000 9%)}
+  #stage :is(.big,.plain),#stage.by-mail #listen{min-height:48px}#stage .gauge button,#stage .stone{min-height:44px;padding:0 13px;font-size:1rem}
+}
+
+/* A phone or a tablet held upright: the joke on top, Dad below, and the buttons on his shirt */
+@media (max-aspect-ratio:12/10){
+  #stage{--h:min(64vh,118vw);--side:20px;--big:clamp(34px,min(11.4vw,6.6vh),84px);display:grid;grid-template:auto 1fr/minmax(0,1fr);padding-top:calc(100px + env(safe-area-inset-top))}
+  .front .top{min-height:56px;padding-inline:var(--pad)}
+  .front .club{border-radius:20px;min-height:40px}
+  .sign{top:calc(52px + env(safe-area-inset-top));left:var(--pad);right:var(--pad)}.quick{justify-content:space-between;gap:8px}.quick a{flex:none}
+  .bubble{grid-area:1/1;padding-inline:var(--pad)}
+  #stage .dad{grid-area:2/1;align-self:end;height:var(--h);min-height:0;overflow:visible;cursor:pointer}
+  #stage .photos img{bottom:0;height:100%;width:auto;max-width:none;left:calc(50vw - var(--h)*1.778*var(--x));-webkit-mask:linear-gradient(#0000,#000 16%),linear-gradient(to left,#0000,#000 5%);-webkit-mask-composite:source-in;mask:linear-gradient(#0000,#000 16%) intersect,linear-gradient(to left,#0000,#000 5%)}
+  .controls{grid-area:1/1/3/2;align-self:end;position:-webkit-sticky;position:sticky;bottom:0;padding:0 var(--pad) calc(12px + env(safe-area-inset-bottom));max-width:620px;width:100%;justify-self:center}
+  #stage .setup-row{flex-direction:column;align-items:center;gap:8px}
+  #stage .setup-row .big{width:100%;flex:none}#stage.by-mail #listen{width:100%;flex:none}
+  #stage .setup-row #listen,#stage .small-row,#stage.by-mail #reply{background:var(--bg);border-radius:24px;padding:0 20px;width:auto;min-height:44px}
+  #stage.by-mail .setup-row #listen{background:var(--btn);border-radius:32px;min-height:60px}
+  #stage[data-phase=punch]:not(.tipping) .controls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  #stage[data-phase=punch] :is(.gauge,.punch-row){display:contents}
+  #stage .gauge button,#stage .stone{padding:0 4px;font-size:1rem;order:1}
+  #stage .stone{order:0}
+  #stage[data-phase=punch] :is(.small-row,.done-row){order:2;grid-column:1/-1}
+  #stage[data-phase=done] .gauge{display:none}
+  #stage .small-row{justify-self:center;width:max-content;max-width:100%;margin:8px auto 0;flex-wrap:nowrap;gap:20px}#stage[data-phase=punch] .small-row{margin-top:1px}
+  .mutter{display:none}
+  [data-phase=done] .mutter{display:block;left:var(--pad);right:var(--pad);top:auto;bottom:146px;transform:none;margin:auto;width:max-content;max-width:calc(100% - 2*var(--pad));padding:10px 18px;border-radius:22px;background:var(--bg);color:var(--on-bg);text-align:center}
+  .tipping .mutter{display:none}
+}
+@media (max-aspect-ratio:12/10) and (max-height:700px){#stage{--h:min(56vh,118vw);padding-top:92px}}
+@media (max-width:360px){.quick a,.quick .to-nonstop{font-size:1rem}}
+/* One thing at a time: first the joke, then what to do with it */
+#stage[data-phase=setup] .small-row{display:none}
+/* After the punchline "Tell me another" is there at once, for whoever doesn't want to rate */
+#stage[data-phase=punch] .done-row{display:flex}
+#stage[data-phase=punch] #again{flex:none;background:none;color:inherit;min-height:44px;padding:0;font-size:1.0625rem;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+@media (max-aspect-ratio:12/10){#stage[data-phase=punch] .done-row{justify-self:center}#stage[data-phase=punch] #again{background:var(--bg);border-radius:24px;padding:0 20px}}
+
+/* ── Below the photo: white, and the three walls come back as blocks of color ── */
+#stage+.need{margin:0;padding-top:64px;border:0;box-shadow:none}
+.need+section{margin-top:64px}section+section{margin-top:84px}
+.need h2,h2 .label,h2 .label.red{font:800 clamp(1.7rem,6.4vw,2.7rem)/1.05 var(--display);font-stretch:84%;letter-spacing:-.03em}
+h2 .label,h2 .label.red{background:none;color:inherit;box-shadow:none;text-shadow:none;text-transform:none;padding:0}
+.label,.label.red{background:none;color:inherit;box-shadow:none;text-shadow:none;text-transform:none;letter-spacing:0;font-size:1.0625rem;padding:0}
+.lead{margin:10px 0 24px}
+.needs{gap:12px;margin-top:22px}
+.needs>*,.needs .to-nonstop{--c:#e9bf58;background:var(--c);color:#1a1710;box-shadow:none;border-radius:20px;min-height:112px;padding:18px 20px}
+.needs>:nth-child(3n+2){--c:#f0a493}.needs>:nth-child(3n){--c:#a9d0e3}
+.needs button{display:flex;flex-direction:column;justify-content:flex-start}
+.needs>:hover{background:var(--c);filter:brightness(.95)}.needs>:active{box-shadow:none;transform:scale(.985)}
+.needs b{font-weight:800;font-size:1.4rem;letter-spacing:-.02em;margin-bottom:4px}.needs .handle,.drawer .handle{display:none}
+.needs .to-nonstop{grid-column:auto;--c:#a9d0e3}
+@media (min-width:900px){.needs{grid-template-columns:repeat(3,1fr)}}
+.measure{margin-top:0}.case{background:#1a1710;color:#fff;border:0;border-radius:50%;width:60px;height:60px}.case b{font-weight:800}
+.track{align-self:center;height:14px;margin:0 0 0 14px;border-radius:7px;background:#ebebe7}.tape{background:#e9bf58;border:0;border-radius:7px}
+#level b,#row{color:inherit}.days{border-top:1px solid var(--line)}
+#week li{border:0;background:#ebebe7;border-radius:50%;flex:0 0 44px;font-size:.75rem;color:#55554f}#week .on{background:#1a1710;color:#fff}
+@media (max-width:380px){#week{gap:4px}#week li{flex-basis:38px;height:38px}}
+.reel video{border:0;border-radius:18px}
+.chest{background:none;box-shadow:none;border-radius:0;padding:0;gap:0;border-top:2px solid var(--ink)}
+.drawer{border-bottom:1px solid var(--line)}
+.drawer>summary{background:none;box-shadow:none;border-radius:0;min-height:68px;padding:10px 0;justify-content:space-between}
+.drawer>summary .label{font:800 1.4rem/1.15 var(--display);letter-spacing:-.02em}
+.drawer>summary::after{content:"";flex:none;width:12px;height:12px;margin-right:6px;border:solid;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-3px,-3px)}
+.drawer[open]>summary::after{transform:rotate(225deg) translate(-3px,-3px)}
+.drawer[open]>summary{margin:0}.drawer h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.drawer .notes{padding-bottom:26px}
+.note{border-radius:18px;padding:20px}.note .story{font-size:1.15rem;font-weight:600}.note .punch{color:inherit;font-weight:800;font-size:1.45rem;line-height:1.15;letter-spacing:-.02em}
+.reveal>summary{border:0;border-radius:24px;background:#1a1710;color:#fff;min-height:48px}.reveal>summary:hover{background:#3a362b}
+.acts,.acts .gauge{flex-wrap:wrap}.front .acts .gauge{display:contents}
+.acts .gauge button,.acts button{min-height:44px;padding:0 14px;font-size:1rem;background:#1a1710;color:#fff}.acts .gauge .at{font-weight:700}
+.acts .stone{order:-1}.acts .stone,.acts button:first-child:not([data-level]){background:#fff;color:#1a1710;box-shadow:inset 0 0 0 2px #1a1710}
+.acts .groan,.acts .groan:hover{background:#1a1710;color:#fff;flex:0 0 auto}
+.acts .send,.acts button.send{background:none;color:inherit;text-decoration:underline;text-underline-offset:4px;order:2}
+.kinds a{background:var(--paper);box-shadow:none;border-radius:23px;padding:6px 18px}.kinds a:active{box-shadow:none}
+.lunch .big,.yours .big,dialog .big{min-height:58px;background:#1a1710;color:#fff}
+.sample{transform:none;box-shadow:0 10px 30px rgba(0,0,0,.16)}
+.slip .face-photo{border-radius:.5em .5em 0 0}
+.manual{border-radius:0;padding-block:64px;background:#a9d0e3;color:#0d222e}.manual li::marker{color:inherit}.manual h3{font-size:1.6rem}
+.front main>section.yours{padding-bottom:84px}.yours+.manual{margin-top:0}
+#verdict .quote{color:inherit}
+textarea,input{border-color:#767670;border-radius:14px}
+dialog{background:#fff;border-radius:24px}dialog::backdrop{background:rgba(20,18,12,.6)}dialog :focus-visible,.yours form :focus-visible{outline-color:#1a1710}dialog #boxTitle{outline:0}
+.way{border-color:var(--line);border-radius:18px}#byEmail{background:#1a1710;border-color:#1a1710;color:#fff}
+.card{border:0;background:#e9bf58;border-radius:20px}.card .face{width:128px;right:0;top:auto;bottom:92px}.card .face svg{border-radius:0}.card dl{border-top:1px solid #1a1710}.card dd{color:inherit;font-weight:800}.card .face{top:14px;right:14px;bottom:auto}.card .face svg{border-radius:14px}
+#nameForm .plain{background:#1a1710;color:#fff;box-shadow:none}
+#toast{color:#fff;background:#1a1710;border-radius:24px}
+
+/* ── The car ride and the game: one dad and his wall ── */
+.room{background:var(--bg);color:var(--on-bg)}
+.room[data-here$=game]{--bg:#83b8d3;--on-bg:#0d222e;--btn:#0d222e;--x:.745}
+.room h1,.turn{font-stretch:84%;letter-spacing:-.035em;line-height:1}
+.room .dad{--h:max(36vh,250px);flex:1 0 var(--h);min-height:0;max-height:none;height:var(--h);overflow:visible;margin:0 calc(50% - 50vw);width:100vw}
+.room .photos{position:absolute;inset:0;overflow:hidden}
+.room .photos img{top:0;height:175%;width:auto;max-width:none;left:50%;transform:translateX(calc(var(--x)*-100%));-webkit-mask:linear-gradient(#0000,#000 14%),linear-gradient(to left,#0000,#000 9%),linear-gradient(to right,#0000 10%,#000 54%);-webkit-mask-composite:source-in,source-in;mask:linear-gradient(#0000,#000 14%) intersect,linear-gradient(to left,#0000,#000 9%) intersect,linear-gradient(to right,#0000 10%,#000 54%)}
+.room .laughs{animation:none}
+.room .foot,.room .rules{position:relative;z-index:1}
+.room .big{background:var(--btn);color:var(--on-btn)}.room .plain{background:#fff;color:#1a1710}
+.room[data-here$=game] .dad .serious.a,.room[data-here$=game] .dad .laughs.a{display:none}
+.room[data-here$=game] .dad:not([data-mood=grin],[data-mood=proud]) .serious.c,.room[data-here$=game] .dad[data-mood=grin] .laughs.c{display:block}
+.picks button{background:rgba(255,255,255,.45);border-radius:22px}.picks [aria-pressed=true]{background:#fff;border-color:#1a1710}
+.rules li::marker,.score b{color:inherit}.score div{background:rgba(255,255,255,.4);border-radius:20px}.score .now{border-color:currentColor}.score b{font-weight:800}
+.room .bubble{display:block;margin:24px 0}.room .said .story{font-size:clamp(1.9rem,8.4vw,2.8rem);margin-bottom:.6em}.room .said .punch{font-size:clamp(1.7rem,7.4vw,2.5rem)}
+
+/* ── Dad jokes about one subject ── */
+.subject main{max-width:none;padding:0}
+.subject .top{max-width:none;background:var(--bg);padding-inline:max(var(--pad),calc(50% - 540px))}
+.subject main>*{padding-inline:max(var(--pad),calc(50% - 540px))}
+.hello{background:var(--bg);border:0;box-shadow:none;grid-template-columns:minmax(0,1fr) clamp(120px,32vw,300px)}
+.hello .face{order:2}.hello .face svg{-webkit-mask:linear-gradient(#0000,#000 14%),linear-gradient(to right,#0000,#000 9%);-webkit-mask-composite:source-in;mask:linear-gradient(#0000,#000 14%) intersect,linear-gradient(to right,#0000,#000 9%)}
+.hello h1{font-stretch:84%;letter-spacing:-.035em;line-height:.98}
+.hello>div:last-child{align-self:center;padding:24px 0 32px}
+main .hello+section{margin-top:36px}
+.next a,.subject main .big{background:#1a1710;color:#fff;padding-inline:28px}
+.next{padding-block:10px}
+.note .hear.on{color:inherit}
+.aside{color:inherit}.box button.main{background:#1a1710;border-color:#1a1710}
+
+/* ── Nonstop: every joke another dad, and no cartoons ── */
+#show{--ray:transparent;--x:.72;--dad:min(44vh,100vw)}
+#show,#show[data-scene="3"],#show[data-scene="6"]{--bg:#e9bf58;--ray:#f0cf7c;--fg:#1a1710;--hot:#1a1710}
+#show[data-scene="1"],#show[data-scene="4"]{--bg:#cc4a34;--ray:#d8604b;--fg:#fff;--hot:#fff;--x:.735}
+#show[data-scene="2"],#show[data-scene="5"]{--bg:#83b8d3;--ray:#9ccadf;--fg:#0d222e;--hot:#0d222e;--x:.745}
+#show .rays,#show .picture{display:none}
+#scene{grid-template-rows:minmax(0,1fr)}
+#words{text-align:left}#words p{font-stretch:84%;letter-spacing:-.025em;font-weight:600}#words .last{font-weight:800;letter-spacing:-.03em}
+#show header a{font-weight:800}
+#show .dad{margin:0;min-width:0}
+#show .photos img{bottom:0;height:100%;width:auto;max-width:none;left:calc(50vw - var(--dad)*1.778*var(--x));-webkit-mask:linear-gradient(#0000,#000 16%),linear-gradient(to left,#0000,#000 5%);-webkit-mask-composite:source-in;mask:linear-gradient(#0000,#000 16%) intersect,linear-gradient(to left,#0000,#000 5%)}
+#show .dad .photos img.a{display:none}
+#show:is([data-scene="0"],[data-scene="3"],[data-scene="6"]) .dad:not([data-mood=grin]) .serious.a,#show:is([data-scene="1"],[data-scene="4"]) .dad:not([data-mood=grin]) .serious.b,#show:is([data-scene="2"],[data-scene="5"]) .dad:not([data-mood=grin]) .serious.c,
+#show:is([data-scene="0"],[data-scene="3"],[data-scene="6"]) .dad[data-mood=grin] .laughs.a,#show:is([data-scene="1"],[data-scene="4"]) .dad[data-mood=grin] .laughs.b,#show:is([data-scene="2"],[data-scene="5"]) .dad[data-mood=grin] .laughs.c{display:block}
+.bench{background:var(--bg);border:0}.bench button{border-radius:24px;box-shadow:none;background:#fff;color:#1a1710}.bench .main{background:#1a1710;color:#fff}.bench button:active{box-shadow:none}
+#sound,#goOn{box-shadow:none;border-radius:32px}#sound{background:#1a1710;color:#fff;left:var(--pad);right:var(--pad);bottom:calc(var(--bench) + 10px);margin:auto}
+#groans span{box-shadow:none;border-radius:1em;font-weight:800}
+#cover[data-kind]{background:#1a1710;color:#fff;border:0}#cover[data-kind=tape]{background:#e9bf58;color:#1a1710}#cover[data-kind=drawer]{background:#cc4a34}#cover[data-kind=paint]{background:#83b8d3;color:#0d222e}
+#cover[data-kind] i:nth-child(n){display:none}#cover[data-kind=shirt].in,#cover[data-kind=paint].in{animation:from-right .42s cubic-bezier(.3,.9,.4,1) both}#cover[data-kind=shirt].out{animation:fade .3s both}
+#line,#heldText{font-weight:800;font-stretch:84%;letter-spacing:-.03em}#cover[data-kind=shirt] #line{text-shadow:none}
+@media (min-aspect-ratio:1/1){
+  #show{--dad:100vh;grid-template-columns:minmax(0,56vw) minmax(0,1fr)}
+  #show{grid-template:"head dad" auto "scene dad" minmax(0,1fr) "bench dad" var(--bench)/minmax(0,56vw) minmax(0,1fr)}
+  #show .dad{position:absolute;inset:0;z-index:0;height:auto}#show .photos img{inset:0;left:0;width:100%;height:100%;object-fit:cover;object-position:100% 30%;-webkit-mask:none;mask:none}
+  #show header,#scene{position:relative;z-index:1}.bench{background:none;justify-content:flex-start}
+  #count{display:none}
+  #sound{left:var(--pad);right:auto;margin:0;bottom:calc(var(--bench) + 18px)}
+}
+@media (prefers-reduced-motion:reduce){.laughs{animation:none}}

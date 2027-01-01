@@ -3,6 +3,7 @@
 // everything here counts what happened at laughdad.com and nothing else. It needs no tables of its own: each page
 // somebody opens there says so (site in public/counter.js), and everything that happens on a page carries its number.
 const { pool } = require('./db');
+const { LOOK_SCORES } = require('./dad-looks/switch');
 
 const PERIODS = [1, 7, 30, 90]; // days, today included
 const TODAY = "(NOW() AT TIME ZONE 'America/New_York')::date";
@@ -77,6 +78,7 @@ const LISTS = {
   worst: `SELECT ${NAME}, COUNT(*)::int AS n, COUNT(*) FILTER (WHERE level = 0)::int AS part FROM (${VOTES}) v JOIN jokes j ON j.id = joke_id WHERE ${NOW_} AND level IS NOT NULL
     GROUP BY j.id HAVING COUNT(*) FILTER (WHERE level = 0) * 2 >= COUNT(*) ORDER BY (SUM(level) + 6.0) / (COUNT(*) + 3), 3 DESC, 1 LIMIT 8`,
   shared: `SELECT ${NAME}, COUNT(*)::int AS n FROM ld JOIN jokes j ON j.id = joke_id WHERE ${NOW_} AND kind = 'share' GROUP BY j.id ORDER BY 3 DESC, 1 LIMIT 8`,
+  look_scores: LOOK_SCORES,
   ways: top(TIMES, ['share']),
   videos: `SELECT j.id AS joke, COALESCE(j.safe_title, j.title) AS name, COUNT(*) FILTER (WHERE kind = 'video_play' AND ${PLAY})::int AS n, COUNT(*) FILTER (WHERE kind = 'video_end')::int AS part
     FROM ld JOIN jokes j ON j.id = joke_id WHERE ${NOW_} AND kind IN ('video_play', 'video_end') GROUP BY j.id ORDER BY 3 DESC, 1 LIMIT 8`,
