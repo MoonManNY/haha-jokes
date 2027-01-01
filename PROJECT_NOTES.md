@@ -53,6 +53,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] HTTP Basic Auth (set `ADMIN_PASSWORD` in Railway)
 - [x] Dashboard (`dashboard.js`, `public/admin-dashboard.js`): key numbers, a page for every joke, recording and video, history. Every section with `data-menu` gets its own page
 - [x] Voices and characters (`performers.js`, `characters.json`) can be switched off. Read `/api/performers/off` before making a new recording or video. A new video in `joke-video.json` needs `character`, `voice` and `words`
+- [x] LaughDad.com has its own dashboard at /admin/laughdad (`laughdad-numbers.js`, `admin/laughdad.html`): only what happens at laughdad.com, read from `events`. Kept apart from the HaHa admin page, so that it can move to an admin of its own
 - [x] Stats dashboard (total jokes, ratings, subscribers, open reports)
 - [x] Joke management — edit, delete, approve
 - [x] Reports section — view, resolve, edit/delete reported jokes
