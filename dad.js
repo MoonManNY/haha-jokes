@@ -140,6 +140,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <div class="sign">
 <h1>The best dad jokes</h1>
 <p>He knows them all by heart.</p>
+<nav class="quick" aria-label="Choose a page"><a href="${brand.car}">Car ride</a><a href="${brand.game}">Game</a><a href="#lunchTitle">Lunch box</a><a class="to-nonstop" href="${brand.nonstop}">Nonstop</a></nav>
 </div>
 <div class="bubble">
 <span class="label" id="tag">${sent ? 'Somebody sent you this' : "Today's dad joke"}</span>

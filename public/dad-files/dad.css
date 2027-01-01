@@ -100,6 +100,13 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .gauge>:nth-child(1){--c:#f6ca16}.gauge>:nth-child(2){--c:#f8b218}.gauge>:nth-child(3){--c:#f5951d}.gauge>:nth-child(4){--c:#ef7420}.gauge>:nth-child(5){--c:#e8503a}
 .gauge>:nth-child(2) i{height:13px}.gauge>:nth-child(3) i{height:18px}.gauge>:nth-child(4) i{height:23px}.gauge>:nth-child(5) i{height:28px}
 
+/* The same choices on the first screen, for whoever doesn't scroll */
+.quick{display:flex;gap:7px;margin-top:10px;max-width:440px}
+.quick a{flex:1 1 auto;display:grid;place-items:center;min-height:46px;padding:4px 7px;border-radius:8px;background:linear-gradient(#cf3338,var(--red));box-shadow:inset 0 2px rgba(255,255,255,.25),0 4px 0 #5f1014;font-weight:700;font-size:min(1.08rem,4.5vw);text-decoration:none;white-space:nowrap}
+.quick a:hover{background:#cf3338}.quick a:active{transform:translateY(3px);box-shadow:0 1px 0 #5f1014}
+.quick .to-nonstop{background:var(--tape);color:var(--ink);box-shadow:0 4px 0 #b38e00}.quick .to-nonstop:hover{background:#ffd92e}
+@media (max-width:639px){.sign>p{display:none}.sign{margin-bottom:26px}.bubble{min-height:186px}}
+
 /* What do you need a joke for? Four drawers that lead to the rest of the garage */
 #stage+.need{margin-top:22px}.need+section{margin-top:34px}
 .need h2{font:400 clamp(1.1rem,5.7vw,2rem)/1.1 'Alfa Slab One',serif}
