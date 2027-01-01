@@ -26,7 +26,7 @@ const others = Object.keys(LOOKS).filter(id => id !== 'garage');
 test('a look changes drawings, the stylesheet and a few words, and nothing else', () => {
   // What is left without the clothes has to be the same page
   const bare = (html, look) => {
-    for (const [from, to] of [[/<svg class="(who-dad|who-mom|tools|sun|ears)[\s\S]*?<\/svg>/g, ''], [/<svg viewBox="82[\s\S]*?<\/svg>/g, ''], [/<div class="wall"[\s\S]*?<\/div>\n<div class="sign">/, '<div class="sign">'],
+    for (const [from, to] of [[/<svg class="(who-dad|who-mom|tools|sun|ears)[\s\S]*?<\/svg>/g, ''], [/<svg viewBox="82[\s\S]*?<\/svg>/g, ''], [/<div class="who-dad photos">.*?<\/div>/g, ''], [/<svg class="face-photo".*?<\/svg>/g, ''], [/<script src="\/dad-files\/looks\/[^>]*><\/script>\n?/g, ''], [/<div class="wall"[\s\S]*?<\/div>\n<div class="sign">/, '<div class="sign">'],
       [/<link rel="(preload|stylesheet)"[^>]*>\n?/g, ''], [/<meta name="theme-color"[^>]*>/, ''], [/ data-(dad-look|how|place)="[^"]*"/g, ''], [/<p class="looks">.*<\/p>\n/, '']]) html = html.replace(from, to);
     return html.replaceAll(look.back, 'BACK').replaceAll(look.chest, 'CHEST').replace(/\n+/g, '\n');
   };
@@ -34,7 +34,7 @@ test('a look changes drawings, the stylesheet and a few words, and nothing else'
 });
 
 test('every Dad and Mom can move, talk and be zoomed in on', () => {
-  for (const [id, look] of Object.entries(LOOKS)) {
+  for (const [id, look] of Object.entries(LOOKS).filter(([, l]) => !l.FACE)) {
     for (const who of ['DAD', 'MOM']) {
       for (const part of ['m-tell', 'm-flat', 'm-open', 'brow-l', 'brow-r', 'eyes', 'head', 'arm-right']) assert.match(look[who], new RegExp(`class="[^"]*\\b${part}\\b`), `${id} ${who} ${part}`);
       assert.ok(look[who].includes('viewBox="0 0 320 420"'), id);
@@ -45,11 +45,23 @@ test('every Dad and Mom can move, talk and be zoomed in on', () => {
   }
 });
 
+test('a look with photos has them all, and every mood shows exactly one dad', () => {
+  const look = LOOKS.straight, sheet = css('straight');
+  const shown = [...(look.DAD + look.FACE).matchAll(/(?:src|href)="\/dad-files\/([^"]+)"/g)].map(m => m[1]);
+  assert.strictEqual(new Set(shown).size, 7);
+  for (const f of shown) assert.ok(fs.statSync(path.join(files, f)).size < 130e3, f);
+  for (const d of ['a', 'b', 'c']) for (const [face, when] of [['serious', ':not([data-mood=grin],[data-mood=proud])'], ['laughs', ':is([data-mood=grin],[data-mood=proud])']])
+    assert.ok(sheet.includes(`[data-photo=${d}] .dad${when} .${face}.${d}`), d + face);
+  // The printed lunch notes copy an svg
+  assert.match(look.FACE, /^<svg/);
+});
+
 test('the files of every look are there, and no look prints, hides or loads anything by itself', () => {
   for (const id of others) {
     const sheet = css(id);
+    if (LOOKS[id].script) assert.ok(fs.existsSync(path.join(files, `looks/${id}.js`)), id);
     for (const f of LOOKS[id].fonts) assert.ok(fs.existsSync(path.join(files, f + '.woff2')), f);
-    for (const [, f] of sheet.matchAll(/url\(([\w-]+\.woff2)\)/g)) assert.ok(fs.existsSync(path.join(files, 'looks', f)), f);
+    for (const [, f] of sheet.matchAll(/url\(([\w/-]+\.woff2)\)/g)) assert.ok(fs.existsSync(path.join(files, 'looks', f)), f);
     assert.doesNotMatch(sheet, /@media print|@import|https?:\/\/(?!www\.w3\.org)|!important/, id);
     // The punchline stays covered until somebody asks for it
     assert.doesNotMatch(sheet, /\.wait[^,{]*\{[^}]*visibility|\[hidden\]\)?[^{]*\{[^}]*(display|visibility)/, id);
@@ -66,16 +78,16 @@ test('who gets which look', () => {
   };
   // Only the garage is open until John switches on another
   assert.deepStrictEqual(visit('/'), { look: ['garage', 'given'], set: {} });
-  assert.deepStrictEqual(visit('/', 'dad_look=comics'), { look: ['garage', 'given'], set: {} });
-  assert.deepStrictEqual(visit('/?joke=5&look=comics'), { look: null, set: { dad_try: ['comics', false] }, to: '/?joke=5' });
-  assert.deepStrictEqual(visit('/', 'a=b; dad_try=comics').look, ['comics', 'try']);
-  assert.deepStrictEqual(visit('/?look=garage', 'dad_try=comics'), { look: null, set: { dad_look: ['garage.picked', true], dad_try: null }, to: '/' });
+  assert.deepStrictEqual(visit('/', 'dad_look=straight'), { look: ['garage', 'given'], set: {} });
+  assert.deepStrictEqual(visit('/?joke=5&look=straight'), { look: null, set: { dad_try: ['straight', false] }, to: '/?joke=5' });
+  assert.deepStrictEqual(visit('/', 'a=b; dad_try=straight').look, ['straight', 'try']);
+  assert.deepStrictEqual(visit('/?look=garage', 'dad_try=straight'), { look: null, set: { dad_look: ['garage.picked', true], dad_try: null }, to: '/' });
   assert.deepStrictEqual(visit('/?look=constructor').look, ['garage', 'given']);
-  assert.strictEqual(visit('//evil.example/?look=comics').to, '/');
-  assert.ok(!isLook('constructor') && isLook('show'));
+  assert.strictEqual(visit('//evil.example/?look=straight').to, '/');
+  assert.ok(!isLook('constructor') && isLook('straight'));
 });
 
 test('a page that is a file gets the look too', () => {
-  const html = dress('<html lang="en">\n<meta name="theme-color" content="#245a61"/></head>', wear('show', 'given'));
-  assert.match(html, /data-dad-look="show"[\s\S]*#3d1f10[\s\S]*looks\/show\.css/);
+  const html = dress('<html lang="en">\n<meta name="theme-color" content="#245a61"/></head>', wear('straight', 'given'));
+  assert.match(html, /data-dad-look="straight"[\s\S]*#e9bf58[\s\S]*looks\/straight\.css/);
 });

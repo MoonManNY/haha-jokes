@@ -10,7 +10,7 @@ const { asShown } = require('./whole');
 const { audioFor } = require('./joke-audio');
 const { plain } = require('./share-image');
 const { forKids, toldByMom } = require('./dad');
-const { GARAGE, lookHead } = require('./dad-looks');
+const { GARAGE, lookHead, faceOf } = require('./dad-looks');
 const { HAHA, LAUGHDAD } = require('./brands');
 
 const MIN_JOKES = 15; // fewer is a thin page
@@ -141,7 +141,7 @@ ${dataForGoogle({ '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListI
 <header class="top"><a class="home" href="${brand.dad}">${brand.name}</a><a class="garage" href="${brand.dad}">${look.back}</a></header>
 <main>
 <section class="hello">
-<div class="face" aria-hidden="true">${look.DAD.replace('viewBox="0 0 320 420"', 'viewBox="82 42 176 236"')}</div>
+<div class="face" aria-hidden="true">${faceOf(look, '82 42 176 236')}</div>
 <div><h1>${esc(subject.h1)}</h1>
 <p>${esc(subject.intro)}</p></div>
 </section>

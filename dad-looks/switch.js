@@ -1,6 +1,6 @@
 // Which look of the dad pages a visitor sees. The open ones are switched on at /admin/laughdad. With more than one
 // open, a new visitor gets one by chance and keeps it, and the pages note it (public/counter.js), so that the
-// dashboard can compare them. ?look=comics picks an open look for good. A look that isn't open is only tried on:
+// dashboard can compare them. ?look=straight picks an open look for good. A look that isn't open is only tried on:
 // it stays until the browser closes, for whoever has the link, and is not compared.
 const crypto = require('crypto');
 const { pool } = require('../db');

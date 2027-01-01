@@ -10,7 +10,7 @@ const { safeTitle } = require('./titles');
 const { audioFor, clips } = require('./joke-audio');
 const { videoFor, isDadVideo } = require('./joke-video');
 const { plain } = require('./share-image');
-const { GARAGE, lookHead, lookFooter } = require('./dad-looks');
+const { GARAGE, lookHead, lookFooter, faceOf } = require('./dad-looks');
 const { HAHA, LAUGHDAD } = require('./brands');
 
 // What Google shows as the name of the site, with its logo
@@ -73,7 +73,7 @@ function todaysJoke(jokes, now = new Date()) {
 // A note for the lunch box. Folded in half, Dad is on the front and the punchline on the back, which is why
 // that half is upside down. The page shows one, and dad-files/dad.js makes the printed sheet out of copies of it.
 const logo = brand => `<b class="logo">${brand === HAHA ? '<span>😂</span> ' : ''}${brand.name}</b>`;
-const portrait = (look, id) => look.DAD.replaceAll('flannel', `flannel-${id}`).replace('viewBox="0 0 320 420"', 'viewBox="62 42 196 236"');
+const portrait = (look, id) => faceOf(look, '62 42 196 236', id);
 const lunchNote = (story, punch, brand, look) => `<div class="slip">
 <div class="half front"><i class="plaid"></i><div class="peek">${portrait(look, 'note')}</div><p class="ask">${story}</p>${logo(brand)}</div>
 <div class="half back"><i class="plaid"></i><p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${logo(brand)}</div>
@@ -155,7 +155,7 @@ ${look.fonts.map(f => `<link rel="preload" href="/dad-files/${f}.woff2" as="font
 <script src="/oops.js"></script>${brand === LAUGHDAD ? `
 <script type="application/ld+json">${SITE_DATA}</script>` : ''}
 </head>
-<body data-name="${brand.name}" data-dad="${brand.dad}" data-place="${look.place}"${more ? ` data-more="${esc(more)}"` : ''}>
+<body class="front" data-name="${brand.name}" data-dad="${brand.dad}" data-place="${look.place}"${more ? ` data-more="${esc(more)}"` : ''}>
 <header class="top">
 <a class="home" href="/">${brand.name}</a>
 <div class="top-right"><button id="drum" class="switch" aria-pressed="false" aria-label="Ba-dum-tss after the punchline"><span>Ba-dum-tss: </span><i aria-hidden="true">🥁 </i><b>off</b></button>

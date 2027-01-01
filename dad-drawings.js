@@ -53,5 +53,4 @@ const TOOLS = `<svg class="tools" viewBox="0 0 300 150"><g fill="none" stroke="#
 <path d="M150 62l92 54-10 6-112-46z" fill="#c9d3d4"/><path d="M122 34h40q8 0 8 8v22q0 8-8 8h-36q-10 0-10-10V40q0-6 6-6z" fill="#c4282b"/><rect x="128" y="45" width="28" height="15" rx="7" fill="#1f4c52"/></svg>`;
 const SOCKET = `<div class="missing"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="21" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="3" stroke-dasharray="6 5"/></svg><span class="label">10mm socket</span></div>`;
 
-// The other looks (dad-looks/) put the same face in other clothes
-module.exports = { DAD, MOM, TOOLS, SOCKET, parts: { glasses, eyes, mouths, neck, face, skin, shade } };
+module.exports = { DAD, MOM, TOOLS, SOCKET };
