@@ -3,7 +3,7 @@ const fs        = require('fs');
 const path      = require('path');
 const crypto    = require('crypto');
 const { v4: uuid } = require('uuid');
-const rateLimit = require('express-rate-limit');
+const expressLimit = require('express-rate-limit');
 const { aiReviewDuplicates } = require('./deduplicator');
 const {
   pool, initDb, insertJoke, getNextJoke, rateJoke,
@@ -55,6 +55,7 @@ const adminRatings = require('./admin-ratings');
 const performers = require('./performers');
 const backup = require('./backup');
 const { makeLock, addressOf, same, sign, initSecret, waitText } = require('./admin-lock');
+const { makeReading, makeVotes, isSearchEngine, NO_TRAINING } = require('./limits');
 const { report, watchAnswers, browserError } = require('./error-reports');
 const { readAnswers } = require('./answers');
 
@@ -168,6 +169,35 @@ function adminOnly(req, res, next) {
 }
 
 // ── Rate limiters ─────────────────────────────────────────────
+const rateLimit = options => expressLimit({ keyGenerator: req => addressOf(req.ip), ...options });
+// Limits on reading and voting (limits.js). The admin has none, and neither do real search engines.
+const isOurs = req => !!process.env.ADMIN_PASSWORD && isAdmin(req);
+const TIRED = 'That was a lot of jokes at once. Give your face a rest and come back in a few minutes.';
+async function tooMany(req, res, next, text, seconds) {
+  if (await isSearchEngine(req.ip)) return next();
+  if (seconds) res.set('Retry-After', String(seconds));
+  res.status(429);
+  if (req.originalUrl.startsWith('/api/')) return res.json({ error: text });
+  res.send(emailLinkPage('Too many jokes', `<h1>😵 Too many jokes</h1><p>${text}</p>`, brandOf(req)));
+}
+const perTenMinutes = max => rateLimit({ windowMs: 10*60*1000, max, standardHeaders: true, legacyHeaders: false, skip: isOurs, handler: (req, res, next) => tooMany(req, res, next, TIRED) });
+const apiLimiter    = perTenMinutes(3000);
+const pageLimiter   = perTenMinutes(200);
+const searchLimiter = perTenMinutes(150);
+const rateLimiter   = perTenMinutes(900);
+const reading = makeReading(), voteCounts = makeVotes();
+// In front of everything that sends whole jokes
+function readsJokes(req, res, next) {
+  if (isOurs(req)) return next();
+  const address = addressOf(req.ip);
+  if (reading.full(address)) return tooMany(req, res, next, "That's 3,000 jokes in one day. We're impressed, and a little worried. Come back tomorrow.", 3600);
+  if (req.params.id) res.on('finish', () => { if (res.statusCode === 200) reading.note(address, [Number(req.params.id)]); });
+  else {
+    const json = res.json;
+    res.json = body => { reading.note(address, (Array.isArray(body) ? body : [body]).map(j => j?.id)); return json.call(res, body); };
+  }
+  next();
+}
 const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many submissions — try again later' } });
 const dadJokeLimiter   = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'That is a lot of jokes. Dad needs to sit down. Try again in an hour.' } });
 const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
@@ -249,6 +279,8 @@ app.use((req, _res, next) => {
 });
 
 // ── API ────────────────────────────────────────────────────────
+app.use('/api', apiLimiter);
+app.use(['/share', '/jokes', '/dad', '/likes'], pageLimiter);
 
 // Something broke in a visitor's browser (public/oops.js)
 app.post('/api/oops', oopsLimiter, (req, res) => {
@@ -328,7 +360,7 @@ const isAdult = req => req.query.nsfw === '1';
 const onlyWith = req => req.query.video === '1' ? videoIds() : req.query.audio === '1' ? audioIds : null;
 
 // Next joke to show
-app.get('/api/jokes/next', async (req, res) => {
+app.get('/api/jokes/next', readsJokes, async (req, res) => {
   try {
     const categories = req.query.categories
       ? req.query.categories.split(',').map(c => c.trim()).filter(Boolean)
@@ -346,14 +378,18 @@ app.get('/api/jokes/next', async (req, res) => {
 });
 
 // Rate a joke
-app.post('/api/jokes/:id/rate', async (req, res) => {
+app.post('/api/jokes/:id(\\d+)/rate', rateLimiter, async (req, res) => {
   try {
+    // Every page of ours sends the visitor's id. Without one, each vote would be from somebody new.
+    if (!/^[\w-]{8,64}$/.test(req.headers['x-session-id'] || '')) return res.status(400).json({ error: 'Open HaHa.com to rate jokes' });
     const { rating } = req.body;
     const valid = ['not', 'funny', 'really', 'skip'];
     if (!valid.includes(rating)) return res.status(400).json({ error: 'Invalid rating' });
     // The level reached on the gauge of /dad: 1 and 2 are Funny, 3 to 5 Really Funny
     const { groan } = req.body, fits = Number.isInteger(groan) && groan >= 1 && groan <= 5 && rating === (groan < 3 ? 'funny' : 'really');
-    await rateJoke(req.sid, Number(req.params.id), rating, fits ? groan : null);
+    const id = Number(req.params.id);
+    if (id >= 2 ** 31 || !await getJokeById(id)) return res.status(404).json({ error: 'Not found' });
+    await rateJoke(req.sid, id, rating, fits ? groan : null, rating === 'skip' || voteCounts(addressOf(req.ip), req.sid, id));
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -366,8 +402,8 @@ app.get('/api/jokes/rated', async (req, res) => {
 });
 
 // Top rated by community
-app.get('/api/jokes/top', async (req, res) => {
-  try { res.json((await getTopJokes(Number(req.query.limit) || 50, isAdult(req))).map(publicJoke)); }
+app.get('/api/jokes/top', readsJokes, async (req, res) => {
+  try { res.json((await getTopJokes(Math.min(Math.max(parseInt(req.query.limit) || 50, 1), 50), isAdult(req))).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -418,7 +454,7 @@ app.get('/api/count', async (_req, res) => {
 });
 
 // Search jokes
-app.get('/api/jokes/search', async (req, res) => {
+app.get('/api/jokes/search', searchLimiter, readsJokes, async (req, res) => {
   try {
     const q = (req.query.q || '').trim();
     const only = onlyWith(req);
@@ -501,7 +537,7 @@ app.post('/api/dad/heard', seenLimiter, async (req, res) => {
 });
 
 // Get joke by ID (for sharing)
-app.get('/api/jokes/:id(\\d+)', async (req, res) => {
+app.get('/api/jokes/:id(\\d+)', readsJokes, async (req, res) => {
   try {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).json({ error: 'Not found' });
@@ -749,7 +785,7 @@ app.post('/api/admin/scrape', async (_req, res) => {
 });
 
 // Trending jokes (last 48h)
-app.get('/api/jokes/trending', async (req, res) => {
+app.get('/api/jokes/trending', readsJokes, async (req, res) => {
   try { res.json((await getTrendingJokes(48, 20, isAdult(req))).map(publicJoke)); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -1486,7 +1522,7 @@ app.post('/api/admin/nicknames/remove', async (req, res) => {
 });
 
 // Shared joke page — proper OG meta tags for social link previews
-app.get('/share/:id(\\d+)', async (req, res) => {
+app.get('/share/:id(\\d+)', readsJokes, async (req, res) => {
   try {
     const joke = asShown(await getPublicJokeById(Number(req.params.id)));
     if (!joke) return res.redirect('/');
@@ -1903,7 +1939,7 @@ ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
 // Robots.txt
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain');
-  res.send(`User-agent: *\nAllow: /\n${brandOf(req) === HAHA ? 'Disallow: /admin.html\nDisallow: /api/admin/\n' : ''}Sitemap: ${siteUrl(req)}/sitemap.xml\n`);
+  res.send(`${NO_TRAINING.map(name => `User-agent: ${name}\n`).join('')}Disallow: /\n\nUser-agent: *\nAllow: /\n${brandOf(req) === HAHA ? 'Disallow: /admin.html\nDisallow: /api/admin/\n' : ''}Sitemap: ${siteUrl(req)}/sitemap.xml\n`);
 });
 
 app.get('/leaderboard', mainPage);

@@ -1466,6 +1466,10 @@ async function loadNextJoke() {
     }
     const joke = await nextJoke();
     if (turn !== loadTurn) return;
+    if (joke.error) {
+      showPlayMsg(`<div style="font-size:3rem">😵</div><p>${esc(joke.error)}</p><button class="done-btn" onclick="loadNextJoke()">Try again</button>`);
+      return;
+    }
     if (joke.done && (currentAudio || currentVideo) && !likeOf) {
       const part = currentCategory || currentHumor, kind = currentVideo ? 'video' : 'audio';
       showPlayMsg(`<div style="font-size:3rem">${currentVideo ? '🎬' : '🎧'}</div>
@@ -1998,6 +2002,7 @@ async function doSearch(q) {
     const jokes = await GET(inSection(`/api/jokes/search?q=${encodeURIComponent(q)}${kind ? `&${kind}=1` : ''}`));
     // ignore answers for a search that has changed since
     if (adult !== adultMode || kind !== searchKind() || q !== document.getElementById('searchInput').value.trim()) return;
+    if (jokes.error) { document.getElementById('searchStatus').textContent = jokes.error; return; }
     searchCache = {};
     jokes.forEach(j => { searchCache[j.id] = j; });
     renderSearchResults(jokes, q);
