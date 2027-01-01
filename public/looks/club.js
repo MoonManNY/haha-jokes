@@ -45,6 +45,7 @@
       <div class="card-foot">
         ${likeButton(joke)}
         <button class="share-btn" onclick="shareJoke(${joke.id},${joke.is_nsfw ? 1 : 0},event)">Share</button>
+        ${dgiButton(joke)}
         <button class="report-btn" onclick="openReport(${joke.id},event)">Report</button>
       </div></div>`;
     if (joke.punchline) el.querySelector('.booth').onclick = reveal;

@@ -9,7 +9,7 @@ const {
   initDb, insertJoke, getNextJoke, rateJoke,
   getRatedJokes, getTopJokes, getWelcomeJoke,
   getStats, getCategories, getTotalCount,
-  searchJokes, getJokeById, getPublicJokeById, getDailyJoke,
+  searchJokes, getJokeById, getPublicJokeById, getExplainedIds, getExplainer, getDailyJoke,
   getAdminStats, getAdminJokes, updateJoke, archiveJoke, removeJokes, undoRemoveJokes, setAdult, deleteJoke,
   reportJoke, getReports, resolveReport,
   getTrendingJokes, getJokeLike, getHumor,
@@ -67,13 +67,15 @@ function escHtml(s) {
 }
 // JSON that is safe inside a <script> tag
 function jsonForScript(obj) { return JSON.stringify(obj).replace(/</g, '\\u003c'); }
+// The jokes we can explain: they get the DGI button (public/dgi.js). Notes only change at a start, in initDb.
+let explained = new Set();
 // external_id of older submissions contains the submitter's session id — never send it out
 function publicJoke(joke) {
   if (!joke) return joke;
   // and quality is our own rating, which visitors don't get to see
   const { external_id, quality, ...rest } = withSafeTitle(asShown(joke));
   const audio = audioFor(joke), video = videoFor(joke);
-  return { ...rest, ...(audio && { audio }), ...(video && { video }) };
+  return { ...rest, ...(audio && { audio }), ...(video && { video }), ...(explained.has(joke.id) && { why: true }) };
 }
 
 // Plain address only: Resend also accepts "Name <a@b.c>", which would let a stranger add their own text
@@ -436,6 +438,16 @@ app.get('/api/jokes/:id(\\d+)', async (req, res) => {
     const joke = await getPublicJokeById(Number(req.params.id));
     if (!joke) return res.status(404).json({ error: 'Not found' });
     res.json(publicJoke(joke));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Why a joke is funny, for somebody who pressed DGI
+app.get('/api/jokes/:id(\\d+)/why', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const why = explained.has(id) && await getPublicJokeById(id) ? await getExplainer(id) : null;
+    if (!why) return res.status(404).json({ error: 'Not found' });
+    res.json({ why });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -1802,6 +1814,7 @@ process.on('uncaughtException', async err => {
 
 initDb()
   .then(looks.initLooks)
+  .then(() => getExplainedIds().then(ids => { explained = new Set(ids); }).catch(err => console.warn('[DGI] Could not start:', err.message)))
   // The site must work without the club
   .then(() => members.initMembers().catch(err => console.warn('[Club] Could not start:', err.message)))
   // The site must work without the counter

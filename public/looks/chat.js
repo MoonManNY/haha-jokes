@@ -139,7 +139,7 @@
     if (last) {
       const under = document.createElement('div');
       under.className = 'under';
-      under.innerHTML = `${likeButton(joke)}<button>Share</button><button>Report</button>`;
+      under.innerHTML = `${likeButton(joke)}<button>Share</button>${dgiButton(joke)}<button>Report</button>`;
       under.children[1].onclick = e => shareJoke(joke.id, joke.is_nsfw ? 1 : 0, e);
       under.lastChild.onclick = e => openReport(joke.id, e);
       box.append(under);
