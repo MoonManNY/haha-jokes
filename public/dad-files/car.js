@@ -3,7 +3,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const room = $('room'), dad = $('dad');
-  const { jokes, heard: known } = JSON.parse($('jokes').textContent);
+  const { jokes, heard: known, member } = JSON.parse($('jokes').textContent);
   const byId = new Map(jokes.map(j => [j.id, j]));
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'car', ...more }] }));
@@ -13,15 +13,14 @@
   const AHEAD = 4;     // jokes that are ready before they are needed
 
   // ── Which joke ──────────────────────────────────────────────
-  // haha_dad: the jokes somebody heard, shared with the other dad pages
-  const numbers = s => (s || '').split(',').map(Number).filter(Boolean);
-  let heard = new Set([...known, ...numbers(store.get('haha_dad'))].filter(id => byId.has(id)));
+  // heard.js keeps the jokes somebody heard, together with the other dad pages
+  let heard = new Set([...dadHeard.start(known, member)].filter(id => byId.has(id)));
   const ready = []; // { joke, blob }, blob once it is loaded
   function choose() {
     const free = () => jokes.filter(j => !heard.has(j.id) && j !== now && !ready.some(r => r.joke === j));
     let left = free();
     if (!left.length) { heard = new Set(); left = free(); } // he knows no others, so he starts over
-    return pick(left.slice(0, 30));
+    return dadHeard.mix(left);
   }
   function load(r) {
     if (r.blob || r.loading) return;
@@ -83,7 +82,7 @@
     state = 'groan';
     told++;
     heard.add(now.id);
-    store.set('haha_dad', [...new Set([...numbers(store.get('haha_dad')), now.id])].join());
+    dadHeard.add(now.id);
     tell('punchline', { joke: now.id, item: 'sound' });
     tell('audio_end', { joke: now.id });
     dad.dataset.mood = 'grin';
@@ -119,7 +118,7 @@
   function skip() {
     if (state === 'end') return;
     if (state === 'held') { since = performance.now(); $('pause').textContent = 'Hold on, Dad'; }
-    if (now) { tell('skip', { joke: now.id }); heard.add(now.id); }
+    if (now) { tell('skip', { joke: now.id }); heard.add(now.id); dadHeard.add(now.id); }
     state = 'groan';
     voice.pause();
     next();

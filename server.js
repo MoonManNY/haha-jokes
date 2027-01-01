@@ -1953,16 +1953,17 @@ app.get('/dad', async (req, res) => {
       more: more && `/api/dad/more?v=${more.version}` }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
-// Dad jokes without end (nonstop.js). The browser remembers what it heard; the counter's list is for Safari,
-// which forgets everything after a week without a visit.
+// Dad jokes without end (nonstop.js). The browser remembers what it heard (dad-files/heard.js); the counter's list is
+// for Safari, which forgets everything after a week without a visit, and the account's list is for another device.
 // The car ride and the game are in dad-rooms.js.
 for (const [address, page] of [['/dad/nonstop', nonstopPage], ['/dad/car', carPage], ['/dad/game', gamePage]]) app.get(address, async (req, res) => {
   try {
     const topic = (await checkedJokes()).topics.find(t => t.path === '/dad');
     if (!topic) return noDad(req, res, '/jokes');
     const sid = (/(?:^|;\s*)haha_sid=([\w-]{8,64})(?:;|$)/.exec(req.headers.cookie || '') || [])[1];
-    const heard = sid ? await counter.dadJokesHeard(sid).catch(() => []) : [];
-    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, brand: brandOf(req) }));
+    const [counted, club] = sid ? await Promise.all([counter.dadJokesHeard(sid).catch(() => []), getDadMember(sid).catch(() => null)]) : [[], null];
+    const heard = [...new Set([...counted, ...(club ? club.heard : [])])];
+    res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, member: !!club, brand: brandOf(req) }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));

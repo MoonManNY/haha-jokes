@@ -41,7 +41,7 @@
     [400, 'Grand dad', 'Same jokes, new audience.']
   ];
   const levelOf = n => LEVELS.filter(l => n >= l[0]).length - 1; // not findLast: phones from before 2022 don't have it
-  const heard = new Set((store.get('haha_dad') || '').split(',').map(Number).filter(exists));
+  const heard = new Set([...dadHeard.all()].filter(exists));
   function showLevel(before) {
     const n = heard.size, at = levelOf(n), next = LEVELS[at + 1];
     $('heard').textContent = n;
@@ -50,10 +50,13 @@
     p.replaceChildren('Dad level: ', make('b', '', LEVELS[at][1]), '. ' + LEVELS[at][2], make('br'), next ? `${next[0] - n} more until the next level.` : 'There is nothing left to teach you.');
     if (before !== undefined && before < LEVELS[at][0]) { toast(`New dad level: ${LEVELS[at][1]}`); tell('dad_level', { item: LEVELS[at][1] }); }
   }
+  // What was heard on the other dad pages in the meantime. Back in a browser brings this page back as it was.
+  const catchUp = () => { const n = heard.size; for (const id of dadHeard.all()) if (exists(id)) heard.add(id); if (heard.size !== n) showLevel(); };
+  addEventListener('pageshow', e => { if (e.persisted) catchUp(); });
   function hear(id, place) {
     const n = heard.size;
     heard.add(id);
-    store.set('haha_dad', [...heard].join());
+    dadHeard.keep([id]);
     if (member && heard.size !== n) post('/api/dad/heard', { jokes: [id] }).catch(() => {}); // the next visit sends it again
     tell('punchline', { joke: id, item: place });
     if (heard.size !== n) showLevel(n);
@@ -126,10 +129,11 @@
   const sortNotes = () => { order = [...notes.keys()].sort((a, b) => notes.get(a).dataset.rank - notes.get(b).dataset.rank); }; // the best first, from all drawers
   sortNotes();
   function nextJoke() {
+    catchUp();
     let left = order.filter(id => !heard.has(id) && id !== joke.id);
     const again = !left.length;
     if (again) left = order.filter(id => id !== joke.id);
-    load(pick(left.slice(0, 25)), again && 'You have heard them all. Again!');
+    load(dadHeard.mix(left), again && 'You have heard them all. Again!');
   }
   // On a phone the tap that ends a groan also lands on this button, which has just come in under the finger
   $('again').onclick = () => { if (performance.now() - groaned < 400) return; nextJoke(); $('reply').focus({ preventScroll: true }); };
@@ -369,7 +373,7 @@
       const theirs = new Set(member.heard), missing = [...heard].filter(id => !theirs.has(id));
       if (missing.length) post('/api/dad/heard', { jokes: missing }).catch(() => {});
       member.heard.filter(exists).forEach(id => heard.add(id));
-      store.set('haha_dad', [...heard].join());
+      dadHeard.keep(heard);
       showLevel();
     }
     showMember();
