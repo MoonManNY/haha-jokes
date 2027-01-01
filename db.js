@@ -31,6 +31,7 @@ const SCAN_SOURCES = {
 };
 const { findSimilarPairs, KnownJokes } = require('./similar');
 const { lowQuality, MIN_VOTES } = require('./quality');
+const { picks: dadPicks } = require('./dad-list');
 const { recommend } = require('./recommend');
 const { isMild, emailScore, MIN_QUALITY } = require('./mild');
 const { checkAdult, VERSION: ADULT_RULE } = require('./adult');
@@ -1736,12 +1737,12 @@ async function getDadMember(sessionId) {
     pool.query(`
       WITH rated AS (
         SELECT r.joke_id, r.rating, r.groan FROM user_ratings r JOIN jokes j ON j.id = r.joke_id
-        WHERE r.session_id = $1 AND r.rating <> 'skip' AND j.category = 'Dad Jokes'
+        WHERE r.session_id = $1 AND r.rating <> 'skip' AND (j.category = 'Dad Jokes' OR j.external_id = ANY($2))
       )
       SELECT (COUNT(*) FILTER (WHERE rating <> 'not'))::int AS groans, (COUNT(*) FILTER (WHERE groan = 5))::int AS peak,
              ARRAY(SELECT joke_id FROM rated UNION SELECT joke_id FROM dad_heard WHERE session_id = $1) AS heard
       FROM rated
-    `, [sessionId]),
+    `, [sessionId, dadPicks]),
     getPlayer(sessionId)
   ]);
   return { name: player.name, hasNickname: player.hasNickname, since: since.logged_in_at, ...n };

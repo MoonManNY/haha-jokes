@@ -32,7 +32,8 @@ const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopics, topicPage, topicList, pathOf } = require('./topics');
-const { dadPage } = require('./dad');
+const { dadPage, dadMore } = require('./dad');
+const { isDad } = require('./dad-list');
 const { HAHA, LAUGHDAD, brandOf, laughDadOnly } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
@@ -416,7 +417,7 @@ app.post('/api/jokes/:id(\\d+)/rate', rateLimiter, async (req, res) => {
     const joke = id < 2 ** 31 && await getJokeById(id);
     if (!joke) return res.status(404).json({ error: 'Not found' });
     // A rated joke can be read in My Laughs, so it counts as read. The dad page shows all of its jokes at once anyway.
-    if (joke.category !== 'Dad Jokes') {
+    if (!isDad(joke)) {
       if (await hadEnough(req, id)) return res.status(429).json({ error: DAY_FULL });
       noteJokes(req, [id]);
     }
@@ -1922,14 +1923,34 @@ app.get('/jokes', async (req, res) => {
 const noDad = (req, res, elsewhere) => brandOf(req) === HAHA ? res.redirect(elsewhere)
   : res.status(503).send(emailLinkPage('Dad is resting his eyes', '<h1>Dad is resting his eyes</h1><p>He says he was just about to get up. Please try again in a minute.</p>', LAUGHDAD));
 
+// The dad jokes that don't fit in the page itself (dadMore in dad.js). The address changes with the jokes, so a
+// browser keeps its copy and a second visit downloads nothing.
+let lastMore = {};
+function moreDad(jokes) {
+  if (lastMore.jokes !== jokes) {
+    const data = dadMore({ dad: jokes, explained: id => explained.has(id) }), body = data && JSON.stringify(data);
+    lastMore = { jokes, more: data && { body, version: crypto.createHash('sha256').update(body).digest('hex').slice(0, 12) } };
+  }
+  return lastMore.more;
+}
+app.get('/api/dad/more', async (req, res) => {
+  try {
+    const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), more = topic && moreDad(topic.jokes);
+    if (!more) return res.status(404).json({ error: 'Not found' });
+    res.set('Cache-Control', req.query.v === more.version ? 'public, max-age=604800, immutable' : 'no-cache').type('json').send(more.body);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
 app.get('/dad', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
     const topic = topics.find(t => t.path === '/dad');
     if (!topic) return noDad(req, res, '/jokes');
+    const more = moreDad(topic.jokes);
     res.set('Cache-Control', 'no-cache').send(dadPage({ brand: brandOf(req),
-      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null }));
+      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null,
+      more: more && `/api/dad/more?v=${more.version}` }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 // Dad jokes without end (nonstop.js). The browser remembers what it heard; the counter's list is for Safari,

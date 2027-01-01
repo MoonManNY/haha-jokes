@@ -41,6 +41,8 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] The dad jokes site, `/dad` (`dad.js`, `dad-drawings.js`, `public/dad-files/`): Dad tells a joke, people hold a button to groan
       (short = Funny, long = Really Funny), recordings, videos, every dad joke in a tool chest, lunch box notes to print.
       New checked jokes in the category Dad Jokes show up by themselves. A video of another category joins with `"dad": true` in `joke-video.json`. `/jokes/dad-jokes` leads here
+      (`dad-list.js`). Dad jokes from other categories are listed in `dad-picks.json`: they show in both places, also under the quality bar.
+      The best 300 are in the page, the rest come from `/api/dad/more` right after.
 - [x] Sitemap — `/sitemap.xml`: topics and checked jokes. Unchecked jokes, and everything on a railway.app
       address, tell Google not to list them. Once `APP_URL` is https://haha.com the links name that address
 - [x] PNG og:image generated server-side via `@resvg/resvg-js` (no native deps)

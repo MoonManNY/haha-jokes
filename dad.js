@@ -1,6 +1,7 @@
 // The dad jokes site, /dad: Dad stands in his garage, tells a joke, and waits for you to groan.
-// It shows the jokes from the category Dad Jokes that were checked (see topics.js), best first, so a new dad
-// joke turns up by itself. Its looks are in public/dad-files/dad.css, and what moves is in dad-files/dad.js.
+// It shows the checked jokes from the category Dad Jokes and the picks from other categories (dad-list.js),
+// best first, so a new dad joke turns up by itself. The best IN_PAGE are in the page, and the browser gets the
+// rest right after (dadMore), so the page opens as quickly with thousands. Its looks are in public/dad-files/dad.css, and what moves is in dad-files/dad.js.
 // A video from another category joins in with "dad": true in joke-video.json.
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +24,7 @@ const WOMEN = new Set(['Quinn', 'Delia', 'Remy', 'Kayla', 'Nora']);
 const voiceOf = new Map(clips.map(c => [`/audio/${c.file}`, c.voice]));
 const toldByMom = audio => WOMEN.has(voiceOf.get(audio.url));
 
+const IN_PAGE = 300;
 const FAVORITES = 20;
 const MIN_DRAWER = 8; // a subject with fewer jokes goes in the last drawer
 // The drawers of the tool chest. A joke goes in the first one that fits.
@@ -90,16 +92,30 @@ const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke
 <details class="reveal"><summary>Punchline</summary><p class="punch">${esc(j.punchline)}</p></details>` : ''}
 </li>`;
 
+// What the page needs to know about the recordings of these jokes
+const soundsOf = jokes => Object.fromEntries(jokes.map(j => [j.id, audioFor(j)]).filter(([, a]) => a)
+  .map(([id, a]) => [id, toldByMom(a) ? { ...a, woman: true } : a]));
+
+// The jokes after the first IN_PAGE: their notes for every drawer, and their recordings. Null if all are in the page.
+function dadMore({ dad, explained = () => false }) {
+  if (dad.length <= IN_PAGE) return null;
+  const jokes = dad.map(asShown);
+  const rank = new Map(jokes.map((j, i) => [j, i + 1]));
+  return { sounds: soundsOf(dad.slice(IN_PAGE)), drawers: Object.fromEntries(fillDrawers(jokes)
+    .map(d => [d.id, d.jokes.filter(j => rank.get(j) > IN_PAGE).map(note(explained, rank)).join('')]).filter(([, notes]) => notes)) };
+}
+
 // dad: the jokes, best first. all: every checked joke, for the videos. wanted: the joke somebody was sent.
-function dadPage({ dad, all, site, explained = () => false, wanted = null, now = new Date(), brand = HAHA }) {
+// more: the address of the jokes that are not in the page
+function dadPage({ dad, all, site, explained = () => false, wanted = null, more = null, now = new Date(), brand = HAHA }) {
   const jokes = dad.map(asShown);
   const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
   const first = sent || todaysJoke(jokes, now);
+  const inPage = j => !more || rank.get(j) <= IN_PAGE || j === first;
   const drawers = fillDrawers(jokes);
   const videos = videosFor(all.filter(j => j.scan.edge <= 2)).map(v => ({ ...v, video: videoOn(brand, v.video) })).filter(v => v.video);
-  const sounds = Object.fromEntries(dad.map(j => [j.id, audioFor(j)]).filter(([, a]) => a)
-    .map(([id, a]) => [id, toldByMom(a) ? { ...a, woman: true } : a]));
+  const sounds = soundsOf(dad.filter((j, i) => inPage(jokes[i])));
   const title = `The Best Dad Jokes, Told by Dad | ${brand.name}`;
   const about = `The best dad jokes on the internet, and a dad to tell them. Press for the punchline, groan as long as it deserves, hear them read aloud, or print a few for a lunch box.`;
   return `<!DOCTYPE html>
@@ -128,7 +144,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, now =
 <script src="/keep.js"></script>
 <script src="/oops.js"></script>
 </head>
-<body data-name="${brand.name}" data-dad="${brand.dad}">
+<body data-name="${brand.name}" data-dad="${brand.dad}"${more ? ` data-more="${esc(more)}"` : ''}>
 <header class="top">
 <a class="home" href="/">${brand.name}</a>
 <div class="top-right"><button id="drum" class="switch" aria-pressed="false" aria-label="Ba-dum-tss after the punchline"><span>Ba-dum-tss: </span><i aria-hidden="true">🥁 </i><b>off</b></button>
@@ -192,7 +208,7 @@ ${drawers.map((d, i) => `<details class="drawer" id="${d.id}"${i ? '' : ' open'}
 <summary><span class="label">${esc(d.name)}</span><span class="handle" aria-hidden="true"></span></summary>
 <h3>${esc(d.title)}</h3>
 <ol class="notes">
-${d.jokes.map(note(explained, rank)).join('\n')}
+${d.jokes.filter(inPage).map(note(explained, rank)).join('\n')}
 </ol>
 </details>`).join('\n')}
 </div>
@@ -287,4 +303,4 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 </html>`;
 }
 
-module.exports = { dadPage, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };
+module.exports = { IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };
