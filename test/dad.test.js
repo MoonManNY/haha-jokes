@@ -4,6 +4,8 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids } = require('../dad');
+const { lunchPdf, sheetOf } = require('../lunch-pdf');
+const { LAUGHDAD } = require('../brands');
 const { openTopics, pathOf } = require('../topics');
 const { picks } = require('../dad-list');
 const { clips } = require('../joke-audio');
@@ -71,6 +73,18 @@ test('six lunch box notes fit on one page, also from an iPhone and on A4', () =>
     assert.ok(3 * high * mm < height, `${3 * high * mm} mm high`);
   }
   assert.match(css, /#sheet \.slip\{[^}]*break-inside:avoid/);
+});
+
+test('the lunch box notes as a PDF: the asked jokes if they may be there, always six, on one page', async () => {
+  const pool = [...many(20), joke(30, {}, { punchline: 'x'.repeat(71) }), joke(31, {}, { story: 'A 🦆?' })];
+  const six = sheetOf(pool, [5, 30, 31, 99, NaN, 5, 7]);
+  assert.deepStrictEqual(six.slice(0, 2).map(j => j.id), [5, 7]);
+  assert.strictEqual(new Set(six.map(j => j.id)).size, 6);
+  assert.ok(!six.some(j => j.id > 20));
+  const pdf = (await lunchPdf(six, LAUGHDAD)).toString('latin1');
+  assert.ok(pdf.startsWith('%PDF-'));
+  assert.strictEqual(pdf.match(/\/Type \/Page\b/g).length, 1);
+  assert.ok(pdf.length < 250000, `${pdf.length} bytes`);
 });
 
 test('the subject list and the sitemap lead to /dad', () => {

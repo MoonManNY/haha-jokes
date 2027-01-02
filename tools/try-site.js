@@ -45,6 +45,10 @@ const plain = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').tri
   await page('/jokes', /joke/i);
   await page('/dad', /dad/i);
   await page('/dad/nonstop', /dad/i);
+  await check('the lunch box notes as a PDF', async () => {
+    const r = await ask('/api/dad/lunch-notes.pdf');
+    if (r.status !== 200 || !r.text.startsWith('%PDF-')) return `answered ${r.status}, and no PDF`;
+  });
   await page('/privacy', /privacy/i);
   for (const joke of jokes.slice(0, 2)) await check(`/share/${joke.id}`, async () => {
     const r = await ask(`/share/${joke.id}`);
