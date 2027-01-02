@@ -74,9 +74,11 @@ function todaysJoke(jokes, now = new Date()) {
 // that half is upside down. The page shows one, and dad-files/dad.js makes the printed sheet out of copies of it.
 const logo = brand => `<b class="logo">${brand === HAHA ? '<span>😂</span> ' : ''}${brand.name}</b>`;
 const noteDad = DAD.replaceAll('flannel', 'flannel-note').replace('viewBox="0 0 320 420"', 'viewBox="62 42 196 236"');
+// Lines and not a CSS gradient, which an iPhone prints as black squares
+const PLAID = `<svg class="plaid" viewBox="0 0 24.5 1.1" aria-hidden="true"><path fill="var(--a)" d="M0 0h24.5v1.1H0z"/><path fill="var(--b)" d="M0 .55h24.5v.55H0z"/><path stroke="var(--b)" stroke-width="1.1" stroke-dasharray=".5 .6" d="M0 .55h24.5"/><path stroke="#fff" stroke-opacity=".4" stroke-width="1.1" stroke-dasharray=".08 1.02" d="M.62 .55h23.88"/></svg>`;
 const lunchNote = (story, punch, brand) => `<div class="slip">
-<div class="half front"><i class="plaid"></i><div class="peek">${noteDad}</div><p class="ask">${story}</p>${logo(brand)}</div>
-<div class="half back"><i class="plaid"></i><p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${logo(brand)}</div>
+<div class="half front">${PLAID}<div class="peek">${noteDad}</div><p class="ask">${story}</p>${logo(brand)}</div>
+<div class="half back">${PLAID}<p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${logo(brand)}</div>
 </div>`;
 
 // Goes in a lunch box without a second look

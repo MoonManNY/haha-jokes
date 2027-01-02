@@ -61,6 +61,18 @@ test('lunch box notes only get jokes for everybody', () => {
   for (const no of [{ edge: 2 }, { age: 'teen' }, { sensitive: ['alcohol'] }, { tone: 'edgy' }]) assert.ok(!forKids(joke(1, no)));
 });
 
+test('six lunch box notes fit on one page, also from an iPhone and on A4', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/dad-files/dad.css'), 'utf8');
+  const [, wide, high] = /\.slip\{[^}]*width:([\d.]+)em;height:([\d.]+)em/.exec(css).map(Number);
+  const size = s => Number(new RegExp(`notes-only ${s}\\{[^}]*font-size:([\\d.]+)mm`).exec(css)[1]);
+  // What they leave of the paper, in the page's own mm (see dad.css): the narrower of Letter and A4, and the shorter
+  for (const [mm, width, height] of [[size('#sheet'), 167, 216], [size('#sheet\\.roomy'), 190, 259]]) {
+    assert.ok(2 * wide * mm < width, `${2 * wide * mm} mm wide`);
+    assert.ok(3 * high * mm < height, `${3 * high * mm} mm high`);
+  }
+  assert.match(css, /#sheet \.slip\{[^}]*break-inside:avoid/);
+});
+
 test('the subject list and the sitemap lead to /dad', () => {
   const [topic] = openTopics(Array.from({ length: 30 }, (_, i) => joke(i + 1, {}, { story: ((i + 2) ** 9).toString(36) + ' ' + ((i + 3) ** 8).toString(36) })));
   assert.strictEqual(pathOf(topic), '/dad');
