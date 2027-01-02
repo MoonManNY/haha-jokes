@@ -207,6 +207,7 @@ summary::-webkit-details-marker{display:none}
 .handle{position:absolute;left:14px;right:14px;bottom:8px;height:9px;border-radius:5px;background:linear-gradient(#f3f6f6,#93a1a3 60%,#5e6c6e)}
 .drawer[open]>summary{margin-bottom:10px}
 .drawer h3{font:400 1.3rem/1.2 'Alfa Slab One',serif;margin:18px 6px 14px}
+.deeper{display:block;margin:14px auto 6px}
 .notes{list-style:none;display:grid;gap:10px;align-items:start}
 .note{background:var(--paper);color:var(--ink);border-radius:8px;padding:16px;scroll-margin:20px;overflow-wrap:anywhere}
 .note .story{white-space:pre-line}

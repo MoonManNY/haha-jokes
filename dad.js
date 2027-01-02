@@ -1,7 +1,7 @@
 // The dad jokes site, /dad: Dad stands in his garage, tells a joke, and waits for you to groan.
 // It shows the checked jokes from the category Dad Jokes and the picks from other categories (dad-list.js),
 // best first, so a new dad joke turns up by itself. The best IN_PAGE are in the page, and the browser gets the
-// rest right after (dadMore), so the page opens as quickly with thousands. Its looks are in public/dad-files/dad.css, and what moves is in dad-files/dad.js.
+// others a few at a time (dadMore), so the page opens as quickly with thousands. Its looks are in public/dad-files/dad.css, and what moves is in dad-files/dad.js.
 // A video from another category joins in with "dad": true in joke-video.json.
 const fs = require('fs');
 const path = require('path');
@@ -104,13 +104,41 @@ const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke
 const soundsOf = jokes => Object.fromEntries(jokes.map(j => [j.id, audioFor(j)]).filter(([, a]) => a)
   .map(([id, a]) => [id, toldByMom(a) ? { ...a, woman: true } : a]));
 
-// The jokes after the first IN_PAGE: their notes for every drawer, and their recordings. Null if all are in the page.
+// The jokes after the first IN_PAGE, a few at a time. A page with thousands is slow on an older phone, and nobody
+// reads them all. Null if all are in the page. Every answer holds jokes: [{ id, html, sound }].
+const IN_DRAWER = 60, IN_A_ROW = 15;
 function dadMore({ dad, explained = () => false }) {
   if (dad.length <= IN_PAGE) return null;
-  const jokes = dad.map(asShown);
-  const rank = new Map(jokes.map((j, i) => [j, i + 1]));
-  return { sounds: soundsOf(dad.slice(IN_PAGE)), drawers: Object.fromEntries(fillDrawers(jokes)
-    .map(d => [d.id, d.jokes.filter(j => rank.get(j) > IN_PAGE).map(note(explained, rank)).join('')]).filter(([, notes]) => notes)) };
+  const jokes = dad.map(asShown), rank = new Map(jokes.map((j, i) => [j, i + 1]));
+  const drawers = new Map(fillDrawers(jokes).map(d => [d.id, d.jokes.filter(j => rank.get(j) > IN_PAGE)]));
+  const sounds = soundsOf(dad), write = note(explained, rank);
+  const give = list => list.map(j => ({ id: j.id, html: write(j), sound: sounds[j.id] }));
+  return {
+    one: id => give(jokes.filter(j => j.id === id)),
+    // after: the place in the whole list of the last one they have. next: where to go on, if there are more
+    drawer(id, after = 0) {
+      const left = (drawers.get(id) || []).filter(j => rank.get(j) > after), now = left.slice(0, IN_DRAWER);
+      return { jokes: give(now), next: left.length > now.length ? rank.get(now[now.length - 1]) : null };
+    },
+    // What to tell next: the ones he can say out loud come first. again: they have heard them all
+    next(heard, taste = {}) {
+      let left = jokes.filter(j => !heard.has(j.id));
+      const again = !left.length;
+      if (again) left = [...jokes];
+      const spoken = left.filter(j => sounds[j.id]), from = spoken.length ? spoken : left, picked = [];
+      while (from.length && picked.length < IN_A_ROW) picked.push(from.splice(mix(from, taste), 1)[0]);
+      return { jokes: give(picked), again };
+    }
+  };
+}
+// The place of the next joke in a list that has the best first. The same draw as mix in dad-files/heard.js
+function mix(list, taste) {
+  let at;
+  for (let i = 0; i < 6; i++) {
+    at = Math.floor(list.length * Math.random() ** (Math.random() < .125 ? 1 : 2));
+    if (Math.random() * 2 < (taste[subjectOf(list[at])] || 1)) break;
+  }
+  return at;
 }
 
 // dad: the jokes, best first. all: every checked joke, for the videos. wanted: the joke somebody was sent.
@@ -224,7 +252,8 @@ ${drawers.map((d, i) => `<details class="drawer" id="${d.id}"${i ? '' : ' open'}
 <h3>${esc(d.title)}</h3>
 <ol class="notes">
 ${d.jokes.filter(inPage).map(note(explained, rank)).join('\n')}
-</ol>
+</ol>${d.jokes.every(inPage) ? '' : `
+<button class="plain deeper" data-after="${IN_PAGE}">Dig deeper in this drawer</button>`}
 </details>`).join('\n')}
 </div>${kinds && `
 <p class="kinds-lead">Need a whole page of one kind?</p>

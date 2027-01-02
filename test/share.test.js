@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
+// Sending an email counts it in the database. An open connection would keep this test from ending
+test.after(() => require('../db').pool.end());
 const http = require('node:http');
 const { layOut, shareImage } = require('../share-image');
 const { sendJokeToFriend } = require('../mailer');

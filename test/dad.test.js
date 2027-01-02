@@ -111,16 +111,37 @@ test('the login link asked for on /dad leads back there', () => {
   for (const id of ['club', 'box', 'yours', 'logout']) assert.match(html, new RegExp(`id="${id}"`));
 });
 
-test('the page holds the best jokes, and the rest come right after', () => {
-  const jokes = many(700);
-  const html = page(jokes, { more: '/api/dad/more?v=1', wanted: 650 }), rest = dadMore({ dad: jokes });
-  const ids = text => [...text.matchAll(/<li class="note" id="j(\d+)"/g)].map(m => Number(m[1]));
-  assert.match(html, /data-more="\/api\/dad\/more\?v=1"/);
-  assert.deepStrictEqual(ids(html).sort((a, b) => a - b), [...Array.from({ length: IN_PAGE }, (_, i) => i + 1), 650]); // with the one somebody was sent
-  const late = ids(Object.values(rest.drawers).join(''));
-  assert.deepStrictEqual(late.sort((a, b) => a - b), Array.from({ length: 700 - IN_PAGE }, (_, i) => IN_PAGE + 1 + i));
-  for (const id of Object.keys(rest.drawers)) assert.ok(html.includes(`id="${id}"`), id);
+test('the page holds the best jokes, and the others come a few at a time', () => {
+  const jokes = many(700), all = jokes.map(j => j.id), ids = text => [...text.matchAll(/<li class="note" id="j(\d+)"/g)].map(m => Number(m[1])), sorted = list => [...list].sort((a, b) => a - b);
+  const html = page(jokes, { more: '/api/dad/more', wanted: 650 }), more = dadMore({ dad: jokes });
+  assert.match(html, /data-more="\/api\/dad\/more"/);
+  assert.deepStrictEqual(sorted(ids(html)), [...all.slice(0, IN_PAGE), 650]); // with the one somebody was sent
+  assert.match(html, /class="plain deeper" data-after="300"/);
+  assert.doesNotMatch(page(many(40)), /class="plain deeper"/);
+  const late = [];
+  let after = IN_PAGE, answers = 0;
+  while (after) { const r = more.drawer('animals', after); assert.ok(r.jokes.length <= 60); late.push(...r.jokes.map(j => j.id)); after = r.next; answers++; }
+  assert.deepStrictEqual(late, all.slice(IN_PAGE)); // each one once, best first
+  assert.ok(answers > 5);
+  assert.deepStrictEqual(more.drawer('nothing'), { jokes: [], next: null });
+  assert.deepStrictEqual(more.one(650).map(j => ids(j.html)), [[650]]);
   assert.strictEqual(dadMore({ dad: many(IN_PAGE) }), null);
+});
+
+test('Dad tells every joke once before he starts again, the recorded ones first', () => {
+  const jokes = many(330);
+  jokes[310].external_id = clips[0].id;
+  const more = dadMore({ dad: jokes }), heard = new Set();
+  const first = more.next(heard);
+  assert.deepStrictEqual(first.jokes.map(j => j.id), [311]);
+  assert.ok(first.jokes[0].sound && first.jokes[0].html);
+  for (const j of first.jokes) heard.add(j.id);
+  for (let r = more.next(heard); !r.again; r = more.next(heard)) {
+    assert.ok(r.jokes.length && r.jokes.length <= 15);
+    for (const j of r.jokes) { assert.ok(!heard.has(j.id)); heard.add(j.id); }
+  }
+  assert.strictEqual(heard.size, 330);
+  assert.ok(more.next(heard).jokes.length);
 });
 
 test('a pick from another category is on the dad page, and stays in its own category', () => {

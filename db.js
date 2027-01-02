@@ -1502,7 +1502,7 @@ async function unsubscribeByToken(token) {
 // ── Emailing a joke to a friend ───────────────────────────────
 // Resend's free plan sends 100 emails a day, and login links must always get through, so jokes to
 // friends may use only part of it. The other limits keep anybody from being flooded.
-const JOKE_EMAILS = { perSender: 10, perFriend: 3, everyone: 40 }; // in 24 hours
+const JOKE_EMAILS = { perSender: 10, perFriend: 3, everyone: 20 }; // in 24 hours
 
 // Books one email. Returns { token } for its "don't email me" link, or { refused } with the reason.
 async function bookJokeEmail(senderEmail, friendEmail, jokeId) {

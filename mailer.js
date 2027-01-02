@@ -9,6 +9,7 @@ const { weeklyEmail } = require('./weekly-email');
 const { asShown } = require('./whole');
 const { dadEmail } = require('./dad-email');
 const { HAHA } = require('./brands');
+const mailbag = require('./mailbag');
 
 const DEFAULT_FROM = 'HaHa.com <jokes@mail.haha.com>';
 
@@ -16,10 +17,12 @@ function isEmailConfigured() {
   return !!process.env.RESEND_API_KEY;
 }
 
-async function sendEmail(message) {
+// kind: 'login' and 'welcome' have emails kept for them (mailbag.js)
+async function sendEmail(message, kind = 'other') {
   if (!isEmailConfigured()) {
     throw new Error('Email not configured. Set RESEND_API_KEY in Railway environment variables.');
   }
+  const booked = await mailbag.book(kind);
   const res = await fetch(process.env.RESEND_API_URL || 'https://api.resend.com/emails', {
     method:  'POST',
     headers: {
@@ -31,6 +34,7 @@ async function sendEmail(message) {
     signal: AbortSignal.timeout(15000)
   });
   if (!res.ok) {
+    await mailbag.unbook(booked);
     const body = await res.json().catch(() => ({}));
     const err  = new Error(body.message || `Resend returned ${res.status}`);
     err.code   = body.name;
@@ -118,7 +122,7 @@ async function sendWelcome(email, base, token, joke) {
   </div>
 </body>
 </html>`
-  });
+  }, 'welcome');
 }
 
 // animal: what an icon on an iPhone shows while it waits. It isn't in the email: only the icon knows it.
@@ -152,7 +156,7 @@ async function sendLoginLink(email, base, token, animal, dad, brand = HAHA, dail
   </div>
 </body>
 </html>`
-  });
+  }, 'login');
 }
 
 // A joke somebody sends to a friend. sender: the nickname of a logged-in visitor. Their address
