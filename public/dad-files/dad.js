@@ -445,7 +445,9 @@
     if (!told) { told = true; tip = r.tip; }
     notesOnYou = r.about || [];
     if (!mailed) showDays(r.days);
-    $('mailMe').hidden = !!member?.daily;
+    store.drop('haha_dad_mail');
+    if (member?.daily) store.set('haha_dad_mail', '1'); // the next page knows it before the server answers
+    showDaily(!!member?.daily);
     if (member) {
       const theirs = new Set(member.heard), missing = [...heard].filter(id => !theirs.has(id));
       if (missing.length) post('/api/dad/heard', { jokes: missing }).catch(() => {});
@@ -471,6 +473,14 @@
     open('card', title);
   }
   // ── The daily joke by email ─────────────────────────────────
+  // Once it is on, nothing offers it any more: a small check at the top, and the rest is on the club card
+  function showDaily(on) {
+    $('mailMe').textContent = on ? 'Daily joke on' : 'Email me one a day';
+    $('mailMe').classList.toggle('on', on);
+    $('forMornings').hidden = on;
+    $('dailyBtn').textContent = on ? '✓ Daily joke by email is on' : 'Get a daily joke by email';
+    if (on && tip?.id === 'daily') tip = null;
+  }
   function openDaily() {
     if (!member) return askLogin(false, true);
     $('dailyText').textContent = member.daily
@@ -486,7 +496,8 @@
     const r = await ask('/api/dad/daily', { on });
     if (!r.ok) { say.textContent = r.error || 'That didn\'t work. Please try again.'; return; }
     member.daily = on;
-    $('mailMe').hidden = on;
+    if (on) store.set('haha_dad_mail', '1'); else store.drop('haha_dad_mail');
+    showDaily(on);
     tell('dad_daily', { item: on ? 'on' : 'off' });
     if (!on) { box.close(); return toast('Stopped. Dad says he understands. He doesn\'t.'); }
     openDaily();
@@ -502,7 +513,7 @@
     if (await submit($('nameForm'), '/api/nickname', { nickname: $('nickname').value })) openCard('Nice to meet you');
   };
   $('logout').onclick = () => {
-    ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_dad_day', 'haha_dad_praise', 'haha_dad_daily', 'haha_dad_send', 'haha_login_asked', 'haha_waiting', 'haha_sid'].forEach(store.drop);
+    ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_dad_day', 'haha_dad_praise', 'haha_dad_daily', 'haha_dad_mail', 'haha_dad_send', 'haha_login_asked', 'haha_waiting', 'haha_sid'].forEach(store.drop);
     document.cookie = 'haha_sid=; path=/; max-age=0';
     store.set('haha_club_asked', 'member'); // no invitation for somebody who already was in
     location.replace(site.dad);
@@ -511,8 +522,9 @@
   addEventListener('storage', e => {
     if (e.key !== 'haha_sid' || !e.newValue || e.newValue === sid) return;
     sid = e.newValue;
-    if (box.open && !part('sent').hidden) box.close();
-    checkMember();
+    const waited = box.open && !part('sent').hidden;
+    if (waited) box.close();
+    checkMember().then(() => { if (waited && member) toast(member.daily ? 'You\'re in, and your daily joke is on.' : 'You\'re in. Dad is pretending he wasn\'t waiting.'); });
   });
 
   // ── Sending and explaining ──────────────────────────────────
@@ -704,7 +716,7 @@
   };
 
   // What brought somebody here: an answer to a joke by email, or the link in the login email
-  const from = new URLSearchParams(location.search), playNow = from.has('play');
+  const from = new URLSearchParams(location.search), playNow = from.has('play'), sentHere = ['joke', 'daily', 'from'].some(k => from.has(k));
   if (mailed) history.replaceState(null, '', site.dad); // a link somebody copies from here is not theirs
   if (from.has('from') && ['funny', 'not'].includes(from.get('felt'))) {
     answerFriend(from.get('from'), from.get('felt'));
@@ -715,9 +727,12 @@
   const toSend = justIn && Number(store.get('haha_dad_send'));
   if (justIn) store.drop('haha_dad_send');
 
+  if (store.get('haha_dad_mail') || (justIn && store.get('haha_dad_daily'))) showDaily(true);
+
   const begin = () => {
     const first = notes.has(toSend) ? toSend : Number(stage.dataset.first);
-    load(notes.has(first) ? first : order[0], $('tag').textContent);
+    // Who knows today's joke already, and is back from another page, gets one they haven't heard
+    if (!sentHere && !notes.has(toSend) && heard.has(first)) { joke = { id: first }; nextJoke(); } else load(notes.has(first) ? first : order[0], $('tag').textContent);
     showLevel();
     openDrawer();
     if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn && store.get('haha_dad_daily')) { store.drop('haha_dad_daily'); tell('dad_daily', { item: 'on' }); checkMember().then(openDaily); } else if (justIn) openCard('Welcome to the club'); else checkMember();

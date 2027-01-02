@@ -36,6 +36,8 @@ h1{font:400 clamp(1.75rem,8vw,3.5rem)/1.05 'Alfa Slab One',serif;text-wrap:balan
 .bubble::after{content:'';position:absolute;top:calc(100% - 2px);left:92px;border:solid transparent;border-width:0 0 30px 34px;border-right:0;border-left-color:var(--paper)}
 #tag{align-self:flex-start;margin:-33px 0 14px -6px;transform:rotate(-1.5deg);background:var(--red)}
 .mail-me{position:absolute;right:14px;bottom:100%;min-height:38px;color:#fff;font-size:1rem;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.mail-me.on{display:flex;align-items:center;gap:6px;font-size:.9rem;font-weight:400;text-decoration:none}
+.mail-me.on::before{content:"✓";display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--tape);color:var(--ink);font-weight:700}
 .said{margin:auto 0;width:100%}
 .said .story{font-size:clamp(1.3rem,5.4vw,1.9rem);line-height:1.25;white-space:pre-line;overflow-wrap:anywhere}
 .said .punch{font-size:clamp(1.4rem,6vw,2.15rem);line-height:1.2;font-weight:700;color:var(--red);margin-top:12px;white-space:pre-line;overflow-wrap:anywhere}
