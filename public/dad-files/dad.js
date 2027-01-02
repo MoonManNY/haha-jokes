@@ -716,7 +716,7 @@
   };
 
   // What brought somebody here: an answer to a joke by email, or the link in the login email
-  const from = new URLSearchParams(location.search), playNow = from.has('play');
+  const from = new URLSearchParams(location.search), playNow = from.has('play'), sentHere = ['joke', 'daily', 'from'].some(k => from.has(k));
   if (mailed) history.replaceState(null, '', site.dad); // a link somebody copies from here is not theirs
   if (from.has('from') && ['funny', 'not'].includes(from.get('felt'))) {
     answerFriend(from.get('from'), from.get('felt'));
@@ -731,7 +731,8 @@
 
   const begin = () => {
     const first = notes.has(toSend) ? toSend : Number(stage.dataset.first);
-    load(notes.has(first) ? first : order[0], $('tag').textContent);
+    // Who knows today's joke already, and is back from another page, gets one they haven't heard
+    if (!sentHere && !notes.has(toSend) && heard.has(first)) { joke = { id: first }; nextJoke(); } else load(notes.has(first) ? first : order[0], $('tag').textContent);
     showLevel();
     openDrawer();
     if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn && store.get('haha_dad_daily')) { store.drop('haha_dad_daily'); tell('dad_daily', { item: 'on' }); checkMember().then(openDaily); } else if (justIn) openCard('Welcome to the club'); else checkMember();
