@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids } = require('../dad');
+const { IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids, forLunch } = require('../dad');
 const { lunchPdf, sheetOf } = require('../lunch-pdf');
 const { LAUGHDAD } = require('../brands');
 const { openTopics, pathOf } = require('../topics');
@@ -61,6 +61,13 @@ test('the videos are of dad jokes, or marked for this page', () => {
 test('lunch box notes only get jokes for everybody', () => {
   assert.ok(forKids(joke(1)));
   for (const no of [{ edge: 2 }, { age: 'teen' }, { sensitive: ['alcohol'] }, { tone: 'edgy' }]) assert.ok(!forKids(joke(1, no)));
+  const say = (story, punchline) => joke(1, {}, { story, punchline });
+  for (const no of [say('There was a coin in its place.', 'Damn that Bluetooth fairy.'), say('A horse walks into a bar.', 'Hey.'), say('I buy all my guns from T-Rex.', 'A small arms dealer.')]) {
+    assert.ok(forKids(no) && !forLunch(no));
+    assert.ok(!page([...many(25), { ...no, id: 99 }]).match(/data-joke="99"[^>]*data-kid/));
+  }
+  // Words that only look like them
+  for (const yes of [say('Hello, glass classes!', 'Assume the grass.'), say('What do you call killer whales with instruments?', 'An orca-stra.'), say('My stable job?', 'Algae-bra, and a root beer.'), say('How did the candy bar appear?', 'Lots of Twix up his sleeve, Father.')]) assert.ok(forLunch(yes));
 });
 
 test('six lunch box notes fit on one page, also from an iPhone and on A4', () => {

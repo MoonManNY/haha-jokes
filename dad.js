@@ -84,6 +84,20 @@ const lunchNote = (story, punch, brand) => `<div class="slip">
 // Goes in a lunch box without a second look
 const forKids = j => j.scan.age === 'all' && j.scan.tone === 'clean' && j.scan.edge <= 1 && !j.scan.sensitive.length && !j.scan.needs;
 
+// A lunch box note is read by a child, at school, with no grown-up beside it. So these stay off the notes, printed
+// and PDF, and on the rest of the site. Strict on purpose: there are far more jokes than anybody can pack.
+const NOT_FOR_LUNCH = new RegExp(`\\b(?:${[
+  // Swearing and insults
+  "damn\\w*|dammit|hell|crap\\w*|arse\\w*|ass(?:es|hole)?|bastards?|bitch\\w*|piss\\w*|suck(?:s|ed)?|idiots?|stupid|ugly|fat|butts?|boobs?|turds?|hillbill(?:y|ies)|deaf|blind person",
+  // Drinking, smoking, drugs
+  "(?:in|into|at|the) (?:a |the )?bar|bar fight|bar ?tend\\w*|pubs?|drunk\\w*|(?<!root )beers?|wine|whiske?y|vodka|rum|gin|tequila|martinis?|booze|alcohol\\w*|hangovers?|hippies?|hippie's|smoking|cigar\\w*|tobacco|vap(?:e|ing)|cocaine|heroin|marijuana|stoned|drugs?|some drinks|serve spirits|crow bar",
+  // Killing and weapons
+  "kill(?:s|ed|ing)?|killer(?! whales?)|murder\\w*|suicid\\w*|died?|dying|drown\\w*|funerals?|guns?|snipers?|shot (?:from|my|in|the)|shoot(?:s|ing)?|stab(?:s|bed|bing)?|execut\\w*|bombs?|grenades?|terroris\\w*|kidnap\\w*",
+  // For grown-ups
+  "sex\\w*|naked|nude\\w*|strip(?:per|club)\\w*|condoms?|viagra|pregnan\\w*|in labor|divorc\\w*|cheat(?:ing|ed)|affairs?|ex(?:es)?|(?:left|leaving|kicked) me|(?:split|broke|break) up|relationship is over|dating|hot singles|in bed|peepholes?|period I was|massage|lingerie|(?<!-)bra"
+].join('|')})\\b`, 'i');
+const forLunch = j => forKids(j) && !NOT_FOR_LUNCH.test(plain(`${j.story} ${j.punchline}`));
+
 // Most videos end with the words "More jokes at HaHa.com". LaughDad.com shows its own copies of those (tools/laughdad.js),
 // and the ones without these words. A new video stays off LaughDad.com until it is one or the other.
 const copies = new Set(fs.readdirSync(path.join(__dirname, 'public/video/laughdad')));
@@ -97,7 +111,7 @@ function videoOn(brand, video) {
 const videosFor = jokes => jokes.filter(j => j.category === 'Dad Jokes' || isDadVideo(j))
   .map(j => ({ joke: j, video: videoFor(j) })).filter(v => v.video);
 
-const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke="${j.id}" data-rank="${rank.get(j)}"${subjectOf(j) ? ` data-about="${subjectOf(j)}"` : ''}${forKids(j) ? ' data-kid' : ''}${explained(j.id) ? ' data-why' : ''}>
+const note = (explained, rank) => j => `<li class="note" id="j${j.id}" data-joke="${j.id}" data-rank="${rank.get(j)}"${subjectOf(j) ? ` data-about="${subjectOf(j)}"` : ''}${forLunch(j) ? ' data-kid' : ''}${explained(j.id) ? ' data-why' : ''}>
 <p class="story">${esc(j.story)}</p>${j.punchline ? `
 <details class="reveal"><summary>Punchline</summary><p class="punch">${esc(j.punchline)}</p></details>` : ''}
 </li>`;
@@ -340,4 +354,4 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 </html>`;
 }
 
-module.exports = { subjectOf, SUBJECTS, IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids, toldByMom };
+module.exports = { subjectOf, SUBJECTS, IN_PAGE, dadPage, dadMore, fillDrawers, todaysJoke, videosFor, forKids, forLunch, toldByMom };

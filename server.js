@@ -40,6 +40,7 @@ const { HAHA, LAUGHDAD, brandOf, laughDadOnly, lost } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
 const { lunchPdf, sheetOf } = require('./lunch-pdf');
+const { forLunch } = require('./dad');
 const { isSubject, openSubjects, subjectPage, subjectLinks } = require('./dad-subjects');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
@@ -2087,7 +2088,7 @@ app.get('/api/dad/lunch-notes.pdf', async (req, res) => {
   try {
     const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), brand = brandOf(req);
     const ids = String(req.query.jokes || '').split(',').slice(0, 6).map(Number);
-    const jokes = topic ? sheetOf(topic.jokes.map(asShown).filter(forKids), ids) : [];
+    const jokes = topic ? sheetOf(topic.jokes.map(asShown).filter(forLunch), ids) : [];
     if (!jokes.length) return res.status(404).send('Not found');
     const pdf = await lunchPdf(jokes, brand);
     res.set({ 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', 'Content-Disposition': `${req.query.show ? 'inline' : 'attachment'}; filename="${brand.name.replace('.com', '')}-lunch-box-notes.pdf"` }).type('pdf').send(pdf);
