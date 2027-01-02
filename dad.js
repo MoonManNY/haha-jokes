@@ -264,9 +264,9 @@ ${kinds}
 </main>
 <footer>
 ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.com</a>, or <a href="/jokes">pick a subject</a>.</p>
-<p><a href="/jokes/puns">Puns</a> <a href="/jokes/jokes-for-kids">Jokes for kids</a> <a href="/jokes/one-liners">One-liners</a> <a href="/privacy">Privacy</a> <a href="/privacy#fine-print">Fine print</a></p>`
+<p><a href="/jokes/puns">Puns</a> <a href="/jokes/jokes-for-kids">Jokes for kids</a> <a href="/jokes/one-liners">One-liners</a> <a href="/privacy">Privacy</a> <a href="/privacy#fine-print">Fine print</a> <button class="leave-comment" style="padding:10px 0;text-decoration:underline">Leave a comment</button></p>`
     : `<p>Had enough of Dad? He's heard that before.</p>
-<p><a href="/privacy">Privacy</a> <a href="/privacy#fine-print">Fine print</a></p>`}
+<p><a href="/privacy">Privacy</a> <a href="/privacy#fine-print">Fine print</a> <button class="leave-comment" style="padding:10px 0;text-decoration:underline">Leave a comment</button></p>`}
 </footer>
 <div id="sheet" aria-hidden="true"></div>
 <dialog id="box" aria-labelledby="boxTitle">
@@ -331,6 +331,7 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <script src="/dad-files/mouth.js"></script>
 <script src="/dad-files/dad.js"></script>
 <script src="/dad-files/to-nonstop.js"></script>
+<script src="/comment.js" data-voice="dad"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`;

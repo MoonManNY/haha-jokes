@@ -4,6 +4,7 @@ const { pool } = require('./db');
 const { NUMBERS } = require('./counter');
 const { voices, characters, switchedOff, wishes } = require('./performers');
 const { ratingsOf } = require('./admin-ratings');
+const { countNew } = require('./comments');
 const pics = require('./joke-pics.json'); // the two pictures visitors see while a recording plays
 const { cleanJoke } = require('./cleanup');
 
@@ -103,10 +104,11 @@ async function getDashboard({ scans, digest, bar, goal }) {
   const byName = {};
   for (const { name, day: d, value } of history) (byName[name] ||= []).push([d, value]);
   const { rows: [open] } = await pool.query("SELECT COUNT(DISTINCT joke_id)::int AS n FROM reports WHERE resolved = 0").catch(() => ({ rows: [{ n: null }] }));
+  const newComments = await safely(countNew(), null);
   return {
     needs: {
       repairs: scans.counts.repairs, ask: scans.counts.ask, later: scans.counts.pending, answers: scans.answers,
-      duplicates: totals.duplicates_waiting, reports: open.n, sent_in: totals.jokes_sent_in_waiting, held: totals.jokes_held,
+      duplicates: totals.duplicates_waiting, reports: open.n, comments: newComments, sent_in: totals.jokes_sent_in_waiting, held: totals.jokes_held,
       weekly: digest.mode === 'off' ? 0 : digest.to_review
     },
     read: scans.counts.scanned, people, daily: Object.fromEntries(daily), tops: Object.fromEntries(tops), totals, history: byName, digest, bar, goal,
