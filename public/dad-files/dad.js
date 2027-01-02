@@ -680,13 +680,16 @@
     $('sheet').replaceChildren(...picked.map(([, t], i) => {
       const slip = document.querySelector('.sample .slip').cloneNode(true), ask = slip.querySelector('.ask'), answer = slip.querySelector('.answer');
       // His shirt needs its own pattern on each note: the one on the page is hidden while printing
-      slip.querySelector('svg').innerHTML = slip.querySelector('svg').innerHTML.replaceAll('flannel-note', 'flannel-' + i);
+      const dad = slip.querySelector('.who-dad');
+      dad.innerHTML = dad.innerHTML.replaceAll('flannel-note', 'flannel-' + i);
       ask.textContent = t.story;
       answer.textContent = t.punch;
       ask.classList.toggle('small', t.story.length > 75);
       answer.classList.toggle('small', t.punch.length > 38);
       return slip;
     }));
+    // Chrome, Edge and Firefox on a computer keep to our margins, so the notes can be a bit bigger there
+    $('sheet').classList.toggle('roomy', /Chrome|Firefox/.test(navigator.userAgent) && !/Android|Mobile/.test(navigator.userAgent));
     document.body.classList.add('notes-only');
     tell('lunch_notes');
     // Browsers inside apps, such as Instagram's, have no printer and say nothing about it
