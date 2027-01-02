@@ -49,6 +49,13 @@ test('dad jokes with the same question and another answer are both told, the sam
   assert.deepStrictEqual(page.jokes.map(j => j.id).filter(id => id > 100), [101, 102]);
 });
 
+test('a dad joke stays when a joke that is no dad joke is much like it', () => {
+  const hat = joke(101, {}, { category: 'Puns', story: 'What did the bra say to the hat?', punchline: "You go on ahead. I'll give these two a lift." });
+  const tie = joke(102, {}, { category: 'Dad Jokes', story: 'What did the tie say to the hat?', punchline: "You go on ahead. I'll just hang around." });
+  const page = openTopics([hat, tie, ...many(25, {}, { category: 'Dad Jokes' })]).find(t => t.slug === 'dad-jokes');
+  assert.ok(page.jokes.some(j => j.id === 102));
+});
+
 test('in the background the same jokes are picked, and the site can answer meanwhile', async () => {
   const jokes = [...many(400), ...many(30, {}, { category: 'Dad Jokes' })].map((j, i) => ({ ...j, id: i + 1 }));
   let answered = 0;
