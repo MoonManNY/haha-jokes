@@ -94,8 +94,9 @@ function* presentable(jokes) {
     yield;
     if (j.scan.edge > MAX_EDGE || j.scan.sensitive.includes('sex')) continue;
     const text = ownWords(j), twin = seen.closest(text, ALIKE);
-    // "What do you call a fish with ...?": short dad jokes share a question, so there the answer decides
-    if (twin && !(isDad(j) && isDad(byId.get(twin.id)) && !sameAnswer(j, byId.get(twin.id)))) continue;
+    // "What do you call a fish with ...?": short dad jokes share a question, so there the answer decides.
+    // A dad joke also stays when its twin is no dad joke, or neither of them would be on the dad page
+    if (twin && !(isDad(j) && (!isDad(byId.get(twin.id)) || !sameAnswer(j, byId.get(twin.id))))) continue;
     seen.add(j.id, text);
     byId.set(j.id, j);
     usable.push(j);
