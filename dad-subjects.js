@@ -163,10 +163,11 @@ ${subjectLinks(subjects.filter(s => s.slug !== subject.slug), brand)}
 <p class="next"><a class="big" href="${brand.dad}">Let Dad pick one for you</a></p>
 </section>
 </main>
-<footer><p><a href="${brand.car}">Dad jokes for the car</a> <a href="${brand.game}">First to laugh loses</a> <a href="/privacy">Privacy</a> <a href="/privacy#fine-print">Fine print</a></p></footer>
+<footer><p><a href="${brand.car}">Dad jokes for the car</a> <a href="${brand.game}">First to laugh loses</a> <a href="/privacy">Privacy</a> <a href="/privacy#fine-print">Fine print</a> <button class="leave-comment" style="padding:10px 0;text-decoration:underline">Leave a comment</button></p></footer>
 <div id="toast" role="status"></div>
 <script src="/dad-files/heard.js"></script>
 <script src="/dad-files/subject.js"></script>
+<script src="/comment.js" data-voice="dad"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`;

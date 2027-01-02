@@ -83,6 +83,7 @@ const NEEDS = [
   ['duplicates', 'Possible duplicates', 'Pairs that look the same', '#duplicates'],
   ['ask', 'Keep or hide?', 'Claude was not sure', '#repairs', () => loadScans('ask')],
   ['reports', 'Reports from visitors', 'Somebody flagged a joke', '#reports'],
+  ['comments', 'New comments', 'Ideas, bugs and hellos from visitors', '#comments'],
   ['sent_in', 'Jokes sent in by visitors', 'Waiting for your yes', '#jokes/where=pending'],
   ['held', 'Held back', 'A child and sexual words in one joke', '#jokes/where=held'],
   ['later', 'Decide later', 'You put these aside', '#repairs', () => loadScans('pending')]
@@ -625,7 +626,7 @@ $('stageWin').addEventListener('close', () => { $('stageWin').innerHTML = ''; on
 // Every element with data-menu starts a page and gets a line in the menu, so a new section only needs an id
 // and data-menu. What follows it belongs to its page, up to the next one.
 const pages = {};
-const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, jokes: arg => jokesPage.show(arg), recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), 'to-make': () => showToMake(), voices: showVoices, characters: showCharacters, history: () => showHistory() };
+const MORE = { overview: showDashboard, weekly: openMail, sent: openSent, jokes: arg => jokesPage.show(arg), recordings: who => showMedia('recordings', who), videos: () => showMedia('videos'), 'to-make': () => showToMake(), voices: showVoices, characters: showCharacters, history: () => showHistory(), comments: site => adminComments.show(site) };
 const UNDER = { joke: 'jokes', recording: 'recordings', video: 'videos', number: 'overview' };
 (() => {
   const menu = $('menu'), btn = $('menuBtn');
@@ -673,3 +674,4 @@ route();
 loadDashboard();
 loadPlannedMail();
 loadReports(); // here, because it needs askBox
+adminComments.load();

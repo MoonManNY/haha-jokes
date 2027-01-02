@@ -320,6 +320,16 @@ a{color:#7b61ff;text-decoration:none}.a:hover{text-decoration:underline}
   </div>
   <div id="reportList"><div class="spinner"></div></div>
 
+  <!-- Comments: admin-comments.js -->
+  <div class="section-h" id="comments" data-menu="Comments">
+    <h2>Comments From Visitors</h2>
+    <span class="count-badge" id="commentCount">…</span>
+  </div>
+  <div class="pills" id="commentViews"></div>
+  <div class="pills" id="commentSites" style="margin-top:10px"></div>
+  <p class="d-msg" id="commentMsg" role="status"></p>
+  <div id="commentList"><div class="spinner"></div></div>
+
   <!-- Weekly email: admin-weekly.js fills both pages -->
   <div class="section-h" id="weekly" data-menu="Weekly email"><h2>Next Weekly Emails</h2></div>
   <div class="dash" id="weeklyBody"><div class="spinner"></div></div>
@@ -1277,6 +1287,7 @@ loadScans();
 </script>
 <script src="/admin-weekly.js"></script>
 <script src="/admin-jokes.js"></script>
+<script src="/admin-comments.js"></script>
 <script src="/admin-dashboard.js"></script>
 </body>
 </html>

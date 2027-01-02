@@ -127,6 +127,7 @@ function show(d) {
   const part = (name, people, text) => `<tr><th scope="row">${name}</th><td class="num">${people}</td><td>${text}</td></tr>`;
   $('body').innerHTML = `
 ${d.jokes.waiting ? `<div class="todo"><span>${many(d.jokes.waiting, 'dad joke')} from visitors ${d.jokes.waiting === 1 ? 'waits' : 'wait'} for your yes</span><a href="/admin.html#jokes/where=pending&amp;cat=Dad%20Jokes">Read ${d.jokes.waiting === 1 ? 'it' : 'them'}</a></div>` : ''}
+${d.comments ? `<div class="todo"><span>${many(d.comments, 'new comment')} from visitors</span><a href="/admin.html#comments/laughdad">Read ${d.comments === 1 ? 'it' : 'them'}</a></div>` : ''}
 <dl class="main">
 ${tile('Visitors', num(p.visitors), than(p, 'visitors') || 'Different people')}
 ${tile('Jokes told', num(a.told), v.visits ? `${(a.told / v.visits).toFixed(1)} a visit` : '', than(a, 'told'))}

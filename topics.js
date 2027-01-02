@@ -176,8 +176,9 @@ function page({ site, path, title, description, image, body }) {
 <a class="home" href="/">😂 HaHa.com</a>
 ${body}
 <a class="cta" href="/">Get a random joke</a>
-<p style="text-align:center;font-size:.9rem"><a href="/privacy#fine-print">The fine print</a></p>
+<p style="text-align:center;font-size:.9rem"><a href="/privacy#fine-print">The fine print</a> <button class="leave-comment" style="margin-left:14px;padding:12px 0;border:0;background:none;color:#b39ddb;font:inherit;text-decoration:underline;cursor:pointer">Leave a comment</button></p>
 </main>
+<script src="/comment.js"></script>
 <script src="/counter.js"></script>
 </body>
 </html>`;

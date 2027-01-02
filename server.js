@@ -63,6 +63,7 @@ const backup = require('./backup');
 const { makeLock, addressOf, same, sign, initSecret, waitText } = require('./admin-lock');
 const { makeReading, makeVotes, isSearchEngine, NO_TRAINING, JOKES_A_DAY, HEAVY } = require('./limits');
 const heavyReaders = require('./heavy-readers');
+const comments = require('./comments');
 const { report, watchAnswers, browserError } = require('./error-reports');
 const { storeAnswers } = require('./answers');
 const { isRun, runOnly } = require('./run-access');
@@ -231,6 +232,7 @@ const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHead
 const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const loginLimiter     = rateLimit({ windowMs: 60*60*1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const friendLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many emails — try again later' } });
+const commentLimiter   = rateLimit({ windowMs: 60*60*1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'That is a lot of comments in one hour. We love you too. Please send the next one later.' } });
 const followLimiter    = rateLimit({ windowMs: 60*60*1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
 const redeemLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts — try again later' } });
 
@@ -391,6 +393,19 @@ app.post('/api/seen', seenLimiter, async (req, res) => {
       e.extra = { ...e.extra, ...counter.device(agent), version: (process.env.RAILWAY_GIT_COMMIT_SHA || 'dev').slice(0, 7), ...(/^[A-Z]{2}$/.test(country) && { country }) };
     }
     await counter.saveEvents(events);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The quiet "Leave a comment" button on both sites (public/comment.js)
+app.post('/api/comment', commentLimiter, async (req, res) => {
+  try {
+    const body = req.body || {}, comment = comments.cleanComment(body, { site: brandOf(req).id, agent: req.get('user-agent') || '' });
+    if (body.website) return res.json({ ok: true }); // a box people can't see, so a program filled it in
+    if (!comment) return res.status(400).json({ error: 'That was a very quiet comment. Try some words.', field: 'said' });
+    const typed = String(body.email || '').trim(), email = cleanEmail(typed);
+    if (typed && !email) return res.status(400).json({ error: "That email address doesn't look right. Fix it, or leave it empty.", field: 'email' });
+    await comments.saveComment(comment, email);
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -820,7 +835,10 @@ dashboardApi('item/:id(\\d+)', async req => {
   return item && { ...item, sites };
 });
 dashboardApi('media', () => dashboard.getMedia());
-dashboardApi('laughdad', req => laughdad.getNumbers(req.query.days));
+dashboardApi('laughdad', async req => {
+  const [numbers, waiting] = await Promise.all([laughdad.getNumbers(req.query.days), comments.countNew('laughdad').catch(() => 0)]);
+  return { ...numbers, comments: waiting };
+});
 // What works on the dad pages, and the switch that stops Dad from learning
 async function whatWorks() {
   const subjects = await dadSubjects(), usual = (await checkedJokes()).topics.find(t => t.path === '/dad')?.usual || [];
@@ -1602,6 +1620,20 @@ app.get('/api/admin/reports', async (_req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Admin: what visitors wrote to us
+app.get('/api/admin/comments', async (_req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await comments.getComments()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/admin/comments/:id(\\d+)', async (req, res) => {
+  try { res.json(await comments.setState(Number(req.params.id), req.body.state) ? { ok: true } : { error: 'Not found' }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/admin/comments/:id(\\d+)', async (req, res) => {
+  try { res.json(await comments.deleteComment(Number(req.params.id)) ? { ok: true } : { error: 'Not found' }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // Admin: resolve a report
 app.post('/api/admin/reports/:id/resolve', async (req, res) => {
   try { await resolveReport(Number(req.params.id)); res.json({ ok: true }); }
@@ -2216,6 +2248,7 @@ initDb()
   // Without the database the secret is a new one at each start, and the admin only has to open the admin page again
   .then(() => initSecret(pool).catch(err => console.warn('[Admin] Could not keep the secret:', err.message)))
   .then(() => heavyReaders.initHeavy().catch(err => console.warn('[Heavy readers] Could not start:', err.message)))
+  .then(() => comments.initComments().catch(err => console.warn('[Comments] Could not start:', err.message)))
   .then(looks.initLooks)
   .then(() => getExplainedIds().then(ids => { explained = new Set(ids); }).catch(err => console.warn('[DGI] Could not start:', err.message)))
   // The site must work without the club
