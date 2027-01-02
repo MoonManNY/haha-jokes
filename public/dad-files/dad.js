@@ -473,10 +473,11 @@
     open('card', title);
   }
   // ── The daily joke by email ─────────────────────────────────
-  // Every button that offers it says so when it is on
+  // Once it is on, nothing offers it any more: a small check at the top, and the rest is on the club card
   function showDaily(on) {
-    $('mailMe').textContent = on ? '✓ Daily joke is on' : 'Email me one a day';
-    $('forMornings').querySelector('span').textContent = on ? '✓ It\'s on. Dad emails you at 7.' : 'One dad joke, by email';
+    $('mailMe').textContent = on ? 'Daily joke on' : 'Email me one a day';
+    $('mailMe').classList.toggle('on', on);
+    $('forMornings').hidden = on;
     $('dailyBtn').textContent = on ? '✓ Daily joke by email is on' : 'Get a daily joke by email';
     if (on && tip?.id === 'daily') tip = null;
   }
