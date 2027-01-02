@@ -32,7 +32,7 @@ const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopicsInBackground, topicPage, topicList, pathOf } = require('./topics');
-const { dadPage, dadMore, forKids, toldByMom, subjectOf, SUBJECTS } = require('./dad');
+const { dadPage, dadMore, forKids, forLunch, toldByMom, subjectOf, SUBJECTS } = require('./dad');
 const { isDad } = require('./dad-list');
 const daily = require('./dad-daily');
 const learn = require('./dad-learn');
@@ -2087,7 +2087,7 @@ app.get('/api/dad/lunch-notes.pdf', async (req, res) => {
   try {
     const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), brand = brandOf(req);
     const ids = String(req.query.jokes || '').split(',').slice(0, 6).map(Number);
-    const jokes = topic ? sheetOf(topic.jokes.map(asShown).filter(forKids), ids) : [];
+    const jokes = topic ? sheetOf(topic.jokes.map(asShown).filter(forLunch), ids) : [];
     if (!jokes.length) return res.status(404).send('Not found');
     const pdf = await lunchPdf(jokes, brand);
     res.set({ 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', 'Content-Disposition': `${req.query.show ? 'inline' : 'attachment'}; filename="${brand.name.replace('.com', '')}-lunch-box-notes.pdf"` }).type('pdf').send(pdf);
