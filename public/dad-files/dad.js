@@ -445,7 +445,9 @@
     if (!told) { told = true; tip = r.tip; }
     notesOnYou = r.about || [];
     if (!mailed) showDays(r.days);
-    $('mailMe').hidden = !!member?.daily;
+    store.drop('haha_dad_mail');
+    if (member?.daily) store.set('haha_dad_mail', '1'); // the next page knows it before the server answers
+    showDaily(!!member?.daily);
     if (member) {
       const theirs = new Set(member.heard), missing = [...heard].filter(id => !theirs.has(id));
       if (missing.length) post('/api/dad/heard', { jokes: missing }).catch(() => {});
@@ -471,6 +473,13 @@
     open('card', title);
   }
   // ── The daily joke by email ─────────────────────────────────
+  // Every button that offers it says so when it is on
+  function showDaily(on) {
+    $('mailMe').textContent = on ? '✓ Daily joke is on' : 'Email me one a day';
+    $('forMornings').querySelector('span').textContent = on ? '✓ It\'s on. Dad emails you at 7.' : 'One dad joke, by email';
+    $('dailyBtn').textContent = on ? '✓ Daily joke by email is on' : 'Get a daily joke by email';
+    if (on && tip?.id === 'daily') tip = null;
+  }
   function openDaily() {
     if (!member) return askLogin(false, true);
     $('dailyText').textContent = member.daily
@@ -486,7 +495,8 @@
     const r = await ask('/api/dad/daily', { on });
     if (!r.ok) { say.textContent = r.error || 'That didn\'t work. Please try again.'; return; }
     member.daily = on;
-    $('mailMe').hidden = on;
+    if (on) store.set('haha_dad_mail', '1'); else store.drop('haha_dad_mail');
+    showDaily(on);
     tell('dad_daily', { item: on ? 'on' : 'off' });
     if (!on) { box.close(); return toast('Stopped. Dad says he understands. He doesn\'t.'); }
     openDaily();
@@ -502,7 +512,7 @@
     if (await submit($('nameForm'), '/api/nickname', { nickname: $('nickname').value })) openCard('Nice to meet you');
   };
   $('logout').onclick = () => {
-    ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_dad_day', 'haha_dad_praise', 'haha_dad_daily', 'haha_dad_send', 'haha_login_asked', 'haha_waiting', 'haha_sid'].forEach(store.drop);
+    ['haha_streak', 'haha_streak_date', 'haha_dad', 'haha_dad_day', 'haha_dad_praise', 'haha_dad_daily', 'haha_dad_mail', 'haha_dad_send', 'haha_login_asked', 'haha_waiting', 'haha_sid'].forEach(store.drop);
     document.cookie = 'haha_sid=; path=/; max-age=0';
     store.set('haha_club_asked', 'member'); // no invitation for somebody who already was in
     location.replace(site.dad);
@@ -511,8 +521,9 @@
   addEventListener('storage', e => {
     if (e.key !== 'haha_sid' || !e.newValue || e.newValue === sid) return;
     sid = e.newValue;
-    if (box.open && !part('sent').hidden) box.close();
-    checkMember();
+    const waited = box.open && !part('sent').hidden;
+    if (waited) box.close();
+    checkMember().then(() => { if (waited && member) toast(member.daily ? 'You\'re in, and your daily joke is on.' : 'You\'re in. Dad is pretending he wasn\'t waiting.'); });
   });
 
   // ── Sending and explaining ──────────────────────────────────
@@ -714,6 +725,8 @@
   try { justIn = !!sessionStorage.getItem('haha_just_logged_in'); sessionStorage.removeItem('haha_just_logged_in'); } catch (e) {}
   const toSend = justIn && Number(store.get('haha_dad_send'));
   if (justIn) store.drop('haha_dad_send');
+
+  if (store.get('haha_dad_mail') || (justIn && store.get('haha_dad_daily'))) showDaily(true);
 
   const begin = () => {
     const first = notes.has(toSend) ? toSend : Number(stage.dataset.first);
