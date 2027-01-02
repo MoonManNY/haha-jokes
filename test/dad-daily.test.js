@@ -27,12 +27,18 @@ test('only a real day close to now counts', () => {
   for (const bad of [day(9 * 864e5), day(-9 * 864e5), 'yesterday', undefined, '2027-13-45']) assert.ok(!isDay(bad), String(bad));
 });
 
-test('the daily email keeps the punchline, can be stopped, and names only its own site', () => {
+test('the daily email has the joke of the day in full, keeps the second punchline, can be stopped, and names only its own site', () => {
   const joke = { id: 7, title: 'The ladder', story: 'Why did Dad bring a ladder?', punchline: 'The zebra wanted it.' };
+  const second = { id: 8, title: 'The boat', story: 'Why did Dad buy a boat?', punchline: 'The walrus was selling.' };
   const days = { ...countDays(['2027-02-28', '2027-02-27'], '2027-03-01'), top: null };
   for (const brand of [HAHA, LAUGHDAD]) {
-    const m = dailyEmail({ joke, base: 'https://x.test', token: 'tok', brand, day: '2027-03-01', days });
-    assert.ok(!/zebra/.test(m.subject + m.text + m.html));
+    const m = dailyEmail({ joke, second, base: 'https://x.test', token: 'tok', brand, day: '2027-03-01', days });
+    // The line next to the subject in an inbox is the hidden one at the top, and the blanks after it
+    assert.ok(!/zebra/.test(m.subject + m.html.split('</div>')[0]));
+    for (const body of [m.text, m.html]) assert.ok(body.indexOf('ladder?') < body.indexOf('zebra') && body.indexOf('zebra') < body.indexOf('a boat?'));
+    assert.ok(!/walrus/.test(m.subject + m.text + m.html));
+    assert.ok(m.text.includes(`${brand.dad}?joke=8&daily=tok&second=1`) && m.html.includes('Get the punchline'));
+    assert.ok(!dailyEmail({ joke, base: 'https://x.test', token: 'tok', brand, day: '2027-03-01', days }).html.includes('Get the punchline'));
     assert.match(m.subject, /^Monday's dad joke\./);
     assert.strictEqual(m.headers['List-Unsubscribe'], '<https://x.test/unsubscribe/daily/tok>');
     assert.ok(m.html.includes('Stop the daily joke') && m.text.includes('2 days in a row.'));

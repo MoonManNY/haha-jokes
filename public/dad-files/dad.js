@@ -410,7 +410,7 @@
     if (!toSend) store.drop('haha_dad_send');
     part('login').querySelector('.big').textContent = daily ? 'Email me every morning' : 'Email me a link';
     $('loginWhy').textContent = daily
-      ? 'One joke, every morning at 7 (New York time). Dad asks the question, and you press a button to hear the punchline. He counts the days you keep it up. Stop any time.'
+      ? 'One whole joke, every morning at 7 (New York time), and the start of another. Dad finishes that one here, and counts the days you come by. Stop any time.'
       : toSend
       ? 'To send emails you log in once, which keeps the spammers out of the garage. Your joke will be waiting here.'
       : 'Members get a card with their name on it, and Dad remembers every joke you\'ve heard, on any device. That\'s the whole club. There is no handshake. He\'s working on one.';
@@ -474,8 +474,8 @@
   function openDaily() {
     if (!member) return askLogin(false, true);
     $('dailyText').textContent = member.daily
-      ? 'It\'s on. Dad writes to you every morning at 7 (New York time), and keeps the punchline until you come and hear it.'
-      : 'One joke, every morning at 7 (New York time). Dad asks the question, and you press a button to hear the punchline. He counts the days you keep it up.';
+      ? 'It\'s on. Dad writes to you every morning at 7 (New York time), with one whole joke and the start of another.'
+      : 'One whole joke, every morning at 7 (New York time), and the start of another. Dad finishes that one here, and counts the days you come by.';
     $('dailyOn').hidden = member.daily;
     $('dailyOff').hidden = !member.daily;
     open('daily', member.daily && 'The daily joke is on');
@@ -722,6 +722,8 @@
     openDrawer();
     if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn && store.get('haha_dad_daily')) { store.drop('haha_dad_daily'); tell('dad_daily', { item: 'on' }); checkMember().then(openDaily); } else if (justIn) openCard('Welcome to the club'); else checkMember();
     if (playNow && mailed && sounds[first]) play(true);
+    // They pressed "Get the punchline" in the email: long enough to read the question again, and here it is
+    if (from.has('second') && mailed) setTimeout(() => { if (joke.id === first && stage.dataset.phase === 'setup' && !playing) showPunch(); }, 1800);
   };
   if (toSend && !notes.has(toSend)) rest.then(begin); else begin();
 })();

@@ -117,7 +117,7 @@ function dadMore({ dad, explained = () => false }) {
 // kinds: the links to the pages about one subject (dad-subjects.js).
 // more: the address of the jokes that are not in the page. today: the joke of the day (dad-daily.js), which the daily
 // email links to (byEmail)
-function dadPage({ dad, all, site, explained = () => false, wanted = null, byEmail = false, today = null, more = null, now = new Date(), brand = HAHA, kinds = '' }) {
+function dadPage({ dad, all, site, explained = () => false, wanted = null, byEmail = false, second = false, today = null, more = null, now = new Date(), brand = HAHA, kinds = '' }) {
   const jokes = dad.map(asShown);
   const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
@@ -170,7 +170,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, byEma
 <nav class="quick" aria-label="Choose a page"><a href="${brand.car}">Car ride</a><a href="${brand.game}">Game</a><a href="#lunchTitle">Lunch box</a><a class="to-nonstop" href="${brand.nonstop}">Nonstop</a></nav>
 </div>
 <div class="bubble">
-<span class="label" id="tag">${!sent ? "Today's dad joke" : byEmail ? 'Your daily dad joke' : 'Somebody sent you this'}</span>
+<span class="label" id="tag">${!sent ? "Today's dad joke" : byEmail ? second ? 'One more from Dad' : 'Your daily dad joke' : 'Somebody sent you this'}</span>
 <button class="mail-me" id="mailMe">Email me one a day</button>
 <div class="said" aria-live="polite"><p class="story">${esc(first.story)}</p><p class="punch" hidden></p></div>
 <div class="why" id="whyBox" hidden></div>

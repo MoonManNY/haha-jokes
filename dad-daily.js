@@ -20,6 +20,7 @@ const LIMIT = () => Number(process.env.DAD_DAILY_LIMIT ?? 40);
 async function initDaily() {
   // One joke for everybody each day, so that two people can groan about the same one
   await pool.query(`CREATE TABLE IF NOT EXISTS dad_daily_jokes (day DATE PRIMARY KEY, joke_id INTEGER NOT NULL)`);
+  await pool.query('ALTER TABLE dad_daily_jokes ADD COLUMN IF NOT EXISTS second_id INTEGER');
   // The days on which somebody heard a dad joke, by their own calendar
   await pool.query(`CREATE TABLE IF NOT EXISTS dad_days (session_id TEXT NOT NULL, day DATE NOT NULL, PRIMARY KEY (session_id, day))`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_dad_days_day ON dad_days(day)`);
@@ -28,24 +29,40 @@ async function initDaily() {
 // ── Today's joke ──────────────────────────────────────────────
 // isLive: whether a joke is still on the site. suitable: the ones that may go in an email, best first. A random one of the best 40 that nobody got yet;
 // once all were sent, the one that was sent longest ago.
+function freshOne(ids, rows) {
+  const last = new Map(rows.flatMap(r => [[r.joke_id, r.day], [r.second_id, r.day]]));
+  const fresh = ids.filter(i => !last.has(i)).slice(0, 40);
+  return fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : ids.reduce((a, b) => last.get(a) <= last.get(b) ? a : b);
+}
+const sentJokes = async () => (await pool.query('SELECT day::text, joke_id, second_id FROM dad_daily_jokes ORDER BY day')).rows;
 let kept = null;
 async function todaysDaily(isLive, suitable) {
   const { rows: [{ day }] } = await pool.query(`SELECT ${TODAY}::text AS day`);
   if (kept?.day === day && isLive(kept.id)) return kept.id;
-  const { rows } = await pool.query('SELECT day::text, joke_id FROM dad_daily_jokes ORDER BY day');
+  const rows = await sentJokes();
   let id = rows.find(r => r.day === day)?.joke_id;
   if (!id || !isLive(id)) { // none yet, or the joke was removed in the meantime
     const ids = (await suitable()).map(j => j.id);
     if (!ids.length) return null;
-    const last = new Map(rows.map(r => [r.joke_id, r.day]));
-    const fresh = ids.filter(i => !last.has(i)).slice(0, 40);
-    const next = fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : ids.reduce((a, b) => last.get(a) <= last.get(b) ? a : b);
+    const next = freshOne(ids, rows);
     ({ rows: [{ joke_id: id }] } = await pool.query(`
       INSERT INTO dad_daily_jokes (day, joke_id) VALUES ($1, $2)
       ON CONFLICT (day) DO UPDATE SET joke_id = CASE WHEN dad_daily_jokes.joke_id IS NOT DISTINCT FROM $3 THEN EXCLUDED.joke_id ELSE dad_daily_jokes.joke_id END
       RETURNING joke_id`, [day, next, id ?? null]));
   }
   kept = { day, id };
+  return id;
+}
+// The other joke in the email, whose punchline is only on the site. Also the same for everybody. Null if there is none.
+async function secondDaily(isLive, suitable) {
+  const { rows: [{ day }] } = await pool.query(`SELECT ${TODAY}::text AS day`);
+  const rows = await sentJokes(), now = rows.find(r => r.day === day);
+  if (!now) return null;
+  if (now.second_id && now.second_id !== now.joke_id && isLive(now.second_id)) return now.second_id;
+  const ids = (await suitable()).map(j => j.id).filter(id => id !== now.joke_id);
+  if (!ids.length) return null;
+  const id = freshOne(ids, rows);
+  await pool.query('UPDATE dad_daily_jokes SET second_id = $2 WHERE day = $1', [day, id]);
   return id;
 }
 
@@ -119,8 +136,8 @@ const dailyReader = async token => (await pool.query(
   'SELECT s.session_id FROM dad_daily d JOIN email_subscribers s ON s.id = d.subscriber_id WHERE d.token = $1', [token])).rows[0]?.session_id || null;
 
 let running = false;
-// joke(): today's joke. site: where HaHa.com lives
-async function sendDaily(joke, site) {
+// jokes(): { joke, second }, today's joke and the one that is finished on the site. site: where HaHa.com lives
+async function sendDaily(jokes, site) {
   if (running || !isEmailConfigured() || !LIMIT()) return null;
   running = true;
   try {
@@ -130,8 +147,8 @@ async function sendDaily(joke, site) {
       SELECT d.subscriber_id AS id, d.token, d.brand, d.last_day::text, s.email, s.session_id FROM dad_daily d JOIN email_subscribers s ON s.id = d.subscriber_id
       WHERE d.last_day < $1 ORDER BY d.since LIMIT $2`, [day, LIMIT()]);
     if (!people.length) return null;
-    const today = await joke();
-    if (!today) throw new Error('There is no joke for the daily email');
+    const { joke, second } = await jokes();
+    if (!joke) throw new Error('There is no joke for the daily email');
     const failed = [];
     let sent = 0;
     for (const p of people) {
@@ -140,7 +157,7 @@ async function sendDaily(joke, site) {
       try {
         const brand = p.brand === LAUGHDAD.id ? LAUGHDAD : HAHA;
         await sendEmail({ ...(brand.from && { from: brand.from }), to: [p.email],
-          ...dailyEmail({ joke: today, base: brand.site || site, token: p.token, brand, day, days: await getDays(p.session_id, day) }) });
+          ...dailyEmail({ joke, second, base: brand.site || site, token: p.token, brand, day, days: await getDays(p.session_id, day) }) });
         sent++;
       } catch (e) {
         failed.push(e.message);
@@ -155,8 +172,8 @@ async function sendDaily(joke, site) {
   } finally { running = false; }
 }
 
-function startDaily(joke, site, everyMs = 5 * 60 * 1000) {
-  const check = () => sendDaily(joke, site).then(r => r && console.log(`[Daily dad joke] Sent ${r.sent}, failed ${r.failed}`))
+function startDaily(jokes, site, everyMs = 5 * 60 * 1000) {
+  const check = () => sendDaily(jokes, site).then(r => r && console.log(`[Daily dad joke] Sent ${r.sent}, failed ${r.failed}`))
     .catch(e => { console.error('[Daily dad joke]', e.message); report(e, { where: 'daily dad joke', tags: { side: 'server' } }); });
   setTimeout(check, 30 * 1000);
   setInterval(check, everyMs);
@@ -165,5 +182,5 @@ function startDaily(joke, site, everyMs = 5 * 60 * 1000) {
 // Jokes that may go in an email (John's rule, mild.js)
 const mayBeEmailed = async () => new Set((await getMildJokes(320)).map(j => j.id));
 
-module.exports = { initDaily, todaysDaily, isDay, noteDay, countDays, topShare, getDays, getRater, moveDays, forgetDays,
+module.exports = { initDaily, todaysDaily, secondDaily, isDay, noteDay, countDays, topShare, getDays, getRater, moveDays, forgetDays,
   isFull, getDaily, stopDaily, dailyReader, sendDaily, startDaily, mayBeEmailed, HOURS };
