@@ -39,6 +39,7 @@ const learn = require('./dad-learn');
 const { HAHA, LAUGHDAD, brandOf, laughDadOnly, lost } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
+const { lunchPdf, sheetOf } = require('./lunch-pdf');
 const { isSubject, openSubjects, subjectPage, subjectLinks } = require('./dad-subjects');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
@@ -2079,6 +2080,18 @@ app.get('/api/dad/more', async (req, res) => {
     if (!more) return res.status(404).json({ error: 'Not found' });
     res.set('Cache-Control', req.query.v === more.version ? 'public, max-age=604800, immutable' : 'no-cache').type('json').send(more.body);
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// The lunch box notes as a file (lunch-pdf.js). Browsers inside apps can't save files, but most can show one.
+app.get('/api/dad/lunch-notes.pdf', async (req, res) => {
+  try {
+    const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), brand = brandOf(req);
+    const ids = String(req.query.jokes || '').split(',').slice(0, 6).map(Number);
+    const jokes = topic ? sheetOf(topic.jokes.map(asShown).filter(forKids), ids) : [];
+    if (!jokes.length) return res.status(404).send('Not found');
+    const pdf = await lunchPdf(jokes, brand);
+    res.set({ 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', 'Content-Disposition': `${req.query.show ? 'inline' : 'attachment'}; filename="${brand.name.replace('.com', '')}-lunch-box-notes.pdf"` }).type('pdf').send(pdf);
+  } catch (e) { res.locals.error = e; res.status(500).send('Dad dropped the notes. Please try again in a minute.'); }
 });
 
 // Today's joke: in the email and the first one on the page. Recorded by Dad himself, and fine for anybody's inbox.

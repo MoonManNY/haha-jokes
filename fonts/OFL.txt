@@ -1,3 +1,5 @@
+AlfaSlabOne.ttf: Copyright 2016 The Alfa Slab One Project Authors, with Reserved Font Name "Alfa Slab"
+ZillaSlab-*.ttf: see public/dad-files/OFL.txt (both from the .woff2 files there, for lunch-pdf.js)
 Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (team@latofonts.com) with Reserved Font Name "Lato"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

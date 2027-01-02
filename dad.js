@@ -238,7 +238,8 @@ ${kinds}
 <div>
 <h2 id="lunchTitle"><span class="label red">Lunch box notes</span></h2>
 <p class="lead">Six jokes on one sheet: one for every school day, and a spare. Cut them out, fold them in half, and the punchline ends up on the back. Pack, and deny everything.</p>
-<button id="print" class="big">Print 6 notes</button>
+<div class="lunch-ways"><button id="print" class="big">Print 6 notes</button>
+<a id="savePdf" class="big paper" href="/api/dad/lunch-notes.pdf" rel="nofollow">Save as PDF</a></div>
 </div>
 <div class="sample" aria-hidden="true">${lunchNote('Your child reads this part out loud...', '...and the whole table groans here.', brand)}</div>
 </section>
@@ -282,6 +283,7 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <div data-part="noprint">
 <p>If nothing happened, you're probably inside an app, like Instagram or Facebook. They don't let Dad near a printer.</p>
 <p>Open this page in your normal browser, such as Safari or Chrome. The three dots in the corner usually have a button for that. Then press Print 6 notes again.</p>
+<a class="way" id="pdfInstead" href="/api/dad/lunch-notes.pdf?show=1" rel="nofollow"><b>Get the notes as a PDF</b> To save and print later</a>
 <button class="way" id="printLink"><b>Copy the link</b> And paste it in your browser</button>
 </div>
 <form data-part="mail" novalidate>

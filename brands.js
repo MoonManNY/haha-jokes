@@ -23,7 +23,7 @@ const lost = res => res.status(404).type('html').send(LOST);
 // What LaughDad.com answers to. Anything else would show HaHa.com.
 // google....html is how Google Search Console checks that the site is ours. It has to stay (public/).
 const PAGES = /^\/(google[0-9a-f]{16}\.html|privacy|robots\.txt|sitemap\.xml|(keep|oops|counter|privacy)\.js|(dad-files|audio|video|pics)\/.+|email\/dad\.png|login\/[^/]+|unsubscribe\/(friend|daily)\/[^/]+)$/;
-const API = /^\/api\/(dad\/(me|heard|joke|more|day|daily)|jokes\/\d+\/(rate|listen|why|email|og-image)|joke-emails\/[^/]+(\/answer)?|login(\/redeem)?|me(\/friends)?|nickname|seen(\/erase)?|oops|count)$/;
+const API = /^\/api\/(dad\/(me|heard|joke|more|day|daily|lunch-notes\.pdf)|jokes\/\d+\/(rate|listen|why|email|og-image)|joke-emails\/[^/]+(\/answer)?|login(\/redeem)?|me(\/friends)?|nickname|seen(\/erase)?|oops|count)$/;
 
 function laughDadOnly(req, res, next) {
   if (brandOf(req) !== LAUGHDAD) return next();

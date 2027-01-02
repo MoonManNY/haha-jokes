@@ -674,9 +674,17 @@
   const showPosters = () => videos.forEach(v => { v.poster = v.dataset.poster; });
   if (reel && window.IntersectionObserver) new IntersectionObserver((seen, me) => { if (seen.some(s => s.isIntersecting)) { me.disconnect(); showPosters(); } }, { rootMargin: '900px' }).observe(reel);
   else showPosters();
+  const sixForLunch = () => order.filter(id => notes.get(id).hasAttribute('data-kid')).map(id => [Math.random(), textOf(id), id])
+    .filter(([, t]) => t.punch && t.story.length <= 120 && t.punch.length <= 70).sort((a, b) => a[0] - b[0]).slice(0, 6);
+  // Browsers inside apps, such as Instagram's, have no printer and say nothing about it
+  const inApp = /FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\/|Twitter|GSA\/|; wv\)/i.test(navigator.userAgent);
+  // The server makes the file (lunch-pdf.js). Inside an app it opens instead of being saved, because those can't save.
+  for (const id of ['savePdf', 'pdfInstead']) $(id).onclick = e => {
+    e.currentTarget.href = `/api/dad/lunch-notes.pdf?jokes=${sixForLunch().map(([, , joke]) => joke).join()}${inApp ? '&show=1' : ''}`;
+    tell('lunch_notes', { item: 'pdf' });
+  };
   $('print').onclick = () => {
-    const jokes = order.filter(id => notes.get(id).hasAttribute('data-kid')).map(textOf).filter(t => t.punch && t.story.length <= 120 && t.punch.length <= 70);
-    const picked = jokes.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+    const picked = sixForLunch();
     $('sheet').replaceChildren(...picked.map(([, t], i) => {
       const slip = document.querySelector('.sample .slip').cloneNode(true), ask = slip.querySelector('.ask'), answer = slip.querySelector('.answer');
       // His shirt needs its own pattern on each note: the one on the page is hidden while printing
@@ -692,8 +700,7 @@
     $('sheet').classList.toggle('roomy', /Chrome|Firefox/.test(navigator.userAgent) && !/Android|Mobile/.test(navigator.userAgent));
     document.body.classList.add('notes-only');
     tell('lunch_notes');
-    // Browsers inside apps, such as Instagram's, have no printer and say nothing about it
-    if (/FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\/|Twitter|GSA\/|; wv\)/i.test(navigator.userAgent) || !window.print) return open('noprint');
+    if (inApp || !window.print) return open('noprint');
     let printing = false;
     addEventListener('beforeprint', () => { printing = true; }, { once: true });
     print();

@@ -34,7 +34,7 @@ test('LaughDad.com opens the dad pages and nothing else', () => {
   assert.strictEqual(at('/?joke=5'), '/dad?joke=5');
   assert.strictEqual(at('/nonstop'), '/dad/nonstop');
   assert.strictEqual(at('/privacy'), '/dad-files/privacy.html');
-  for (const url of ['/googlef2f77c27d53d8e64.html', '/dad-files/dad.css', '/login/abc?to=dad', '/unsubscribe/friend/abc', '/api/dad/me', '/api/jokes/5/rate', '/video/laughdad/x.mp4', '/privacy.js', '/robots.txt']) assert.strictEqual(at(url), url);
+  for (const url of ['/googlef2f77c27d53d8e64.html', '/dad-files/dad.css', '/login/abc?to=dad', '/unsubscribe/friend/abc', '/api/dad/me', '/api/dad/lunch-notes.pdf', '/api/jokes/5/rate', '/video/laughdad/x.mp4', '/privacy.js', '/robots.txt']) assert.strictEqual(at(url), url);
   assert.strictEqual(at('/dad?joke=5'), '-> /?joke=5');
   assert.strictEqual(at('/dad/nonstop'), '-> /nonstop');
   for (const room of ['/car', '/game']) { assert.strictEqual(at(room + '?a=1'), `/dad${room}?a=1`); assert.strictEqual(at('/dad' + room), `-> ${room}`); }
