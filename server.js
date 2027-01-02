@@ -39,6 +39,7 @@ const learn = require('./dad-learn');
 const { HAHA, LAUGHDAD, brandOf, laughDadOnly, lost } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
+const { lunchPdf, sheetOf } = require('./lunch-pdf');
 const { isSubject, openSubjects, subjectPage, subjectLinks } = require('./dad-subjects');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
@@ -2113,23 +2114,45 @@ app.get('/api/dad/more', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// The lunch box notes as a file (lunch-pdf.js). Browsers inside apps can't save files, but most can show one.
+app.get('/api/dad/lunch-notes.pdf', async (req, res) => {
+  try {
+    const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), brand = brandOf(req);
+    const ids = String(req.query.jokes || '').split(',').slice(0, 6).map(Number);
+    const jokes = topic ? sheetOf(topic.jokes.map(asShown).filter(forKids), ids) : [];
+    if (!jokes.length) return res.status(404).send('Not found');
+    const pdf = await lunchPdf(jokes, brand);
+    res.set({ 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex', 'Content-Disposition': `${req.query.show ? 'inline' : 'attachment'}; filename="${brand.name.replace('.com', '')}-lunch-box-notes.pdf"` }).type('pdf').send(pdf);
+  } catch (e) { res.locals.error = e; res.status(500).send('Dad dropped the notes. Please try again in a minute.'); }
+});
+
 // Today's joke: in the email and the first one on the page. Recorded by Dad himself, and fine for anybody's inbox.
 async function dailyJoke() {
   const { topics } = await checkedJokes(), jokes = topics.find(t => t.path === '/dad')?.jokes || [];
   if (!jokes.length) return null;
-  const id = await daily.todaysDaily(id => jokes.some(j => j.id === id), async () => {
-    const mild = await daily.mayBeEmailed();
-    return jokes.filter(j => mild.has(j.id) && forKids(j) && j.punchline && audioFor(j) && !toldByMom(audioFor(j)));
-  });
+  const id = await daily.todaysDaily(id => jokes.some(j => j.id === id), () => forTheEmail(jokes));
   return jokes.find(j => j.id === id) || null;
 }
+async function forTheEmail(jokes) {
+  const mild = await daily.mayBeEmailed();
+  return jokes.filter(j => mild.has(j.id) && forKids(j) && j.punchline && !j.no_punch && audioFor(j) && !toldByMom(audioFor(j)));
+}
+// Without a second joke the email still goes out
+async function emailJokes() {
+  const joke = await dailyJoke();
+  if (!joke) return {};
+  const jokes = (await checkedJokes()).topics.find(t => t.path === '/dad').jokes;
+  const id = await daily.secondDaily(id => jokes.some(j => j.id === id && j.punchline && !j.no_punch), () => forTheEmail(jokes))
+    .catch(err => console.warn('[Daily dad joke]', err.message));
+  return { joke, second: jokes.find(j => j.id === id) };
+}
 
-async function dadFront(brand, site, { wanted, byEmail }) {
+async function dadFront(brand, site, { wanted, byEmail, second }) {
   const { jokes, topics } = await checkedJokes(), topic = topics.find(t => t.path === '/dad');
   if (!topic) return null;
   const more = moreDad(topic.jokes);
   return dadPage({ brand, kinds: subjectLinks(openSubjects(topic.jokes), brand),
-    dad: topic.jokes, all: jokes, site, explained: id => explained.has(id), wanted, byEmail,
+    dad: topic.jokes, all: jokes, site, explained: id => explained.has(id), wanted, byEmail, second,
     today: (await dailyJoke().catch(err => console.warn('[Daily dad joke]', err.message)))?.id,
     more: more && `/api/dad/more?v=${more.version}` });
 }
@@ -2137,7 +2160,7 @@ async function dadFront(brand, site, { wanted, byEmail }) {
 // The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
 app.get('/dad', async (req, res) => {
   try {
-    const page = await dadFront(brandOf(req), siteUrl(req), { wanted: Number(req.query.joke) || null, byEmail: !!req.query.daily });
+    const page = await dadFront(brandOf(req), siteUrl(req), { wanted: Number(req.query.joke) || null, byEmail: !!req.query.daily, second: !!req.query.second });
     if (!page) return noDad(req, res, '/jokes');
     res.set('Cache-Control', 'no-cache').send(page);
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
@@ -2246,7 +2269,7 @@ initDb()
     setTimeout(keepNumbers, 60 * 1000);
     setInterval(keepNumbers, 60 * 60 * 1000);
     setInterval(() => heavyReaders.saveHeavy(reading.heavy()).catch(err => console.warn('[Heavy readers]', err.message)), 10 * 60 * 1000);
-    if (siteUrl()) daily.startDaily(dailyJoke, siteUrl());
+    if (siteUrl()) daily.startDaily(emailJokes, siteUrl());
     startDigestSchedule(siteUrl());  // off until switched on from the admin page
     require('./visitors-first').watchWaiting();
     app.listen(PORT, () => {

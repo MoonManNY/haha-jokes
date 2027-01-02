@@ -410,7 +410,7 @@
     if (!toSend) store.drop('haha_dad_send');
     part('login').querySelector('.big').textContent = daily ? 'Email me every morning' : 'Email me a link';
     $('loginWhy').textContent = daily
-      ? 'One joke, every morning at 7 (New York time). Dad asks the question, and you press a button to hear the punchline. He counts the days you keep it up. Stop any time.'
+      ? 'One whole joke, every morning at 7 (New York time), and the start of another. Dad finishes that one here, and counts the days you come by. Stop any time.'
       : toSend
       ? 'To send emails you log in once, which keeps the spammers out of the garage. Your joke will be waiting here.'
       : 'Members get a card with their name on it, and Dad remembers every joke you\'ve heard, on any device. That\'s the whole club. There is no handshake. He\'s working on one.';
@@ -474,8 +474,8 @@
   function openDaily() {
     if (!member) return askLogin(false, true);
     $('dailyText').textContent = member.daily
-      ? 'It\'s on. Dad writes to you every morning at 7 (New York time), and keeps the punchline until you come and hear it.'
-      : 'One joke, every morning at 7 (New York time). Dad asks the question, and you press a button to hear the punchline. He counts the days you keep it up.';
+      ? 'It\'s on. Dad writes to you every morning at 7 (New York time), with one whole joke and the start of another.'
+      : 'One whole joke, every morning at 7 (New York time), and the start of another. Dad finishes that one here, and counts the days you come by.';
     $('dailyOn').hidden = member.daily;
     $('dailyOff').hidden = !member.daily;
     open('daily', member.daily && 'The daily joke is on');
@@ -674,23 +674,33 @@
   const showPosters = () => videos.forEach(v => { v.poster = v.dataset.poster; });
   if (reel && window.IntersectionObserver) new IntersectionObserver((seen, me) => { if (seen.some(s => s.isIntersecting)) { me.disconnect(); showPosters(); } }, { rootMargin: '900px' }).observe(reel);
   else showPosters();
+  const sixForLunch = () => order.filter(id => notes.get(id).hasAttribute('data-kid')).map(id => [Math.random(), textOf(id), id])
+    .filter(([, t]) => t.punch && t.story.length <= 120 && t.punch.length <= 70).sort((a, b) => a[0] - b[0]).slice(0, 6);
+  // Browsers inside apps, such as Instagram's, have no printer and say nothing about it
+  const inApp = /FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\/|Twitter|GSA\/|; wv\)/i.test(navigator.userAgent);
+  // The server makes the file (lunch-pdf.js). Inside an app it opens instead of being saved, because those can't save.
+  for (const id of ['savePdf', 'pdfInstead']) $(id).onclick = e => {
+    e.currentTarget.href = `/api/dad/lunch-notes.pdf?jokes=${sixForLunch().map(([, , joke]) => joke).join()}${inApp ? '&show=1' : ''}`;
+    tell('lunch_notes', { item: 'pdf' });
+  };
   $('print').onclick = () => {
-    const jokes = order.filter(id => notes.get(id).hasAttribute('data-kid')).map(textOf).filter(t => t.punch && t.story.length <= 120 && t.punch.length <= 70);
-    const picked = jokes.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+    const picked = sixForLunch();
     $('sheet').replaceChildren(...picked.map(([, t], i) => {
       const slip = document.querySelector('.sample .slip').cloneNode(true), ask = slip.querySelector('.ask'), answer = slip.querySelector('.answer');
       // His shirt needs its own pattern on each note: the one on the page is hidden while printing
-      slip.querySelector('svg').innerHTML = slip.querySelector('svg').innerHTML.replaceAll('flannel-note', 'flannel-' + i);
+      const dad = slip.querySelector('.who-dad');
+      dad.innerHTML = dad.innerHTML.replaceAll('flannel-note', 'flannel-' + i);
       ask.textContent = t.story;
       answer.textContent = t.punch;
       ask.classList.toggle('small', t.story.length > 75);
       answer.classList.toggle('small', t.punch.length > 38);
       return slip;
     }));
+    // Chrome, Edge and Firefox on a computer keep to our margins, so the notes can be a bit bigger there
+    $('sheet').classList.toggle('roomy', /Chrome|Firefox/.test(navigator.userAgent) && !/Android|Mobile/.test(navigator.userAgent));
     document.body.classList.add('notes-only');
     tell('lunch_notes');
-    // Browsers inside apps, such as Instagram's, have no printer and say nothing about it
-    if (/FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|BytedanceWebview|Line\/|Twitter|GSA\/|; wv\)/i.test(navigator.userAgent) || !window.print) return open('noprint');
+    if (inApp || !window.print) return open('noprint');
     let printing = false;
     addEventListener('beforeprint', () => { printing = true; }, { once: true });
     print();
@@ -722,6 +732,8 @@
     openDrawer();
     if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn && store.get('haha_dad_daily')) { store.drop('haha_dad_daily'); tell('dad_daily', { item: 'on' }); checkMember().then(openDaily); } else if (justIn) openCard('Welcome to the club'); else checkMember();
     if (playNow && mailed && sounds[first]) play(true);
+    // They pressed "Get the punchline" in the email: long enough to read the question again, and here it is
+    if (from.has('second') && mailed) setTimeout(() => { if (joke.id === first && stage.dataset.phase === 'setup' && !playing) showPunch(); }, 1800);
   };
   if (toSend && !notes.has(toSend)) rest.then(begin); else begin();
 })();

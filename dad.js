@@ -74,9 +74,11 @@ function todaysJoke(jokes, now = new Date()) {
 // that half is upside down. The page shows one, and dad-files/dad.js makes the printed sheet out of copies of it.
 const logo = brand => `<b class="logo">${brand === HAHA ? '<span>😂</span> ' : ''}${brand.name}</b>`;
 const noteDad = DAD.replaceAll('flannel', 'flannel-note').replace('viewBox="0 0 320 420"', 'viewBox="62 42 196 236"');
+// Lines and not a CSS gradient, which an iPhone prints as black squares
+const PLAID = `<svg class="plaid" viewBox="0 0 24.5 1.1" aria-hidden="true"><path fill="var(--a)" d="M0 0h24.5v1.1H0z"/><path fill="var(--b)" d="M0 .55h24.5v.55H0z"/><path stroke="var(--b)" stroke-width="1.1" stroke-dasharray=".5 .6" d="M0 .55h24.5"/><path stroke="#fff" stroke-opacity=".4" stroke-width="1.1" stroke-dasharray=".08 1.02" d="M.62 .55h23.88"/></svg>`;
 const lunchNote = (story, punch, brand) => `<div class="slip">
-<div class="half front"><i class="plaid"></i><div class="peek">${noteDad}</div><p class="ask">${story}</p>${logo(brand)}</div>
-<div class="half back"><i class="plaid"></i><p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${logo(brand)}</div>
+<div class="half front">${PLAID}<div class="peek">${noteDad}</div><p class="ask">${story}</p>${logo(brand)}</div>
+<div class="half back">${PLAID}<p class="answer">${punch}</p><p class="from">Packed with love. You may groan now.</p>${logo(brand)}</div>
 </div>`;
 
 // Goes in a lunch box without a second look
@@ -117,7 +119,7 @@ function dadMore({ dad, explained = () => false }) {
 // kinds: the links to the pages about one subject (dad-subjects.js).
 // more: the address of the jokes that are not in the page. today: the joke of the day (dad-daily.js), which the daily
 // email links to (byEmail)
-function dadPage({ dad, all, site, explained = () => false, wanted = null, byEmail = false, today = null, more = null, now = new Date(), brand = HAHA, kinds = '' }) {
+function dadPage({ dad, all, site, explained = () => false, wanted = null, byEmail = false, second = false, today = null, more = null, now = new Date(), brand = HAHA, kinds = '' }) {
   const jokes = dad.map(asShown);
   const rank = new Map(jokes.map((j, i) => [j, i + 1]));
   const sent = jokes.find(j => j.id === wanted);
@@ -170,7 +172,7 @@ function dadPage({ dad, all, site, explained = () => false, wanted = null, byEma
 <nav class="quick" aria-label="Choose a page"><a href="${brand.car}">Car ride</a><a href="${brand.game}">Game</a><a href="#lunchTitle">Lunch box</a><a class="to-nonstop" href="${brand.nonstop}">Nonstop</a></nav>
 </div>
 <div class="bubble">
-<span class="label" id="tag">${!sent ? "Today's dad joke" : byEmail ? 'Your daily dad joke' : 'Somebody sent you this'}</span>
+<span class="label" id="tag">${!sent ? "Today's dad joke" : byEmail ? second ? 'One more from Dad' : 'Your daily dad joke' : 'Somebody sent you this'}</span>
 <button class="mail-me" id="mailMe">Email me one a day</button>
 <div class="said" aria-live="polite"><p class="story">${esc(first.story)}</p><p class="punch" hidden></p></div>
 <div class="why" id="whyBox" hidden></div>
@@ -236,7 +238,8 @@ ${kinds}
 <div>
 <h2 id="lunchTitle"><span class="label red">Lunch box notes</span></h2>
 <p class="lead">Six jokes on one sheet: one for every school day, and a spare. Cut them out, fold them in half, and the punchline ends up on the back. Pack, and deny everything.</p>
-<button id="print" class="big">Print 6 notes</button>
+<div class="lunch-ways"><button id="print" class="big">Print 6 notes</button>
+<a id="savePdf" class="big paper" href="/api/dad/lunch-notes.pdf" rel="nofollow">Save as PDF</a></div>
 </div>
 <div class="sample" aria-hidden="true">${lunchNote('Your child reads this part out loud...', '...and the whole table groans here.', brand)}</div>
 </section>
@@ -280,6 +283,7 @@ ${brand === HAHA ? `<p>Had enough of Dad? <a href="/">Every other joke on HaHa.c
 <div data-part="noprint">
 <p>If nothing happened, you're probably inside an app, like Instagram or Facebook. They don't let Dad near a printer.</p>
 <p>Open this page in your normal browser, such as Safari or Chrome. The three dots in the corner usually have a button for that. Then press Print 6 notes again.</p>
+<a class="way" id="pdfInstead" href="/api/dad/lunch-notes.pdf?show=1" rel="nofollow"><b>Get the notes as a PDF</b> To save and print later</a>
 <button class="way" id="printLink"><b>Copy the link</b> And paste it in your browser</button>
 </div>
 <form data-part="mail" novalidate>

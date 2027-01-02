@@ -42,7 +42,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 - [x] Dad's mouth follows each recording (`public/dad-files/mouth.js`): the browser measures the loudness, so new recordings need nothing extra.
 - [x] A car ride, `/dad/car`, and First to laugh loses, `/dad/game` (`dad-rooms.js`, `public/dad-files/{car,game}.js`, `rooms.css`): only recorded jokes fit for children. The front page leads there under "What do you need a joke for?"
 - [x] The dad jokes site, `/dad` (`dad.js`, `dad-drawings.js`, `public/dad-files/`): Dad tells a joke, people hold a button to groan
-      (short = Funny, long = Really Funny), recordings, videos, every dad joke in a tool chest, lunch box notes to print.
+      (short = Funny, long = Really Funny), recordings, videos, every dad joke in a tool chest, lunch box notes to print or save as a PDF (`lunch-pdf.js`).
       New checked jokes in the category Dad Jokes show up by themselves. A video of another category joins with `"dad": true` in `joke-video.json`. `/jokes/dad-jokes` leads here
       (`dad-list.js`). Dad jokes from other categories are listed in `dad-picks.json`: they show in both places, also under the quality bar.
       The best 300 are in the page, the rest come from `/api/dad/more` right after.
