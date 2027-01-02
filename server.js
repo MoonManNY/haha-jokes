@@ -32,7 +32,7 @@ const { startScraper, scrapeOnce } = require('./scraper');
 const { categoryName } = require('./categories');
 const { shareImage, plain } = require('./share-image');
 const { openTopicsInBackground, topicPage, topicList, pathOf } = require('./topics');
-const { dadPage, dadMore, forKids, toldByMom, subjectOf, SUBJECTS } = require('./dad');
+const { IN_PAGE, dadPage, dadMore, forKids, toldByMom, subjectOf, SUBJECTS } = require('./dad');
 const { isDad } = require('./dad-list');
 const daily = require('./dad-daily');
 const learn = require('./dad-learn');
@@ -44,6 +44,7 @@ const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
 const { videoFor, videoIds, mayWatch } = require('./joke-video');
+const mailbag = require('./mailbag');
 const { sendWelcome, sendLoginLink, sendJokeToFriend, sendDadJoke, sendTestDigest, isEmailConfigured } = require('./mailer');
 const { sendDigest, startDigestSchedule, isDigestMissed } = require('./digest');
 const weekly = require('./weekly');
@@ -228,6 +229,8 @@ const submitLimiter    = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHead
 const dadJokeLimiter   = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'That is a lot of jokes. Dad needs to sit down. Try again in an hour.' } });
 const reportLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many reports — try again later' } });
 const subscribeLimiter = rateLimit({ windowMs: 60*60*1000, max: 5,  standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
+// More than any home needs, and too few for one person to use up everybody's login emails (mailbag.js)
+const loginDayLimiter  = rateLimit({ windowMs: 24*60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'That\'s a lot of login links for one day. Please try again tomorrow.' } });
 const loginLimiter     = rateLimit({ windowMs: 60*60*1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests — try again later' } });
 const friendLimiter    = rateLimit({ windowMs: 60*60*1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many emails — try again later' } });
 const followLimiter    = rateLimit({ windowMs: 60*60*1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many changes — try again later' } });
@@ -959,6 +962,7 @@ app.post('/api/jokes/:id(\\d+)/report', reportLimiter, async (req, res) => {
 // Email a joke to a friend. Only for people who are logged in, with a limit for each
 // of them, and with no free text, so it can't be used to send anything but our own jokes. The friend
 // sees the sender's nickname and never their address.
+const NO_MORE_EMAILS = 'Our mail carrier is out of stamps for today. Please try again tomorrow.';
 const NOT_SENT = {
   stopped:  "Your friend asked us not to email them. You can copy the link and send it yourself.",
   repeat:   'You already sent this joke to that friend.',
@@ -987,8 +991,9 @@ app.post('/api/jokes/:id(\\d+)/email', friendLimiter, async (req, res) => {
       else await sendJokeToFriend(friend, name, joke, siteUrl(req), token, page && `${siteUrl(req)}/likes/${page}`);
     } catch (e) {
       console.error('[Share] Could not send email:', e.message);
-      res.locals.error = e;
       await unbookJokeEmail(token);
+      if (mailbag.isFull(e)) return res.status(429).json({ error: NOT_SENT.everyone });
+      res.locals.error = e;
       return res.status(502).json({ error: "We couldn't send the email. Please try again." });
     }
     // The joke is on its way, so a problem here must not look like it failed
@@ -1014,8 +1019,9 @@ app.post('/api/subscribe', subscribeLimiter, async (req, res) => {
         await sendWelcome(email, siteUrl(req), token, await getWelcomeJoke(req.sid));
       } catch (e) {
         console.error('[Welcome] Could not send email:', e.message);
-        res.locals.error = e;
         await allowConfirmResend(email);
+        if (mailbag.isFull(e)) return res.status(503).json({ error: NO_MORE_EMAILS });
+        res.locals.error = e;
         return res.status(502).json({ error: 'We couldn\'t send the email. Please try again.' });
       }
     }
@@ -1195,7 +1201,7 @@ app.post('/unsubscribe/friend/:token', async (req, res) => {
 const ANIMALS = { duck: '🦆', camel: '🐫', octopus: '🐙', penguin: '🐧', giraffe: '🦒', hedgehog: '🦔' };
 const rand = list => list[crypto.randomInt(list.length)];
 
-app.post('/api/login', loginLimiter, async (req, res) => {
+app.post('/api/login', loginLimiter, loginDayLimiter, async (req, res) => {
   try {
     const email = cleanEmail(req.body.email);
     if (!email) return res.status(400).json({ error: 'Invalid email' });
@@ -1211,8 +1217,9 @@ app.post('/api/login', loginLimiter, async (req, res) => {
       await sendLoginLink(email, loginUrl(req), token, waiting && ANIMALS[waiting.animal], req.body.dad === true, brandOf(req), wantsDaily);
     } catch (e) {
       console.error('[Login] Could not send email:', e.message);
-      res.locals.error = e;
       await deleteLoginLink(token);
+      if (mailbag.isFull(e)) return res.status(503).json({ error: NO_MORE_EMAILS });
+      res.locals.error = e;
       return res.status(502).json({ error: 'We couldn\'t send the email. Please try again.' });
     }
     res.json({ ok: true, ...(waiting && { wait: waiting.code, animal: ANIMALS[waiting.animal] }) });
@@ -2063,21 +2070,30 @@ async function dadSubjects() {
 const noDad = (req, res, elsewhere) => brandOf(req) === HAHA ? res.redirect(elsewhere)
   : res.status(503).send(emailLinkPage('Dad is resting his eyes', '<h1>Dad is resting his eyes</h1><p>He says he was just about to get up. Please try again in a minute.</p>', LAUGHDAD));
 
-// The dad jokes that don't fit in the page itself (dadMore in dad.js). The address changes with the jokes, so a
-// browser keeps its copy and a second visit downloads nothing.
+// The dad jokes that don't fit in the page itself (dadMore in dad.js): a few at a time, and they count for the
+// number of jokes one address may read in a day (limits.js).
 let lastMore = {};
 function moreDad(jokes) {
-  if (lastMore.jokes !== jokes) {
-    const data = dadMore({ dad: jokes, explained: id => explained.has(id) }), body = data && JSON.stringify(data);
-    lastMore = { jokes, more: data && { body, version: crypto.createHash('sha256').update(body).digest('hex').slice(0, 12) } };
-  }
+  if (lastMore.jokes !== jokes) lastMore = { jokes, more: dadMore({ dad: jokes, explained: id => explained.has(id) }) };
   return lastMore.more;
 }
-app.get('/api/dad/more', async (req, res) => {
+const openDad = async () => { const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'); return topic && moreDad(topic.jokes); };
+// More of one drawer (?drawer=animals&after=300), or one joke (?joke=5)
+app.get('/api/dad/more', readsJokes, async (req, res) => {
   try {
-    const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), more = topic && moreDad(topic.jokes);
+    const more = await openDad();
     if (!more) return res.status(404).json({ error: 'Not found' });
-    res.set('Cache-Control', req.query.v === more.version ? 'public, max-age=604800, immutable' : 'no-cache').type('json').send(more.body);
+    res.set('Cache-Control', 'no-store').json(req.query.joke ? { jokes: more.one(Number(req.query.joke)) } : more.drawer(String(req.query.drawer), Number(req.query.after) || 0));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// What Dad tells next, out of all of them. heard: the jokes this visitor knows.
+app.post('/api/dad/more', readsJokes, async (req, res) => {
+  try {
+    const more = await openDad();
+    if (!more) return res.status(404).json({ error: 'Not found' });
+    const heard = new Set((Array.isArray(req.body.heard) ? req.body.heard : []).slice(0, 15000).map(Number));
+    const taste = await learn.getTaste(req.sid, await dadSubjects()).catch(() => ({}));
+    res.set('Cache-Control', 'no-store').json(more.next(heard, taste));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -2095,11 +2111,10 @@ async function dailyJoke() {
 async function dadFront(brand, site, { wanted, byEmail }) {
   const { jokes, topics } = await checkedJokes(), topic = topics.find(t => t.path === '/dad');
   if (!topic) return null;
-  const more = moreDad(topic.jokes);
   return dadPage({ brand, kinds: subjectLinks(openSubjects(topic.jokes), brand),
     dad: topic.jokes, all: jokes, site, explained: id => explained.has(id), wanted, byEmail,
     today: (await dailyJoke().catch(err => console.warn('[Daily dad joke]', err.message)))?.id,
-    more: more && `/api/dad/more?v=${more.version}` });
+    more: topic.jokes.length > IN_PAGE && '/api/dad/more' });
 }
 
 // The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
@@ -2199,6 +2214,7 @@ initDb()
   .then(() => members.initMembers().catch(err => console.warn('[Club] Could not start:', err.message)))
   // The site must work without the counter
   .then(() => counter.initCounter().catch(err => console.warn('[Counter] Could not start:', err.message)))
+  .then(() => mailbag.initMailbag().catch(err => console.warn('[Mailbag] Could not start:', err.message)))
   .then(() => daily.initDaily().catch(err => console.warn('[Daily dad joke] Could not start:', err.message)))
   .then(() => performers.initPerformers().catch(err => console.warn('[Performers] Could not start:', err.message)))
   .then(() => browser.initJokeBrowser().catch(err => console.warn('[Jokes] Could not start:', err.message)))

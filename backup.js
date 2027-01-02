@@ -13,7 +13,7 @@ const { pool } = require('./db');
 
 const FORMAT = 'haha-backup-1';
 // Links that log somebody in for a few minutes. Useless later, and nobody should find them in a file.
-const LEFT_OUT = ['login_links', 'heavy_readers'];
+const LEFT_OUT = ['login_links', 'heavy_readers', 'emails_sent'];
 const BATCH = 1000;
 const q = name => `"${name.replace(/"/g, '""')}"`;
 const fingerprint = key => crypto.createHash('sha256').update(key).digest('hex');

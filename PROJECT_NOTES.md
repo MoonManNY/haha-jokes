@@ -45,7 +45,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
       (short = Funny, long = Really Funny), recordings, videos, every dad joke in a tool chest, lunch box notes to print.
       New checked jokes in the category Dad Jokes show up by themselves. A video of another category joins with `"dad": true` in `joke-video.json`. `/jokes/dad-jokes` leads here
       (`dad-list.js`). Dad jokes from other categories are listed in `dad-picks.json`: they show in both places, also under the quality bar.
-      The best 300 are in the page, the rest come from `/api/dad/more` right after.
+      The best 300 are in the page. `/api/dad/more` gives the others a few at a time: 15 for the stage, 60 for a drawer. They count toward the 500 jokes an address may read in a day.
 - [x] Sitemap — `/sitemap.xml`: topics and checked jokes. Unchecked jokes, and everything on a railway.app
       address, tell Google not to list them. Once `APP_URL` is https://haha.com the links name that address
 - [x] PNG og:image generated server-side via `@resvg/resvg-js` (no native deps)
@@ -106,6 +106,7 @@ Stack: Node.js / Express / PostgreSQL. No frontend framework — vanilla JS.
 | `ADMIN_PASSWORD` | Password for `/admin.html` Basic Auth |
 | `RESEND_API_KEY` | Sends email through Resend (welcome email, weekly digest, login links) — all are off without it |
 | `BETTERSTACK_ERRORS_DSN` | Where error reports go (Better Stack, application HaHa) — no reports without it |
+| `EMAILS_A_DAY` | Emails the Resend plan allows in a day, 100 if it isn't set. `mailbag.js` keeps 40 of them for logins and sign-ups, and reports `EmailsRunningLow` at 70% — optional |
 | `EMAIL_FROM` | Sender, default `HaHa.com <jokes@mail.haha.com>`; its domain must be verified in Resend — optional |
 | `APP_URL` | Site address used in email links, e.g. `https://haha.com` — optional |
 

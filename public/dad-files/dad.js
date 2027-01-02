@@ -1,13 +1,12 @@
 // Dad's side of /dad (the page is made by dad.js on the server). The best jokes are in the page, in the
-// tool chest, and the stage takes its jokes from there. The rest come in right after (addMore). What you heard stays in this browser only; a groan is
+// tool chest. The others come a few at a time (addJokes): for the stage while Dad talks, and for a drawer when asked. What you heard stays in this browser only; a groan is
 // saved as an ordinary rating, Funny or Really Funny, with the level it reached on the gauge.
 (() => {
   const $ = id => document.getElementById(id);
   const stage = $('stage'), dad = $('dad'), said = stage.querySelector('.said');
   const sounds = JSON.parse($('sounds').textContent);
   const notes = new Map([...document.querySelectorAll('.note')].map(el => [Number(el.dataset.joke), el]));
-  let complete = !document.body.dataset.more; // until then, a joke that isn't here may still come
-  const exists = id => notes.has(id) || (!complete && id > 0);
+  const exists = id => notes.has(id) || (!!document.body.dataset.more && id > 0); // one that isn't here may still be on the server
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }, drop: k => { try { localStorage.removeItem(k); } catch (e) {} } };
   const tell = (kind, more) => document.dispatchEvent(new CustomEvent('haha-note', { detail: [kind, { place: 'dad', ...more }] }));
   const site = document.body.dataset; // this page also is the front page of LaughDad.com (brands.js)
@@ -64,6 +63,7 @@
     if (member && heard.size !== n) post('/api/dad/heard', { jokes: [id] }).catch(() => {}); // the next visit sends it again
     tell('punchline', { joke: id, item: place });
     if (heard.size !== n) showLevel(n);
+    if (place !== 'chest') lineUp();
     newDay();
   }
 
@@ -160,15 +160,27 @@
   let order;
   const sortNotes = () => { order = [...notes.keys()].sort((a, b) => notes.get(a).dataset.rank - notes.get(b).dataset.rank); }; // the best first, from all drawers
   sortNotes();
+  // The next few jokes, picked by the server out of all of them. Without it, the ones in the page do.
+  let line = [], asking = false, notBefore = 0;
+  async function lineUp() {
+    if (!site.more || asking || line.length > 3 || Date.now() < notBefore) return;
+    asking = true;
+    const r = await ask(site.more, { heard: [...new Set([...heard, joke.id, ...line.map(l => l.id)])] });
+    asking = false;
+    if (!r.jokes?.length) { notBefore = Date.now() + 60e3; return; }
+    addJokes(r.jokes);
+    line.push(...r.jokes.map(j => ({ id: j.id, again: r.again })));
+  }
   function nextJoke() {
     catchUp();
+    for (let l; (l = line.shift());) if (l.id !== joke.id && (l.again || !heard.has(l.id))) return load(l.id, l.again && 'You have heard them all. Again!');
     let left = order.filter(id => !heard.has(id) && id !== joke.id);
     const again = !left.length;
     if (again) left = order.filter(id => id !== joke.id);
     // All the ones he can say out loud come first. New recordings join by themselves.
     const spoken = left.filter(id => sounds[id]);
     if (spoken.length) left = spoken;
-    load(dadHeard.mix(left, aboutOf), again && 'You have heard them all. Again!');
+    load(dadHeard.mix(left, aboutOf), again && !site.more && 'You have heard them all. Again!');
   }
   const aboutOf = id => notes.get(id).dataset.about;
   // On a phone the tap that ends a groan also lands on this button, which has just come in under the finger
@@ -592,27 +604,33 @@
     el.querySelector('.story').after(b);
   }
   for (const [id, el] of notes) addVoice(id, el);
-  // The jokes that were not in the page yet. Without them everything still works, with fewer jokes.
-  function addMore(more) {
-    for (const [id, sound] of Object.entries(more.sounds)) if (!sounds[id]) { sounds[id] = sound; if (sound.woman) MOMS.add(Number(id)); }
-    for (const [drawer, html] of Object.entries(more.drawers)) {
-      const list = $(drawer)?.querySelector('.notes'), t = document.createElement('template');
-      if (!list) continue;
-      t.innerHTML = html;
-      for (const el of [...t.content.querySelectorAll('.note')]) {
-        const id = Number(el.dataset.joke);
-        if (notes.has(id)) { el.remove(); continue; }
-        notes.set(id, el);
+  // Jokes that were not in the page. list: the drawer they go in; for the stage they don't need one
+  function addJokes(jokes, list) {
+    for (const { id, html, sound } of jokes) {
+      let el = notes.get(id);
+      if (!el) {
+        const t = document.createElement('template');
+        t.innerHTML = html;
+        notes.set(id, el = t.content.querySelector('.note'));
+        if (sound) { sounds[id] = sound; if (sound.woman) MOMS.add(id); }
         addVoice(id, el);
       }
-      list.append(t.content);
+      if (list && !el.isConnected) list.append(el);
     }
-    complete = true;
     sortNotes();
-    for (const id of heard) if (!notes.has(id)) heard.delete(id);
-    showLevel();
   }
-  const rest = complete ? Promise.resolve() : fetch(site.more, { priority: 'low' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(addMore).catch(() => {});
+  const fetchJoke = async id => { if (!notes.has(id) && site.more) addJokes((await ask(`${site.more}?joke=${id}`)).jokes || []); };
+  for (const btn of document.querySelectorAll('.deeper')) btn.onclick = async () => {
+    const drawer = btn.closest('.drawer'), list = drawer.querySelector('.notes'), before = list.children.length;
+    btn.disabled = true;
+    const r = await ask(`${site.more}?drawer=${drawer.id}&after=${btn.dataset.after}`);
+    btn.disabled = false;
+    if (!r.jokes) return toast(r.error || 'The drawer is stuck. Please try again.');
+    addJokes(r.jokes, list);
+    if (r.next) btn.dataset.after = r.next; else btn.remove();
+    list.children[before]?.querySelector('summary, button')?.focus({ preventScroll: true });
+    tell('dad_drawer', { item: drawer.id });
+  };
   document.addEventListener('toggle', e => {
     const box = e.target;
     if (!box.matches?.('.reveal')) return;
@@ -655,7 +673,7 @@
     if (r.ok) return out.replaceChildren(make('p', 'quote', pick(FRESH)), make('p', '', 'Thank you! We read every joke before it goes on the site.')), out.scrollIntoView({ block: 'nearest' });
     if (!r.known) return out.replaceChildren(make('p', '', r.error || 'That didn\'t work. Please try again.'));
     out.replaceChildren(make('p', 'quote', pick(KNOWN)), make('p', '', 'We already have this one. Got another?'));
-    await rest;
+    await fetchJoke(r.joke);
     if (!notes.has(r.joke)) return;
     const b = make('button', 'plain', 'Let Dad tell his version');
     b.onclick = () => { load(r.joke, 'The way Dad tells it'); stage.scrollIntoView(); };
@@ -723,5 +741,5 @@
     if (notes.has(toSend)) { sending = toSend; openMail(); } else if (justIn && store.get('haha_dad_daily')) { store.drop('haha_dad_daily'); tell('dad_daily', { item: 'on' }); checkMember().then(openDaily); } else if (justIn) openCard('Welcome to the club'); else checkMember();
     if (playNow && mailed && sounds[first]) play(true);
   };
-  if (toSend && !notes.has(toSend)) rest.then(begin); else begin();
+  if (toSend && !notes.has(toSend)) fetchJoke(toSend).then(begin); else begin();
 })();
