@@ -195,6 +195,9 @@ h2 .label{font-size:clamp(1rem,4.6vw,1.35rem);padding:12px 14px 11px}
 .reel{list-style:none;display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 calc(-1*var(--pad));padding:4px var(--pad) 14px}
 .reel li{flex:0 0 min(62vw,236px);scroll-snap-align:center}
 .reel video{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#000;border:7px solid #16191a;border-radius:22px}
+/* On a full computer screen the whole picture shows, in its own shape, with black beside it */
+.reel video:fullscreen{object-fit:contain;aspect-ratio:auto;border:0;border-radius:0}
+.reel video:-webkit-full-screen{object-fit:contain;aspect-ratio:auto;border:0;border-radius:0}
 .reel p{margin-top:8px;font-weight:700}
 
 .chest{background:var(--red2);padding:12px;border-radius:14px 14px 6px 6px;box-shadow:0 6px 0 #5f1014;display:grid;gap:10px}
@@ -219,6 +222,12 @@ summary::-webkit-details-marker{display:none}
 .acts .gauge .at{font-weight:700}
 .acts p{flex:1 1 100%;min-height:44px;display:flex;align-items:center}
 .hear{display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+/* Links to the pages about one subject (dad-subjects.js) */
+.kinds-lead{margin:22px 0 12px;font-weight:700}
+.kinds{display:flex;flex-wrap:wrap;gap:9px}
+.kinds a{display:grid;place-items:center;min-height:46px;padding:6px 15px;border-radius:8px;background:var(--paper);color:var(--ink);font-weight:700;text-decoration:none;box-shadow:0 4px 0 rgba(0,0,0,.3)}
+.kinds a:hover{background:var(--tape)}.kinds a:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
 
 .lunch{display:grid;gap:24px}
 .lunch .big{flex:none;min-width:200px}

@@ -36,9 +36,10 @@ const { dadPage, dadMore, forKids, toldByMom, subjectOf, SUBJECTS } = require('.
 const { isDad } = require('./dad-list');
 const daily = require('./dad-daily');
 const learn = require('./dad-learn');
-const { HAHA, LAUGHDAD, brandOf, laughDadOnly } = require('./brands');
+const { HAHA, LAUGHDAD, brandOf, laughDadOnly, lost } = require('./brands');
 const { nonstopPage } = require('./nonstop');
 const { carPage, gamePage } = require('./dad-rooms');
+const { isSubject, openSubjects, subjectPage, subjectLinks } = require('./dad-subjects');
 const { safeTitle, withSafeTitle } = require('./titles');
 const { asShown, joined } = require('./whole');
 const { audioFor, audioIds, clips, voiceTotals, ENOUGH } = require('./joke-audio');
@@ -288,12 +289,14 @@ const mainPage = (req, res) => {
     else keepLook(req, res, look = looks.randomLook());
   }
   const page = { look, preview: !!preview, open: looks.openLooks() };
-  const own = look !== 'today';
-  res.set({ Link: `<${siteUrl(req)}/>; rel="canonical"`, 'Cache-Control': 'no-cache', Vary: 'Cookie' }).type('html')
-    .send(INDEX.replace('<html lang="en">', `<html lang="en" data-look="${look}">`)
-      .replace('</head>', () => `${own ? `<link rel="stylesheet" href="/looks/${look}.css"/>` : ''}</head>`)
-      .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`));
+  res.set({ Link: `<${siteUrl(req)}/>; rel="canonical"`, 'Cache-Control': 'no-cache', Vary: 'Cookie' }).type('html').send(inLook(page));
 };
+function inLook(page) {
+  const { look } = page, own = look !== 'today';
+  return INDEX.replace('<html lang="en">', `<html lang="en" data-look="${look}">`)
+    .replace('</head>', () => `${own ? `<link rel="stylesheet" href="/looks/${look}.css"/>` : ''}</head>`)
+    .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script>${own ? `<script src="/looks/${look}.js"></script>` : ''}`);
+}
 // What works on the dad pages (dad-learn.js)
 app.get('/admin/laughdad/learn', adminAuth, rememberAdmin, (_req, res) => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
   .sendFile(path.join(__dirname, 'admin', 'dad-learn.html'), { cacheControl: false }));
@@ -309,6 +312,23 @@ app.get('/admin/stage/:id(\\d+)', adminAuth, async (req, res) => {
     .send(INDEX.replace('<html lang="en">', '<html lang="en" data-look="today">').replace('</head>', () => '<link rel="stylesheet" href="/stage.css"/></head>')
       .replace('<!--look-->', () => `<script>window.LOOK = ${jsonForScript(page)};</script><script src="/stage.js"></script>`));
 });
+// The whole real page with one joke, as somebody new gets it: /admin/visit/haha?joke=5 or /admin/visit/laughdad?joke=5.
+// public/quiet.js makes sure that it isn't counted and that nothing is saved.
+app.get('/admin/visit/:site(haha|laughdad)', adminAuth, async (req, res) => {
+  const id = Number(req.query.joke), quiet = '<head><script src="/quiet.js"></script>';
+  res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html');
+  try {
+    if (!(await sitesOf(id))[req.params.site]) return res.status(404).send(emailLinkPage('Not on this site', `<h1>Not on this site</h1><p>Visitors of ${req.params.site === 'haha' ? HAHA.name : LAUGHDAD.name} can't see this joke now.</p>`));
+    if (req.params.site === 'laughdad') return res.send((await dadFront(LAUGHDAD, LAUGHDAD.site, { wanted: id })).replace('<head>', quiet));
+    const open = looks.openLooks(), look = looks.isOpen('today') ? 'today' : open[0].id;
+    res.send(inLook({ look, preview: true, open }).replace('<head>', quiet));
+  } catch (e) { res.status(500).send('That did not work. Please try again.'); console.warn('[Preview]', e.message); }
+});
+// Where visitors can see a joke now
+async function sitesOf(id) {
+  const [shown, { topics }] = await Promise.all([getPublicJokeById(id), checkedJokes()]);
+  return { haha: !!shown, laughdad: !!shown && !!topics.find(t => t.path === '/dad')?.jokes.some(j => j.id === id) };
+}
 app.get('/', mainPage);
 // The name as the file server will read it: a%2emp4 is a.mp4 too
 const fileName = p => { try { return path.basename(decodeURIComponent(p)); } catch (e) { return ''; } };
@@ -794,7 +814,10 @@ dashboardApi('dashboard', async () => {
   const [scans, digest, bar] = await Promise.all([getScanCounts(), weekly.getState(), getQualityBar()]);
   return dashboard.getDashboard({ scans, digest, bar, goal: LEADERBOARD_GOAL });
 });
-dashboardApi('item/:id(\\d+)', req => dashboard.getItem(Number(req.params.id)));
+dashboardApi('item/:id(\\d+)', async req => {
+  const id = Number(req.params.id), [item, sites] = await Promise.all([dashboard.getItem(id), sitesOf(id).catch(() => ({}))]);
+  return item && { ...item, sites };
+});
 dashboardApi('media', () => dashboard.getMedia());
 dashboardApi('laughdad', req => laughdad.getNumbers(req.query.days));
 // What works on the dad pages, and the switch that stops Dad from learning
@@ -2069,17 +2092,22 @@ async function dailyJoke() {
   return jokes.find(j => j.id === id) || null;
 }
 
+async function dadFront(brand, site, { wanted, byEmail }) {
+  const { jokes, topics } = await checkedJokes(), topic = topics.find(t => t.path === '/dad');
+  if (!topic) return null;
+  const more = moreDad(topic.jokes);
+  return dadPage({ brand, kinds: subjectLinks(openSubjects(topic.jokes), brand),
+    dad: topic.jokes, all: jokes, site, explained: id => explained.has(id), wanted, byEmail,
+    today: (await dailyJoke().catch(err => console.warn('[Daily dad joke]', err.message)))?.id,
+    more: more && `/api/dad/more?v=${more.version}` });
+}
+
 // The dad jokes site (dad.js). /dad?joke=5 starts with the joke somebody was sent.
 app.get('/dad', async (req, res) => {
   try {
-    const { jokes, topics } = await checkedJokes();
-    const topic = topics.find(t => t.path === '/dad');
-    if (!topic) return noDad(req, res, '/jokes');
-    const more = moreDad(topic.jokes);
-    res.set('Cache-Control', 'no-cache').send(dadPage({ brand: brandOf(req),
-      dad: topic.jokes, all: jokes, site: siteUrl(req), explained: id => explained.has(id), wanted: Number(req.query.joke) || null, byEmail: !!req.query.daily,
-      today: (await dailyJoke().catch(err => console.warn('[Daily dad joke]', err.message)))?.id,
-      more: more && `/api/dad/more?v=${more.version}` }));
+    const page = await dadFront(brandOf(req), siteUrl(req), { wanted: Number(req.query.joke) || null, byEmail: !!req.query.daily });
+    if (!page) return noDad(req, res, '/jokes');
+    res.set('Cache-Control', 'no-cache').send(page);
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 // Dad jokes without end (nonstop.js). The browser remembers what it heard (dad-files/heard.js); the counter's list is
@@ -2094,6 +2122,18 @@ for (const [address, page] of [['/dad/nonstop', nonstopPage], ['/dad/car', carPa
     const heard = [...new Set([...counted, ...(club ? club.heard : [])])];
     const taste = sid ? await learn.getTaste(sid, await dadSubjects()).catch(() => ({})) : {};
     res.set({ 'Cache-Control': 'private, no-cache', Vary: 'Cookie' }).send(page({ dad: topic.jokes, site: siteUrl(req), heard, member: !!club, taste, brand: brandOf(req) }));
+  } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
+});
+// Dad jokes about one subject (dad-subjects.js)
+app.get('/dad/:slug([a-z-]+)', async (req, res, next) => {
+  const brand = brandOf(req), { slug } = req.params;
+  if (!isSubject(slug)) return brand === LAUGHDAD ? lost(res) : next();
+  try {
+    const topic = (await checkedJokes()).topics.find(t => t.path === '/dad'), subjects = topic ? openSubjects(topic.jokes) : [];
+    const subject = subjects.find(s => s.slug === slug);
+    // Not a lasting redirect: a page can close and open again as its number of jokes changes
+    if (!subject) return topic ? res.redirect(brand.dad) : noDad(req, res, '/jokes');
+    res.set('Cache-Control', 'no-cache').send(subjectPage({ subject, subjects, site: siteUrl(req), brand }));
   } catch (e) { res.locals.error = e; noDad(req, res, '/'); }
 });
 app.get(['/nonstop', '/dad-nonstop'], (_req, res) => res.redirect('/dad/nonstop'));
@@ -2114,7 +2154,7 @@ app.get('/sitemap.xml', async (req, res) => {
   try {
     const { jokes, topics } = await checkedJokes();
     // Google gets the dad page from LaughDad.com only: the same page at two addresses would compete with itself
-    const pages = brandOf(req) === LAUGHDAD ? ['/', '/car', '/game'] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
+    const pages = brandOf(req) === LAUGHDAD ? ['/', '/car', '/game', ...openSubjects(topics.find(t => t.path === '/dad')?.jokes || []).map(s => `/${s.slug}`)] : ['/', '/daily', '/jokes', ...topics.map(pathOf).filter(p => p !== '/dad'), ...jokes.map(j => `/share/${j.id}`)];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map(p => `  <url><loc>${siteUrl(req)}${p}</loc></url>`).join('\n')}
